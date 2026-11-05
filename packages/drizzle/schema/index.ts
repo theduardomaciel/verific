@@ -8,6 +8,8 @@ export * from "./session-attendance";
 export * from "./tag";
 export * from "./tag-on-activity";
 export * from "./certificate";
+export * from "./document-template";
+export * from "./event-certificate";
 export * from "./participant-on-activity";
 export * from "./participant";
 export * from "./profile-visibility";
