@@ -34,6 +34,8 @@ export const EVENT_LOG_TYPES = [
 	"reception.checkin",
 	"participant.joined_event",
 	"participant.removed_event",
+	"project.archived",
+	"project.unarchived",
 ] as const;
 
 export type EventLogType = (typeof EVENT_LOG_TYPES)[number];

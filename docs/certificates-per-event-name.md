@@ -2,7 +2,7 @@
 
 Status: **deferred for v1, revisit before the next event's registration opens.**
 Owner: Edu.
-Related: certificates plan, `participants.certificate_name` (v1 archive snapshot).
+Related: certificates plan; v1 uses `users.name` directly (no schema change).
 
 ## Why this note exists
 
@@ -21,17 +21,18 @@ overwrite each other's displayed name.
 
 ## V1 decision (certificates)
 
-Keep the form as-is for now. Certificates use an event-scoped snapshot:
+Keep the form and the schema as-is for now. Certificates use `users.name` directly at issue
+time, and the issued certificate stores the resolved name in its immutable snapshot:
 
-- add `participants.certificate_name` (nullable text);
-- when an event is archived, copy `users.name` into `certificate_name` for each participant;
-- certificates use `participants.certificate_name` when present;
-- later account-name edits do not change an archived event;
+- no `participants.certificate_name` column in v1;
+- the certificate snapshot freezes the holder name once the certificate is issued;
+- a later account-name edit does not change issued certificates;
 - organizers can override the holder name in the issuing/re-issue preview;
 - dynamic form answers stay event-scoped and are frozen by the archive guard.
 
-This is enough for v1 because it freezes the certificate-relevant name at archive time. It does
-not make the subscription name event-scoped, and it does not change public profiles or badges.
+This is enough for v1 because the certificate itself is immutable after issue. It does not
+guarantee that a name edit between archive and issue is ignored; that stricter guarantee is
+deferred with the per-event name design below.
 
 ## Future design — first-class per-event name
 
@@ -59,9 +60,9 @@ Add `participants.name` (or `participants.display_name`; pick one and use it con
       name stable; if the account name is empty, populate it once.
     - Alternative: keep both in sync until a later cleanup. This preserves current behavior but
       keeps the coupling.
-- `participants.certificate_name` can be kept as the archive-time snapshot, or retired once
-  `participants.name` is the source. If kept, define precedence:
-  `certificate_name ?? participants.name ?? users.name`.
+- If a separate archive snapshot is desired later, add `participants.certificate_name` and define
+  precedence: `certificate_name ?? participants.name ?? users.name`. In v1 there is no such
+  column.
 
 ### Editing rules
 
@@ -82,13 +83,12 @@ After archive:
 
 1. Add `participants.name text` (nullable at first).
 2. Backfill every existing participant from `users.name`.
-3. Backfill `participants.certificate_name` from `users.name` where null.
-4. Deploy read paths that prefer `participants.name` over `users.name` for event-scoped surfaces.
-5. After one release, make `participants.name` not null (or keep a fallback).
-6. Add a one-off script with dry-run default:
+3. Deploy read paths that prefer `participants.name` over `users.name` for event-scoped surfaces.
+4. After one release, make `participants.name` not null (or keep a fallback).
+5. Add a one-off script with dry-run default:
    `pnpm --filter @verific/api backfill-participant-names` — prints rows where
    `participants.name` is null/differs, `--apply` writes.
-7. Keep `users.name` untouched; no auth migration is needed.
+6. Keep `users.name` untouched; no auth migration is needed.
 
 ### Code impact
 
@@ -136,8 +136,8 @@ This is a cross-cutting change, which is why it is deferred:
 
 1. Column name: `participants.name` vs `participants.display_name`.
 2. Does the subscription form keep updating `users.name`, or only `participants.name`?
-3. Is `participants.certificate_name` kept as a separate archive snapshot, or is
-   `participants.name` frozen at archive and used directly?
+3. Is a separate archive snapshot column worth adding, or is `participants.name` frozen at archive
+   enough?
 4. Should public profiles show the event-scoped name or the account name?
 5. Do speaker cards continue to use `speakers.name`, or prefer the linked participant's
    event-scoped name?

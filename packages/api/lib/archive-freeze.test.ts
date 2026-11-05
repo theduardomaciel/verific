@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { projectFindFirst, activityFindFirst } = vi.hoisted(() => ({
+	projectFindFirst: vi.fn(),
+	activityFindFirst: vi.fn(),
+}));
+
+vi.mock("@verific/drizzle", () => ({
+	db: {
+		query: {
+			project: { findFirst: projectFindFirst },
+			activity: { findFirst: activityFindFirst },
+		},
+		select: vi.fn(),
+	},
+}));
+
+import { z } from "@verific/zod";
+
+import {
+	createCallerFactory,
+	createTRPCRouter,
+	publicProcedure,
+} from "../trpc";
+import {
+	isArchiveFreezeAllowed,
+	resolveMutationProjectId,
+} from "./archive-freeze";
+
+const writeRouter = createTRPCRouter({
+	write: publicProcedure
+		.input(z.object({ projectId: z.string() }))
+		.mutation(() => "ok"),
+	writeActivity: publicProcedure
+		.input(z.object({ activityId: z.string() }))
+		.mutation(() => "ok"),
+	setProjectArchived: publicProcedure
+		.input(z.object({ id: z.string(), archived: z.boolean() }))
+		.mutation(() => "ok"),
+});
+
+const createCaller = createCallerFactory(writeRouter);
+
+beforeEach(() => {
+	vi.clearAllMocks();
+});
+
+describe("archive freeze", () => {
+	it("bloqueia mutation de evento arquivado", async () => {
+		projectFindFirst.mockResolvedValue({ isArchived: true });
+		const caller = createCaller({ session: null });
+
+		await expect(
+			caller.write({ projectId: "project-1" }),
+		).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+	});
+
+	it("deixa passar evento não arquivado", async () => {
+		projectFindFirst.mockResolvedValue({ isArchived: false });
+		const caller = createCaller({ session: null });
+
+		await expect(caller.write({ projectId: "project-1" })).resolves.toBe(
+			"ok",
+		);
+	});
+
+	it("deixa passar quando o evento não existe (o handler responde)", async () => {
+		projectFindFirst.mockResolvedValue(null);
+		const caller = createCaller({ session: null });
+
+		await expect(caller.write({ projectId: "missing" })).resolves.toBe(
+			"ok",
+		);
+	});
+
+	it("permite desarquivar", async () => {
+		projectFindFirst.mockResolvedValue({ isArchived: true });
+		const caller = createCaller({ session: null });
+
+		await expect(
+			caller.setProjectArchived({ id: "project-1", archived: false }),
+		).resolves.toBe("ok");
+	});
+
+	it("resolve o evento pela atividade", async () => {
+		activityFindFirst.mockResolvedValue({ projectId: "project-1" });
+
+		await expect(
+			resolveMutationProjectId("writeActivity", {
+				activityId: "activity-1",
+			}),
+		).resolves.toBe("project-1");
+	});
+
+	it("isenta o módulo de certificados", () => {
+		expect(isArchiveFreezeAllowed("setProjectArchived")).toBe(true);
+		expect(isArchiveFreezeAllowed("certificates.issue")).toBe(true);
+		expect(isArchiveFreezeAllowed("updateActivity")).toBe(false);
+	});
+});

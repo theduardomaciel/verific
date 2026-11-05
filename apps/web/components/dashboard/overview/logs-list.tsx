@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 import {
 	AlertTriangle,
+	Archive,
+	ArchiveRestore,
 	Ban,
 	CalendarCheck,
 	CalendarX,
@@ -74,6 +76,11 @@ const TYPE_META: Record<
 	"participant.removed_event": {
 		label: "Removido do evento",
 		icon: UserRoundX,
+	},
+	"project.archived": { label: "Evento arquivado", icon: Archive },
+	"project.unarchived": {
+		label: "Arquivamento revertido",
+		icon: ArchiveRestore,
 	},
 };
 
