@@ -629,3 +629,25 @@ export async function notifyCertificatesAvailable(args: {
 		},
 	]);
 }
+
+export async function notifyMinimumWorkloadNotMet(args: {
+	eventId: string;
+	userId: string;
+	to: string;
+}): Promise<void> {
+	const definition = getNotificationDefinition("certificate_minimum_not_met");
+	if (!definition) return;
+	const entityRefs = {
+		projectId: args.eventId,
+		userId: args.userId,
+	};
+	await dispatchNotifications([
+		{
+			type: "certificate_minimum_not_met",
+			idempotencyKey: definition.buildIdempotencyKey(entityRefs),
+			to: args.to,
+			eventId: args.eventId,
+			entityRefs,
+		},
+	]);
+}

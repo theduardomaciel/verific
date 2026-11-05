@@ -285,6 +285,10 @@ const VALIDATE_REFS: Record<
 		userId: "user-1",
 		issuanceBatchId: "batch-1",
 	},
+	certificate_minimum_not_met: {
+		projectId: "event-1",
+		userId: "user-1",
+	},
 };
 
 describe("validate", () => {
