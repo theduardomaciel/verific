@@ -12,26 +12,71 @@ function templateKind(kind: CertificateKind) {
 	return `certificate_${kind}` as const;
 }
 
+function modalityAdverb(modality: CertificateSettings["issuer"]["modality"]) {
+	if (modality === "online") return "de forma online";
+	if (modality === "hibrido") return "de forma híbrida";
+	return "presencialmente";
+}
+
+function editionPhrase(edition: string | null) {
+	const trimmed = edition?.trim();
+	if (!trimmed) return "";
+	// Evita "edição da edição" quando o campo já contém a palavra.
+	if (/edi[cç][aã]o/i.test(trimmed)) return `na ${trimmed}`;
+	return `na ${trimmed} edição`;
+}
+
+function eventNamePhrase(settings: CertificateSettings, eventName: string) {
+	const bold = `**${eventName}**`;
+	const acronym = settings.issuer.acronym?.trim();
+	return acronym ? `${bold} (${acronym})` : bold;
+}
+
 export function buildStarterCertificateLayout(input: {
 	kind: CertificateKind;
 	scope: CertificateScope;
 	settings: CertificateSettings;
+	eventName?: string;
 }) {
 	const { kind, scope, settings } = input;
+	const eventName = input.eventName ?? "o evento";
+	const article = settings.issuer.institutionArticle || "O";
 	const institution =
-		settings.issuer.institution || "A organização do evento";
+		settings.issuer.institution.trim() || "A organização do evento";
+	const introBase =
+		settings.issuer.institution.trim() && article
+			? `${article} ${institution}`
+			: institution;
 	const intro =
 		kind === "monitor"
-			? `${institution} atesta a atuação de`
-			: `${institution} atesta a participação de`;
-	const body =
-		kind === "speaker"
-			? `como palestrante, com carga horária de **{{workload}}**.`
-			: kind === "monitor"
-				? `na monitoria do evento, com carga horária de **{{workload}}**.`
-				: scope === "activity"
-					? `na atividade, com carga horária de **{{workload}}**.`
-					: `no evento, com carga horária de **{{workload}}**.`;
+			? `${introBase} atesta a atuação de`
+			: kind === "speaker" && scope === "event"
+				? `${introBase} atesta a participação de`
+				: `${introBase} atesta a participação de`;
+
+	const edition = editionPhrase(settings.issuer.edition);
+	const editionPart = edition ? `${edition} ` : "";
+	const eventPart = `${editionPart}${eventNamePhrase(settings, eventName)}`;
+	// Período e modalidade ficam como texto corrido editável; os valores
+	// por pessoa (nome, carga, atividade, código) seguem como placeholders.
+	const modality = modalityAdverb(settings.issuer.modality);
+
+	let body: string;
+	if (scope === "activity") {
+		if (kind === "participant") {
+			body = `{{no_na}} {{activity_type}} “**{{activity_title}}**”, {{realizado}} ${eventPart}, {{activity_date}}, ${modality}, com carga horária de **{{workload}}**.`;
+		} else if (kind === "monitor") {
+			body = `na monitoria {{do_da}} {{activity_type}} “**{{activity_title}}**”, {{realizado}} ${eventPart}, {{activity_date}}, ${modality}, com carga horária de **{{workload}}**.`;
+		} else {
+			body = `como {{role}} {{do_da}} {{activity_type}} “**{{activity_title}}**”, {{realizado}} ${eventPart}, {{activity_date}}, ${modality}, com carga horária de **{{workload}}**.`;
+		}
+	} else if (kind === "speaker") {
+		body = `como palestrante ${eventPart}, ${modality}, ministrando {{activities}}, totalizando a carga horária de **{{workload}}**.`;
+	} else if (kind === "monitor") {
+		body = `na monitoria de atividades ${eventPart}, ${modality}, totalizando a carga horária de **{{workload}}**.`;
+	} else {
+		body = `${eventPart}, ${modality}, totalizando a carga horária de **{{workload}}**.`;
+	}
 
 	return {
 		version: 1 as const,
@@ -116,6 +161,7 @@ export async function ensureCertificateTemplate(
 		kind: CertificateKind;
 		scope: CertificateScope;
 		settings: CertificateSettings;
+		eventName?: string;
 		createdByUserId: string;
 	},
 ) {
@@ -133,7 +179,13 @@ export async function ensureCertificateTemplate(
 		kind: input.kind,
 		scope: input.scope,
 		settings: input.settings,
+		eventName: input.eventName,
 	});
+	const hasVerification = (
+		layout as { elements: { type: string; enabled?: boolean }[] }
+	).elements.some(
+		(element) => element.type === "verification" && element.enabled !== false,
+	);
 	const [created] = await tx
 		.insert(documentTemplate)
 		.values({
@@ -148,7 +200,7 @@ export async function ensureCertificateTemplate(
 						: "Certificado de palestrante",
 			layout,
 			version: 1,
-			ready: true,
+			ready: hasVerification,
 			createdByUserId: input.createdByUserId,
 		})
 		.onConflictDoNothing()

@@ -75,4 +75,56 @@ describe("resolveCertificatePlaceholders", () => {
 			),
 		).toBe("**Olá** Ana Paula de Souza");
 	});
+
+	it("resolve campos do formulário e resume atividades longas", () => {
+		const withForm = {
+			...snapshot,
+			formFields: {
+				curso: { label: "Curso", value: "Ciência da Computação" },
+			},
+			activities: [
+				...snapshot.activities,
+				{
+					id: "a2",
+					title: "Oficina muito longa que estoura o bloco de texto do certificado",
+					type: "workshop",
+					dateStart: "2026-10-27T12:00:00.000Z",
+					dateEnd: "2026-10-27T13:30:00.000Z",
+					durationMinutes: 90,
+				},
+				{
+					id: "a3",
+					title: "Outra atividade para forçar o resumo",
+					type: "lecture",
+					dateStart: "2026-10-28T12:00:00.000Z",
+					dateEnd: "2026-10-28T13:30:00.000Z",
+					durationMinutes: 90,
+				},
+			],
+		};
+		expect(
+			resolveCertificatePlaceholders("Estudante de {{curso}}", {
+				snapshot: withForm,
+				code: "ABCDEFGHJKLM",
+				verificationUrl: "https://example.com",
+				issuedAt: "2026-11-01T12:00:00.000Z",
+			}),
+		).toBe("Estudante de Ciência da Computação");
+		expect(
+			resolveCertificatePlaceholders("{{form:curso}}", {
+				snapshot: withForm,
+				code: "ABCDEFGHJKLM",
+				verificationUrl: "https://example.com",
+				issuedAt: "2026-11-01T12:00:00.000Z",
+			}),
+		).toBe("Ciência da Computação");
+		expect(
+			resolveCertificatePlaceholders("{{activities}}", {
+				snapshot: withForm,
+				code: "ABCDEFGHJKLM",
+				verificationUrl: "https://example.com",
+				issuedAt: "2026-11-01T12:00:00.000Z",
+			}),
+		).toBe("3 atividades");
+	});
 });
