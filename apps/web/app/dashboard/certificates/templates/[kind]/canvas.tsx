@@ -39,7 +39,7 @@ const ASPECT = 297 / 210;
 const PAGE_WIDTH_PT = (297 / 25.4) * 72;
 const PAGE_HEIGHT_PT = (210 / 25.4) * 72;
 const MM_TO_PT = 72 / 25.4;
-const SAMPLE_URL = "https://verific.app.br/validar/ABCD-EFGH-JKLM";
+const SAMPLE_URL = "https://verific.app.br/validar/ABCDEFGHJKLM";
 
 interface DragState {
 	id: string;
@@ -61,7 +61,7 @@ const SAMPLE_VALUES: Record<string, string> = {
 	modality: "presencial",
 	workload: "40 horas e 30 minutos",
 	code: "ABCD-EFGH-JKLM",
-	verification_url: "https://verific.app.br/validar/ABCD-EFGH-JKLM",
+	verification_url: "https://verific.app.br/validar/ABCDEFGHJKLM",
 	issue_date: "01 de novembro de 2026",
 	date_range: "dos dias 26 a 30 de outubro de 2026",
 	activity_title: "Mesa Redonda “A Cena”",
