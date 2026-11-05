@@ -169,6 +169,13 @@
 			"when": 1793893550207,
 			"tag": "0023_lonely_morbius",
 			"breakpoints": true
+		},
+		{
+			"idx": 24,
+			"version": "7",
+			"when": 1793895000000,
+			"tag": "0024_drop_legacy_certificate_tables",
+			"breakpoints": true
 		}
 	]
 }
