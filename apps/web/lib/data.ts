@@ -2,6 +2,7 @@ import { cacheLife, cacheTag } from "next/cache";
 
 import {
 	activityCacheTag,
+	certificateVerificationTag,
 	GLOBAL_CACHE_TAGS,
 	participantProfileCacheTag,
 	profileLayoutCacheTag,
@@ -331,4 +332,17 @@ export async function getCachedParticipantGamification(
 	);
 
 	return publicClient.getParticipantGamification({ projectUrl, shortId });
+}
+
+/**
+ * Resultado público de um código de certificado. Cache curto por código:
+ * revogação/reemissão invalida a tag explicitamente, e a vida curta é a
+ * rede de segurança se a invalidação falhar.
+ */
+export async function getPublicCertificate(code: string) {
+	"use cache";
+	cacheTag(certificateVerificationTag(code));
+	cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
+	logCacheMiss("getPublicCertificate", code);
+	return publicClient.getPublicCertificateByCode({ code });
 }
