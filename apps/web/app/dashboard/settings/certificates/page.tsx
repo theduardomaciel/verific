@@ -121,6 +121,7 @@ function CertificateSettingsForm({
 		},
 	});
 	const activities = trpc.listCertificateActivities.useQuery({ projectId });
+	const fields = trpc.getCertificateFieldOptions.useQuery({ projectId });
 
 	const update = <K extends keyof CertificateSettings>(
 		key: K,
@@ -471,6 +472,71 @@ function CertificateSettingsForm({
 						<option value="masked">Nome mascarado</option>
 					</select>
 				</Field>
+
+				<div className="flex flex-col gap-2">
+					<Label>Campos do formulário exibidos</Label>
+					<p className="text-muted-foreground text-xs">
+						Nenhum por padrão. Campos sensíveis (CPF, telefone,
+						e-mail, nascimento) devem ficar ocultos.
+					</p>
+					<div className="grid gap-2 sm:grid-cols-2">
+						{(fields.data?.fields ?? []).map((field) => {
+							const sensitive =
+								field.type === "phone" ||
+								field.type === "email" ||
+								field.type === "date" ||
+								/cpf|telefone|phone|e-?mail|nascimento|birth/i.test(
+									field.label,
+								);
+							const checked =
+								settings.publicPage.allowedFormFieldKeys.includes(
+									field.key,
+								);
+							return (
+								<label
+									key={field.key}
+									className="flex items-start gap-2 text-sm"
+								>
+									<input
+										type="checkbox"
+										className="mt-0.5"
+										checked={checked}
+										onChange={(event) =>
+											setSettings((current) => ({
+												...current,
+												publicPage: {
+													...current.publicPage,
+													allowedFormFieldKeys: event
+														.target.checked
+														? [
+																...current
+																	.publicPage
+																	.allowedFormFieldKeys,
+																field.key,
+															]
+														: current.publicPage.allowedFormFieldKeys.filter(
+																(key) =>
+																	key !==
+																	field.key,
+															),
+												},
+											}))
+										}
+									/>
+									<span>
+										{field.label}
+										{sensitive ? (
+											<span className="text-destructive block text-xs">
+												Campo sensível — revise antes de
+												expor.
+											</span>
+										) : null}
+									</span>
+								</label>
+							);
+						})}
+					</div>
+				</div>
 			</Section>
 
 			<Section
