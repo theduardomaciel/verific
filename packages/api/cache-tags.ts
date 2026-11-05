@@ -71,6 +71,18 @@ export function participantProfileCacheTag(projectId: string, shortId: string) {
 }
 
 /**
+ * Resultado público da verificação de um certificado. A invalidação é feita
+ * por código quando o certificado é revogado/reemitido.
+ */
+export function certificateVerificationTag(code: string) {
+	const normalized = code
+		.trim()
+		.toUpperCase()
+		.replace(/[^A-Z0-9]/g, "");
+	return `certificate-verification:${normalized}`;
+}
+
+/**
  * Ranking público e snapshot de gamificação do evento (`getEventRanking`,
  * `getParticipantGamification`).
  *
