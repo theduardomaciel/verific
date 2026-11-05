@@ -73,6 +73,6 @@ describe("resolveCertificatePlaceholders", () => {
 					issuedAt: "2026-11-01T12:00:00.000Z",
 				},
 			),
-		).toBe("Olá Ana Paula de Souza");
+		).toBe("**Olá** Ana Paula de Souza");
 	});
 });

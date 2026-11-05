@@ -35,6 +35,190 @@ function hexToRgb(hex: string) {
 	);
 }
 
+interface RichRun {
+	text: string;
+	bold: boolean;
+}
+
+interface LaidOutRun extends RichRun {
+	width: number;
+}
+
+interface RichLine {
+	runs: LaidOutRun[];
+	width: number;
+}
+
+function parseBoldRuns(text: string): RichRun[] {
+	const parts = text.split("**");
+	return parts
+		.map((part, index) => ({
+			text: part,
+			bold: index % 2 === 1,
+		}))
+		.filter((run) => run.text.length > 0);
+}
+
+function layoutRichText(input: {
+	text: string;
+	size: number;
+	minSize: number;
+	maxWidth: number;
+	maxHeight: number;
+	maxLines: number;
+	measure: (text: string, bold: boolean, size: number) => number;
+}): { lines: RichLine[]; size: number; truncated: boolean } {
+	const words: RichRun[] = [];
+	for (const run of parseBoldRuns(input.text)) {
+		const pieces = run.text.split(/\s+/).filter(Boolean);
+		for (const piece of pieces) {
+			words.push({ text: piece, bold: run.bold });
+		}
+	}
+
+	let size = input.size;
+	const lineHeight = 1.3;
+	const build = () => {
+		const lines: RichLine[] = [];
+		let current: RichLine = { runs: [], width: 0 };
+		const spaceWidth = input.measure(" ", false, size);
+		for (const word of words) {
+			const width = input.measure(word.text, word.bold, size);
+			const nextWidth =
+				current.runs.length === 0
+					? width
+					: current.width + spaceWidth + width;
+			if (current.runs.length > 0 && nextWidth > input.maxWidth) {
+				lines.push(current);
+				current = { runs: [], width: 0 };
+			}
+			if (current.runs.length > 0) {
+				const last = current.runs[current.runs.length - 1]!;
+				if (last.bold === false) {
+					last.text += " ";
+					last.width += spaceWidth;
+					current.width += spaceWidth;
+				} else {
+					current.runs.push({
+						text: " ",
+						bold: false,
+						width: spaceWidth,
+					});
+					current.width += spaceWidth;
+				}
+			}
+			current.runs.push({ text: word.text, bold: word.bold, width });
+			current.width += width;
+		}
+		if (current.runs.length > 0) lines.push(current);
+		return lines;
+	};
+
+	let lines = build();
+	while (
+		size > input.minSize &&
+		(lines.length > input.maxLines ||
+			lines.length * size * lineHeight > input.maxHeight)
+	) {
+		size = Math.max(input.minSize, Math.round((size - 0.5) * 10) / 10);
+		lines = build();
+	}
+
+	let truncated = false;
+	if (lines.length > input.maxLines) {
+		lines = lines.slice(0, input.maxLines);
+		truncated = true;
+	}
+	while (
+		lines.length > 1 &&
+		lines.length * size * lineHeight > input.maxHeight
+	) {
+		lines = lines.slice(0, -1);
+		truncated = true;
+	}
+	if (truncated && lines.length > 0) {
+		const last = lines[lines.length - 1]!;
+		last.runs.push({
+			text: "…",
+			bold: false,
+			width: input.measure("…", false, size),
+		});
+		last.width += input.measure("…", false, size);
+	}
+	return { lines, size, truncated };
+}
+
+async function drawRichTextBlock(
+	page: ReturnType<ReturnType<typeof PDF.create>["addPage"]>,
+	input: {
+		text: string;
+		rect: { x: number; y: number; width: number; height: number };
+		size: number;
+		minSize: number;
+		maxLines: number;
+		color: string;
+		align: "left" | "center" | "right";
+		anchor: "top" | "bottom";
+		family: string;
+		weight: number;
+		getFont: (
+			family: string,
+			weight: number,
+		) => Promise<
+			Awaited<ReturnType<ReturnType<typeof PDF.create>["embedFont"]>>
+		>;
+	},
+) {
+	const normalFont = await input.getFont(input.family, input.weight);
+	const boldFont = await input.getFont(
+		input.family,
+		Math.max(700, Math.min(900, input.weight + 300)),
+	);
+	const measure = (text: string, bold: boolean, size: number) =>
+		measureText(text, bold ? boldFont : normalFont, size);
+	const fitted = layoutRichText({
+		text: input.text,
+		size: Math.max(input.minSize, input.size),
+		minSize: input.minSize,
+		maxWidth: input.rect.width,
+		maxHeight: input.rect.height,
+		maxLines: input.maxLines,
+		measure,
+	});
+	const lineHeight = fitted.size * 1.3;
+	const firstBaseline =
+		input.anchor === "bottom"
+			? input.rect.y +
+				fitted.size * 0.25 +
+				Math.max(0, fitted.lines.length - 1) * lineHeight
+			: input.rect.y + input.rect.height - fitted.size;
+
+	fitted.lines.forEach((line, index) => {
+		const lineWidth = line.runs.reduce(
+			(total, run) => total + run.width,
+			0,
+		);
+		let x =
+			input.rect.x +
+			(input.align === "center"
+				? Math.max(0, (input.rect.width - lineWidth) / 2)
+				: input.align === "right"
+					? Math.max(0, input.rect.width - lineWidth)
+					: 0);
+		const y = firstBaseline - index * lineHeight;
+		for (const run of line.runs) {
+			page.drawText(run.text, {
+				x,
+				y,
+				size: fitted.size,
+				font: run.bold ? boldFont : normalFont,
+				color: hexToRgb(input.color),
+			});
+			x += run.width;
+		}
+	});
+}
+
 function activityTypeGender(snapshot: CertificateSnapshot): "m" | "f" {
 	const type = snapshot.activities[0]?.type as
 		| keyof typeof DEFAULT_CERTIFICATE_ROLE_MAP
@@ -98,7 +282,6 @@ export function resolveCertificatePlaceholders(
 		.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_match, key: string) => {
 			return values[key.toLowerCase()] ?? "";
 		})
-		.replace(/\*\*/g, "")
 		.trim();
 }
 
@@ -237,15 +420,23 @@ export async function renderCertificatePdf(input: {
 			const size = Math.max(7, element.fontSizePt);
 			const message = elementText(element, input);
 			if (message) {
-				page.drawText(message, {
-					x: rect.x,
-					y: rect.y + rect.height - size,
+				await drawRichTextBlock(page, {
+					text: message,
+					rect: {
+						x: rect.x,
+						y: rect.y,
+						width: messageWidth,
+						height: Math.max(0, rect.height - size * 1.8),
+					},
 					size,
-					font,
-					color: hexToRgb(element.color),
-					maxWidth: messageWidth,
-					lineHeight: size * 1.35,
-					alignment: element.align,
+					minSize: 7,
+					maxLines: element.maxLines,
+					color: element.color,
+					align: element.align,
+					anchor: "top",
+					family: element.family,
+					weight: element.weight,
+					getFont,
 				});
 			}
 			if (element.showCode ?? true) {
@@ -323,29 +514,18 @@ export async function renderCertificatePdf(input: {
 		const text = elementText(element, input);
 		if (!text) continue;
 		const rect = linkRects(pageWidthPt, pageHeightPt, element);
-		const font = await getFont(element.family, element.weight);
-		const startSize = element.fontSizePt;
-		let size = startSize;
-		while (size > element.minFontSizePt) {
-			const width = measureText(text, font, size);
-			const lines = Math.max(1, Math.ceil(width / rect.width));
-			const blockHeight = lines * size * 1.3;
-			if (lines <= element.maxLines && blockHeight <= rect.height) break;
-			size -= 0.5;
-		}
-		const y =
-			element.anchor === "bottom"
-				? rect.y + size * 0.25
-				: rect.y + rect.height - size;
-		page.drawText(text, {
-			x: rect.x,
-			y,
-			size,
-			font,
-			color: hexToRgb(element.color),
-			maxWidth: rect.width,
-			lineHeight: size * 1.3,
-			alignment: element.align,
+		await drawRichTextBlock(page, {
+			text,
+			rect,
+			size: element.fontSizePt,
+			minSize: element.minFontSizePt,
+			maxLines: element.maxLines,
+			color: element.color,
+			align: element.align,
+			anchor: element.anchor,
+			family: element.family,
+			weight: element.weight,
+			getFont,
 		});
 	}
 

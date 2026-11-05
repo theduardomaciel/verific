@@ -9,17 +9,22 @@ import {
 	certificateKindSchema,
 	certificateScopeSchema,
 	certificateTemplateLayoutSchema,
+	parseCertificateTemplateLayout,
 } from "@verific/drizzle/certificate-template";
 import { and, desc, eq, inArray, isNull } from "@verific/drizzle/orm";
 import {
+	activity,
 	documentTemplate,
 	documentTemplateVersion,
 	eventCertificate,
+	participant,
 	project,
 	user,
 } from "@verific/drizzle/schema";
+import { appUrl } from "@verific/env";
 import { z } from "@verific/zod";
 
+import { optimizeCertificateArtwork } from "../certificates/artwork";
 import { buildCertificateCandidates } from "../certificates/candidates";
 import {
 	normalizeCertificateCode,
@@ -30,6 +35,7 @@ import {
 	reissueCertificate as reissueCertificateImpl,
 	revokeCertificate as revokeCertificateImpl,
 } from "../certificates/issue";
+import { renderCertificatePdf } from "../certificates/pdf";
 import { maskCertificateName } from "../certificates/public";
 import { buildStarterCertificateLayout } from "../certificates/template";
 import { recordEvent } from "../lib/event-log";
@@ -145,21 +151,38 @@ export const certificatesRouter = createTRPCRouter({
 				"certificates.manage",
 			);
 			const kind = `certificate_${input.kind}`;
+			const existingTemplate = await db.query.documentTemplate.findFirst({
+				where: and(
+					eq(documentTemplate.projectId, input.projectId),
+					eq(documentTemplate.kind, kind),
+					eq(documentTemplate.scope, input.scope),
+				),
+			});
+
+			let layout = input.layout;
+			const previousArtwork = parseCertificateTemplateLayout(
+				existingTemplate?.layout,
+			).artworkUrl;
+			if (layout.artworkUrl && layout.artworkUrl !== previousArtwork) {
+				const optimized = await optimizeCertificateArtwork({
+					url: layout.artworkUrl,
+					projectId: input.projectId,
+				});
+				layout = {
+					...layout,
+					artworkUrl: optimized.url,
+					artworkPixels: optimized.pixels ?? layout.artworkPixels,
+				};
+			}
 
 			const result = await db.transaction(async (tx) => {
-				const existing = await tx.query.documentTemplate.findFirst({
-					where: and(
-						eq(documentTemplate.projectId, input.projectId),
-						eq(documentTemplate.kind, kind),
-						eq(documentTemplate.scope, input.scope),
-					),
-				});
+				const existing = existingTemplate;
 				if (existing) {
 					const version = existing.version + 1;
 					await tx
 						.update(documentTemplate)
 						.set({
-							layout: input.layout,
+							layout,
 							version,
 							ready: true,
 							name: input.name ?? existing.name,
@@ -168,7 +191,7 @@ export const certificatesRouter = createTRPCRouter({
 					await tx.insert(documentTemplateVersion).values({
 						templateId: existing.id,
 						version,
-						layout: input.layout,
+						layout,
 						createdByUserId: ctx.session.user.id,
 					});
 					return { id: existing.id, version };
@@ -187,7 +210,7 @@ export const certificatesRouter = createTRPCRouter({
 								: input.kind === "monitor"
 									? "Certificado de monitoria"
 									: "Certificado de palestrante"),
-						layout: input.layout,
+						layout,
 						version: 1,
 						ready: true,
 						createdByUserId: ctx.session.user.id,
@@ -201,7 +224,7 @@ export const certificatesRouter = createTRPCRouter({
 				await tx.insert(documentTemplateVersion).values({
 					templateId: created.id,
 					version: created.version,
-					layout: input.layout,
+					layout,
 					createdByUserId: ctx.session.user.id,
 				});
 				return created;
@@ -222,6 +245,104 @@ export const certificatesRouter = createTRPCRouter({
 			});
 
 			return result;
+		}),
+
+	renderCertificateSample: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				kind: certificateKindSchema,
+				scope: certificateScopeSchema,
+				layout: certificateTemplateLayoutSchema,
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			const projectRow = await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			const settings = parseCertificateSettings(
+				projectRow.certificateSettings,
+			);
+			const [participantRow, activityRow] = await Promise.all([
+				db.query.participant.findFirst({
+					where: eq(participant.projectId, input.projectId),
+					columns: { id: true },
+					with: { user: { columns: { name: true } } },
+				}),
+				db.query.activity.findFirst({
+					where: eq(activity.projectId, input.projectId),
+					columns: {
+						id: true,
+						name: true,
+						category: true,
+						workload: true,
+					},
+					with: {
+						sessions: {
+							columns: { startsAt: true, endsAt: true },
+							orderBy: (row, { asc }) => [asc(row.startsAt)],
+						},
+					},
+				}),
+			]);
+			const firstSession = activityRow?.sessions[0];
+			const lastSession =
+				activityRow?.sessions[activityRow.sessions.length - 1];
+			const category = (activityRow?.category ??
+				"other") as keyof typeof settings.roleMap;
+			const sampleCode = "ABCDEFGHJKLM";
+			const bytes = await renderCertificatePdf({
+				layout: input.layout,
+				code: sampleCode,
+				verificationUrl: `${appUrl}/validar/${sampleCode}`,
+				issuedAt: new Date(),
+				snapshot: {
+					holderName:
+						participantRow?.user.name ?? "Nome do Participante",
+					workloadMinutes: Math.round(
+						(activityRow?.workload ?? 1) * 60,
+					),
+					roleLabel:
+						settings.roleMap[category]?.role ?? "participante",
+					formFields: {},
+					activities: activityRow
+						? [
+								{
+									id: activityRow.id,
+									title: activityRow.name,
+									type: activityRow.category,
+									dateStart: (
+										firstSession?.startsAt ??
+										projectRow.startDate
+									).toISOString(),
+									dateEnd: (
+										lastSession?.endsAt ??
+										projectRow.endDate
+									).toISOString(),
+									durationMinutes: Math.round(
+										(activityRow.workload ?? 1) * 60,
+									),
+								},
+							]
+						: [],
+					event: {
+						name: projectRow.name,
+						startDate: projectRow.startDate.toISOString(),
+						endDate: projectRow.endDate.toISOString(),
+						institution: settings.issuer.institution,
+						edition: settings.issuer.edition,
+						acronym: settings.issuer.acronym,
+						modality: settings.issuer.modality,
+					},
+					overrides: {},
+				},
+			});
+			return {
+				base64: Buffer.from(bytes).toString("base64"),
+				fileName: "certificado-amostra.pdf",
+			};
 		}),
 
 	getCertificateIssuancePreview: protectedProcedure
