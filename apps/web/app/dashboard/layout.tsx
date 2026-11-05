@@ -40,6 +40,11 @@ const DASHBOARD_LINKS: Array<{
 		permission: "participants.view",
 	},
 	{ href: "/reception", label: "Recepção", permission: "reception.manage" },
+	{
+		href: "/certificates",
+		label: "Certificados",
+		permission: "certificates.manage",
+	},
 	{ href: "/emails", label: "E-mails", permission: "emails.manage" },
 	{ href: "/settings", label: "Configurações", permission: "event.manage" },
 ];
