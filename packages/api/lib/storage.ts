@@ -17,6 +17,7 @@ export type ImagePurpose =
 	| "activity-banner"
 	| "badge-artwork"
 	| "certificate-artwork"
+	| "signature-artwork"
 	| "certificate-pdf"
 	| "certificate-zip";
 
@@ -129,6 +130,13 @@ export const IMAGE_PURPOSES: Record<
 	"certificate-artwork": {
 		maxBytes: 10 * 1024 * 1024,
 		allowedMime: ["image/jpeg", "image/png"],
+		cacheControl: OPTIMIZED_CACHE_CONTROL,
+		passthrough: true,
+	},
+	// Assinatura (PNG transparente), pública.
+	"signature-artwork": {
+		maxBytes: 2 * 1024 * 1024,
+		allowedMime: ["image/png"],
 		cacheControl: OPTIMIZED_CACHE_CONTROL,
 		passthrough: true,
 	},

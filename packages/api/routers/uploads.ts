@@ -19,6 +19,8 @@ const purposeSchema = z.enum([
 	"speaker",
 	"activity-banner",
 	"badge-artwork",
+	"certificate-artwork",
+	"signature-artwork",
 ]);
 
 export const uploadsRouter = createTRPCRouter({
@@ -43,7 +45,10 @@ export const uploadsRouter = createTRPCRouter({
 				ctx.session.user.id,
 				purpose === "speaker" || purpose === "activity-banner"
 					? "activities.manage"
-					: "event.manage",
+					: purpose === "certificate-artwork" ||
+						  purpose === "signature-artwork"
+						? "certificates.manage"
+						: "event.manage",
 			);
 			if (!storage.isConfigured()) {
 				throw new TRPCError({

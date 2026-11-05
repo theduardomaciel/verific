@@ -11,7 +11,6 @@ import {
 	ilike,
 	inArray,
 	isNull,
-	ne,
 	or,
 } from "@verific/drizzle/orm";
 import { socialServiceById } from "@verific/drizzle/profile-layout";
@@ -1716,14 +1715,22 @@ export const formsRouter = createTRPCRouter({
 				claimedSpeakerActivityIds,
 			} = await db.transaction(async (tx) => {
 				const displayName = normalizeDisplayName(input.name);
-				// Um único UPDATE condicional compara e grava na mesma instrução:
-				// nome igual não escreve, não acorda o WAL e não invalida perfil.
-				const renamed = await tx
-					.update(user)
-					.set({ name: displayName })
-					.where(and(eq(user.id, userId), ne(user.name, displayName)))
-					.returning({ id: user.id });
-				const nameChanged = renamed.length > 0;
+				// Nome por evento: grava em `participants.display_name`.
+				// O nome da conta (`users.name`) só é preenchido quando vazio,
+				// para não sobrescrever outros eventos.
+				const account = await tx.query.user.findFirst({
+					where: eq(user.id, userId),
+					columns: { name: true },
+				});
+				let nameChanged = false;
+				if (!account?.name?.trim()) {
+					const renamed = await tx
+						.update(user)
+						.set({ name: displayName })
+						.where(and(eq(user.id, userId)))
+						.returning({ id: user.id });
+					nameChanged = renamed.length > 0;
+				}
 
 				const createdParticipants = await tx
 					.insert(participant)
@@ -1731,6 +1738,7 @@ export const formsRouter = createTRPCRouter({
 						userId,
 						projectId: input.projectId,
 						shortId: generateShortId(),
+						displayName,
 					})
 					// Clique duplo: a segunda inscrição cai no índice único
 					.onConflictDoNothing({

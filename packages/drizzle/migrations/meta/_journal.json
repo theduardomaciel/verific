@@ -176,6 +176,13 @@
 			"when": 1793895000000,
 			"tag": "0024_drop_legacy_certificate_tables",
 			"breakpoints": true
+		},
+		{
+			"idx": 25,
+			"version": "7",
+			"when": 1793895064554,
+			"tag": "0025_luxuriant_killraven",
+			"breakpoints": true
 		}
 	]
 }
