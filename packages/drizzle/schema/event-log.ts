@@ -38,6 +38,7 @@ export const EVENT_LOG_TYPES = [
 	"project.unarchived",
 	"certificate.settings_changed",
 	"certificate.template_published",
+	"certificate.signature_created",
 	"certificate.issued",
 	"certificate.revoked",
 	"certificate.reissued",

@@ -163,6 +163,12 @@ export const certificateSettingsSchema = z
 		speakerMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
 		monitorMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
 		perActivityParticipantActivityIds: z.array(z.uuid()).default([]),
+		/** Edição do nome por evento pelos participantes (antes do arquivo). */
+		nameEdit: z
+			.object({
+				allowParticipantEdit: z.boolean().default(false),
+			})
+			.default({ allowParticipantEdit: false }),
 		roleMap: z
 			.preprocess(
 				(value) => ({
@@ -198,6 +204,7 @@ export const certificateSettingsSchema = z
 		speakerMode: "aggregate",
 		monitorMode: "aggregate",
 		perActivityParticipantActivityIds: [],
+		nameEdit: { allowParticipantEdit: false },
 		roleMap: DEFAULT_CERTIFICATE_ROLE_MAP,
 		notifications: { sendAvailable: true, sendMinimumNotMet: true },
 	});

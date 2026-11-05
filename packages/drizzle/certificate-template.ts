@@ -101,6 +101,8 @@ export const certificateTemplateElementSchema = z.object({
 	content: z.string().max(4000).default(""),
 	field: z.string().max(120).optional(),
 	imageUrl: z.string().optional(),
+	/** Referência à assinatura da biblioteca (`event_signatures`). */
+	signatureId: z.string().uuid().optional(),
 	message: z.string().max(1000).optional(),
 	showQr: z.boolean().optional(),
 	showCode: z.boolean().optional(),

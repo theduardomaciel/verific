@@ -29,6 +29,13 @@ export const participant = pgTable(
 
 		shortId: text("short_id").notNull(),
 
+		/**
+		 * Nome por evento, preenchido na inscrição a partir do campo
+		 * “Nome completo” e editável conforme a configuração do evento.
+		 * Nulo = usa `users.name` (linhas legadas/backfill pendente).
+		 */
+		displayName: text("display_name"),
+
 		/** Opt-out do ranking público (o próprio perfil segue visível). */
 		rankingOptOut: boolean("ranking_opt_out").default(false).notNull(),
 	},

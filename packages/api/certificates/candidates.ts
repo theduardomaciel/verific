@@ -97,6 +97,13 @@ function groupBy<T>(items: readonly T[], key: (item: T) => string) {
 	return map;
 }
 
+export function eventDisplayName(row: {
+	displayName: string | null;
+	user: { name: string };
+}): string {
+	return row.displayName?.trim() || row.user.name;
+}
+
 function sortByName(candidates: CertificateCandidate[]) {
 	return candidates.sort((a, b) =>
 		a.holderName.localeCompare(b.holderName, "pt-BR"),
@@ -129,7 +136,7 @@ export async function buildCertificateCandidates(input: {
 		await Promise.all([
 			db.query.participant.findMany({
 				where: eq(participant.projectId, input.eventId),
-				columns: { id: true, userId: true },
+				columns: { id: true, userId: true, displayName: true },
 				with: { user: { columns: { name: true } } },
 			}),
 			db.query.activity.findMany({
@@ -301,7 +308,7 @@ export async function buildCertificateCandidates(input: {
 				.map((row) => ({
 					userId: row.userId,
 					participantId: row.id,
-					holderName: row.user.name,
+					holderName: eventDisplayName(row),
 					kind: "participant" as const,
 					scope: "activity" as const,
 					activityId: selectedActivity!.id,
@@ -327,7 +334,7 @@ export async function buildCertificateCandidates(input: {
 			return {
 				userId: row.userId,
 				participantId: row.id,
-				holderName: row.user.name,
+				holderName: eventDisplayName(row),
 				kind: "participant" as const,
 				scope: "event" as const,
 				activityId: null,
@@ -371,7 +378,7 @@ export async function buildCertificateCandidates(input: {
 					{
 						userId: person.userId,
 						participantId,
-						holderName: person.user.name,
+						holderName: eventDisplayName(person),
 						kind: "monitor" as const,
 						scope: input.scope,
 						activityId:
@@ -420,7 +427,7 @@ export async function buildCertificateCandidates(input: {
 				{
 					userId: person.userId,
 					participantId,
-					holderName: person.user.name,
+					holderName: eventDisplayName(person),
 					kind: "speaker" as const,
 					scope: input.scope,
 					activityId:

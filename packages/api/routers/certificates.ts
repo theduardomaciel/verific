@@ -310,7 +310,7 @@ export const certificatesRouter = createTRPCRouter({
 			const [participantRow, activityRow] = await Promise.all([
 				db.query.participant.findFirst({
 					where: eq(participant.projectId, input.projectId),
-					columns: { id: true },
+					columns: { id: true, displayName: true },
 					with: { user: { columns: { name: true } } },
 				}),
 				db.query.activity.findFirst({
@@ -342,7 +342,9 @@ export const certificatesRouter = createTRPCRouter({
 				issuedAt: new Date(),
 				snapshot: {
 					holderName:
-						participantRow?.user.name ?? "Nome do Participante",
+						participantRow?.displayName?.trim() ||
+						participantRow?.user.name ||
+						"Nome do Participante",
 					workloadMinutes: Math.round(
 						(activityRow?.workload ?? 1) * 60,
 					),
