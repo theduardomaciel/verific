@@ -95,6 +95,7 @@ describe("archive freeze", () => {
 	it("isenta o módulo de certificados", () => {
 		expect(isArchiveFreezeAllowed("setProjectArchived")).toBe(true);
 		expect(isArchiveFreezeAllowed("certificates.issue")).toBe(true);
+		expect(isArchiveFreezeAllowed("requestImageUpload")).toBe(true);
 		expect(isArchiveFreezeAllowed("updateActivity")).toBe(false);
 	});
 });

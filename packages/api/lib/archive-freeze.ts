@@ -28,6 +28,9 @@ const ARCHIVE_FREEZE_ALLOWED_PATHS = new Set([
 	"setProjectArchived",
 	// Visitas ao perfil são telemetria pública, não alteram dados do evento.
 	"recordProfileVisit",
+	// Upload só grava um objeto no storage; a mutação que o usa continua
+	// bloqueada. Necessário para enviar a arte do certificado após arquivar.
+	"requestImageUpload",
 ]);
 const ARCHIVE_FREEZE_ALLOWED_PREFIXES = ["certificates."];
 
