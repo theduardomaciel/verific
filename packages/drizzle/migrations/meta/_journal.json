@@ -148,6 +148,13 @@
 			"when": 1793890486214,
 			"tag": "0020_clear_goblin_queen",
 			"breakpoints": true
+		},
+		{
+			"idx": 21,
+			"version": "7",
+			"when": 1793890590159,
+			"tag": "0021_empty_forge",
+			"breakpoints": true
 		}
 	]
 }

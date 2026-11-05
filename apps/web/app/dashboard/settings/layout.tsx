@@ -47,6 +47,11 @@ const settingsLinks: Array<{
 		label: "Notificações",
 		permission: "emails.manage",
 	},
+	{
+		href: "/settings/certificates",
+		label: "Certificados",
+		permission: "certificates.manage",
+	},
 ];
 
 import type { Metadata } from "next";

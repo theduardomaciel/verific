@@ -74,6 +74,9 @@ export const project = pgTable(
 
 		gamification: jsonb("gamification").$type<GamificationConfig>(),
 
+		/** Configuração de certificados (emissor, recepção, regras públicas). */
+		certificateSettings: jsonb("certificate_settings"),
+
 		startDate: instant("start_date").notNull(),
 		endDate: instant("end_date").notNull(),
 

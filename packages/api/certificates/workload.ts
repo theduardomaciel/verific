@@ -1,4 +1,5 @@
 import { db } from "@verific/drizzle";
+import { parseCertificateSettings } from "@verific/drizzle/certificate-settings";
 import { and, eq, inArray } from "@verific/drizzle/orm";
 import {
 	activity,
@@ -288,9 +289,15 @@ export async function computeParticipantWorkload(
 ): Promise<ParticipantWorkload> {
 	const projectRow = await db.query.project.findFirst({
 		where: eq(project.id, eventId),
-		columns: { id: true, startDate: true, endDate: true },
+		columns: {
+			id: true,
+			startDate: true,
+			endDate: true,
+			certificateSettings: true,
+		},
 	});
 	if (!projectRow) throw new Error("Evento não encontrado.");
+	const settings = parseCertificateSettings(projectRow.certificateSettings);
 
 	const participantRow = await db.query.participant.findFirst({
 		where: and(
@@ -362,6 +369,18 @@ export async function computeParticipantWorkload(
 		else sessionsByActivity.set(session.activityId, [session]);
 	}
 
+	const reception: ReceptionConfig =
+		options.reception ??
+		(settings.reception.mode === "periods"
+			? {
+					mode: "periods",
+					periods: settings.reception.periods,
+				}
+			: {
+					mode: "fixed",
+					fixedMinutesPerDay: settings.reception.fixedMinutesPerDay,
+				});
+
 	return computeWorkloadFromRecords({
 		event: {
 			startDate: projectRow.startDate,
@@ -371,7 +390,10 @@ export async function computeParticipantWorkload(
 		attendance: attendanceRows,
 		sessionsByActivity,
 		checkins: checkinRows,
-		reception: options.reception ?? DEFAULT_RECEPTION_CONFIG,
-		minimumWorkload: options.minimumWorkload,
+		reception,
+		minimumWorkload: options.minimumWorkload ?? {
+			enabled: settings.minimumWorkload.enabled,
+			minutes: settings.minimumWorkload.minutes,
+		},
 	});
 }
