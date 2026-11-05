@@ -89,6 +89,7 @@ export const certificateTemplateElementSchema = z.object({
 	h: z.number().min(0).max(1),
 	align: z.enum(["left", "center", "right"]).default("left"),
 	anchor: z.enum(["top", "bottom"]).default("top"),
+	family: z.string().max(64).default("Poppins"),
 	fontSizePt: z.number().min(4).max(144).default(12),
 	minFontSizePt: z.number().min(4).max(144).default(8),
 	weight: z.number().int().min(100).max(900).default(400),

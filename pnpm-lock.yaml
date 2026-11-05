@@ -473,6 +473,9 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: ^3.1146.0
         version: 3.1146.0
+      '@libpdf/core':
+        specifier: 0.5.2
+        version: 0.5.2
       '@smithy/node-http-handler':
         specifier: ^4.12.1
         version: 4.12.1
