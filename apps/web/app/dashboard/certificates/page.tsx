@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { toast } from "sonner";
@@ -98,12 +99,19 @@ export default function CertificatesPage() {
 
 	return (
 		<div className="container-d py-container-v flex flex-col gap-6">
-			<div>
-				<h1 className="text-2xl font-semibold">Certificados</h1>
-				<p className="text-muted-foreground text-sm">
-					Confira a carga horária calculada, selecione as pessoas e
-					emita. Os dados são gravados no momento da emissão.
-				</p>
+			<div className="flex flex-wrap items-end justify-between gap-3">
+				<div>
+					<h1 className="text-2xl font-semibold">Certificados</h1>
+					<p className="text-muted-foreground text-sm">
+						Confira a carga horária calculada, selecione as pessoas
+						e emita. Os dados são gravados no momento da emissão.
+					</p>
+				</div>
+				<Button asChild variant="outline">
+					<Link href={`/dashboard/certificates/templates/${kind}`}>
+						Editar modelo
+					</Link>
+				</Button>
 			</div>
 
 			<Card>

@@ -8,9 +8,15 @@ import {
 import {
 	certificateKindSchema,
 	certificateScopeSchema,
+	certificateTemplateLayoutSchema,
 } from "@verific/drizzle/certificate-template";
 import { and, desc, eq, isNull } from "@verific/drizzle/orm";
-import { eventCertificate, project } from "@verific/drizzle/schema";
+import {
+	documentTemplate,
+	documentTemplateVersion,
+	eventCertificate,
+	project,
+} from "@verific/drizzle/schema";
 import { z } from "@verific/zod";
 
 import { buildCertificateCandidates } from "../certificates/candidates";
@@ -23,6 +29,7 @@ import {
 	revokeCertificate as revokeCertificateImpl,
 } from "../certificates/issue";
 import { maskCertificateName } from "../certificates/public";
+import { buildStarterCertificateLayout } from "../certificates/template";
 import { recordEvent } from "../lib/event-log";
 import { requireProjectPermission } from "../lib/project-access";
 import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
@@ -75,6 +82,143 @@ export const certificatesRouter = createTRPCRouter({
 			});
 
 			return { settings: input.settings };
+		}),
+
+	getCertificateTemplate: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				kind: certificateKindSchema,
+				scope: certificateScopeSchema,
+			}),
+		)
+		.query(async ({ input, ctx }) => {
+			const row = await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			const settings = parseCertificateSettings(row.certificateSettings);
+			const template = await db.query.documentTemplate.findFirst({
+				where: and(
+					eq(documentTemplate.projectId, input.projectId),
+					eq(documentTemplate.kind, `certificate_${input.kind}`),
+					eq(documentTemplate.scope, input.scope),
+				),
+			});
+			return {
+				template: template
+					? {
+							id: template.id,
+							version: template.version,
+							ready: template.ready,
+							name: template.name,
+						}
+					: null,
+				layout:
+					template?.layout ??
+					buildStarterCertificateLayout({
+						kind: input.kind,
+						scope: input.scope,
+						settings,
+					}),
+			};
+		}),
+
+	saveCertificateTemplate: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				kind: certificateKindSchema,
+				scope: certificateScopeSchema,
+				layout: certificateTemplateLayoutSchema,
+				name: z.string().trim().min(1).max(120).optional(),
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			const kind = `certificate_${input.kind}`;
+
+			const result = await db.transaction(async (tx) => {
+				const existing = await tx.query.documentTemplate.findFirst({
+					where: and(
+						eq(documentTemplate.projectId, input.projectId),
+						eq(documentTemplate.kind, kind),
+						eq(documentTemplate.scope, input.scope),
+					),
+				});
+				if (existing) {
+					const version = existing.version + 1;
+					await tx
+						.update(documentTemplate)
+						.set({
+							layout: input.layout,
+							version,
+							ready: true,
+							name: input.name ?? existing.name,
+						})
+						.where(eq(documentTemplate.id, existing.id));
+					await tx.insert(documentTemplateVersion).values({
+						templateId: existing.id,
+						version,
+						layout: input.layout,
+						createdByUserId: ctx.session.user.id,
+					});
+					return { id: existing.id, version };
+				}
+
+				const [created] = await tx
+					.insert(documentTemplate)
+					.values({
+						projectId: input.projectId,
+						kind,
+						scope: input.scope,
+						name:
+							input.name ??
+							(input.kind === "participant"
+								? "Certificado de participação"
+								: input.kind === "monitor"
+									? "Certificado de monitoria"
+									: "Certificado de palestrante"),
+						layout: input.layout,
+						version: 1,
+						ready: true,
+						createdByUserId: ctx.session.user.id,
+					})
+					.returning({
+						id: documentTemplate.id,
+						version: documentTemplate.version,
+					});
+				if (!created)
+					throw new Error("Não foi possível salvar o modelo.");
+				await tx.insert(documentTemplateVersion).values({
+					templateId: created.id,
+					version: created.version,
+					layout: input.layout,
+					createdByUserId: ctx.session.user.id,
+				});
+				return created;
+			});
+
+			await db.transaction(async (tx) => {
+				await recordEvent(tx, {
+					projectId: input.projectId,
+					actorUserId: ctx.session.user.id,
+					type: "certificate.template_published",
+					metadata: {
+						kind: input.kind,
+						scope: input.scope,
+						templateId: result.id,
+						version: result.version,
+					},
+				});
+			});
+
+			return result;
 		}),
 
 	getCertificateIssuancePreview: protectedProcedure
