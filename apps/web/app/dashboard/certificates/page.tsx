@@ -421,12 +421,43 @@ export default function CertificatesPage() {
 														.holderName,
 												);
 												if (name === null) return;
+												const workload = window.prompt(
+													"Carga horária em minutos:",
+													String(
+														certificate.snapshot
+															.workloadMinutes,
+													),
+												);
+												if (workload === null) return;
+												const role = window.prompt(
+													"Função no certificado:",
+													certificate.snapshot
+														.roleLabel,
+												);
+												if (role === null) return;
+												const title = window.prompt(
+													"Título da atividade (se houver):",
+													certificate.snapshot
+														.activities[0]?.title ??
+														"",
+												);
+												if (title === null) return;
 												reissue.mutate({
 													projectId,
 													certificateId:
 														certificate.id,
 													holderName:
 														name.trim() ||
+														undefined,
+													workloadMinutes:
+														workload.trim() === ""
+															? undefined
+															: Number(workload),
+													roleLabel:
+														role.trim() ||
+														undefined,
+													activityTitle:
+														title.trim() ||
 														undefined,
 												});
 											}}

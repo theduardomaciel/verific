@@ -17,6 +17,8 @@ import {
 	documentTemplate,
 	documentTemplateVersion,
 	eventCertificate,
+	formField,
+	formVersion,
 	participant,
 	project,
 	user,
@@ -94,6 +96,38 @@ export const certificatesRouter = createTRPCRouter({
 			});
 
 			return { settings: input.settings };
+		}),
+
+	getCertificateFieldOptions: protectedProcedure
+		.input(z.object({ projectId: z.uuid() }))
+		.query(async ({ input, ctx }) => {
+			await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			const version = await db.query.formVersion.findFirst({
+				where: and(
+					eq(formVersion.projectId, input.projectId),
+					isNull(formVersion.activityId),
+					eq(formVersion.isPublished, true),
+				),
+				orderBy: desc(formVersion.version),
+				columns: { id: true, version: true },
+			});
+			if (!version) return { version: null, fields: [] };
+			const fields = await db.query.formField.findMany({
+				where: and(
+					eq(formField.formVersionId, version.id),
+					eq(formField.isActive, true),
+				),
+				columns: { key: true, label: true, type: true },
+				orderBy: (row, { asc }) => [asc(row.order)],
+			});
+			return {
+				version: { id: version.id, version: version.version },
+				fields,
+			};
 		}),
 
 	getCertificateTemplate: protectedProcedure
