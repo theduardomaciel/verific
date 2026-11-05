@@ -33,6 +33,11 @@ import {
 	groupCertificateCode,
 } from "../certificates/codes";
 import {
+	exportCertificatesCsv,
+	getCertificateExport,
+	startCertificateExport,
+} from "../certificates/exports";
+import {
 	issueCertificates as issueCertificatesImpl,
 	reissueCertificate as reissueCertificateImpl,
 	revokeCertificate as revokeCertificateImpl,
@@ -566,6 +571,83 @@ export const certificatesRouter = createTRPCRouter({
 				},
 				orderBy: desc(eventCertificate.issuedAt),
 				limit: input.limit,
+			});
+		}),
+
+	startCertificateExport: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				kind: certificateKindSchema.optional(),
+				scope: certificateScopeSchema.optional(),
+				activityId: z.uuid().optional(),
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			return startCertificateExport({
+				projectId: input.projectId,
+				actorUserId: ctx.session.user.id,
+				filter: {
+					kind: input.kind,
+					scope: input.scope,
+					activityId: input.activityId,
+				},
+			});
+		}),
+
+	getCertificateExportStatus: protectedProcedure
+		.input(z.object({ exportId: z.uuid() }))
+		.query(async ({ input, ctx }) => {
+			const exportRow = await getCertificateExport(input.exportId);
+			if (!exportRow) {
+				throw new TRPCError({
+					code: "NOT_FOUND",
+					message: "Exportação não encontrada.",
+				});
+			}
+			await requireProjectPermission(
+				exportRow.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			return {
+				id: exportRow.id,
+				status: exportRow.status,
+				total: exportRow.total,
+				completed: exportRow.completed,
+				failed: exportRow.failed,
+				error: exportRow.error,
+				expiresAt: exportRow.expiresAt,
+			};
+		}),
+
+	exportCertificatesCsv: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				kind: certificateKindSchema.optional(),
+				scope: certificateScopeSchema.optional(),
+				activityId: z.uuid().optional(),
+			}),
+		)
+		.query(async ({ input, ctx }) => {
+			await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			return exportCertificatesCsv({
+				projectId: input.projectId,
+				filter: {
+					kind: input.kind,
+					scope: input.scope,
+					activityId: input.activityId,
+				},
 			});
 		}),
 

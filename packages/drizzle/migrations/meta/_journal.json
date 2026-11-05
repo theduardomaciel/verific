@@ -162,6 +162,13 @@
 			"when": 1793890790115,
 			"tag": "0022_cheerful_warlock",
 			"breakpoints": true
+		},
+		{
+			"idx": 23,
+			"version": "7",
+			"when": 1793893550207,
+			"tag": "0023_lonely_morbius",
+			"breakpoints": true
 		}
 	]
 }

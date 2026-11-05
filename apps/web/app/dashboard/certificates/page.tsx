@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { toast } from "sonner";
@@ -28,6 +29,8 @@ const SCOPE_LABELS = {
 export default function CertificatesPage() {
 	const { projectId } = useDashboard();
 	const utils = trpc.useUtils();
+	const router = useRouter();
+	const [exporting, setExporting] = useState(false);
 	const [kind, setKind] = useState<"participant" | "monitor" | "speaker">(
 		"participant",
 	);
@@ -94,6 +97,59 @@ export default function CertificatesPage() {
 			toast.error(error.message || "Não foi possível reemitir.");
 		},
 	});
+	const startExport = trpc.startCertificateExport.useMutation();
+
+	async function downloadCsv() {
+		try {
+			const result = await utils.exportCertificatesCsv.fetch({
+				projectId,
+				kind,
+				scope,
+				activityId:
+					scope === "activity" ? activityId || undefined : undefined,
+			});
+			const blob = new Blob([result.csv], {
+				type: "text/csv;charset=utf-8",
+			});
+			const url = URL.createObjectURL(blob);
+			const link = document.createElement("a");
+			link.href = url;
+			link.download = result.fileName;
+			link.click();
+			URL.revokeObjectURL(url);
+		} catch (error) {
+			toast.error(
+				error instanceof Error
+					? error.message
+					: "Falha ao exportar CSV.",
+			);
+		}
+	}
+
+	async function startZipExport() {
+		setExporting(true);
+		try {
+			const result = await startExport.mutateAsync({
+				projectId,
+				kind,
+				scope,
+				activityId:
+					scope === "activity" ? activityId || undefined : undefined,
+			});
+			toast.success(
+				`Exportação iniciada (${result.total} certificados).`,
+			);
+			router.push(`/dashboard/certificates/exports/${result.exportId}`);
+		} catch (error) {
+			toast.error(
+				error instanceof Error
+					? error.message
+					: "Falha ao exportar ZIP.",
+			);
+		} finally {
+			setExporting(false);
+		}
+	}
 
 	const candidates = preview.data?.candidates ?? [];
 	const eligible = useMemo(
@@ -120,11 +176,29 @@ export default function CertificatesPage() {
 						e emita. Os dados são gravados no momento da emissão.
 					</p>
 				</div>
-				<Button asChild variant="outline">
-					<Link href={`/dashboard/certificates/templates/${kind}`}>
-						Editar modelo
-					</Link>
-				</Button>
+				<div className="flex flex-wrap gap-2">
+					<Button
+						variant="outline"
+						disabled={exporting}
+						onClick={() => void downloadCsv()}
+					>
+						Exportar CSV
+					</Button>
+					<Button
+						variant="outline"
+						disabled={exporting}
+						onClick={() => void startZipExport()}
+					>
+						{exporting ? "Preparando…" : "Exportar ZIP"}
+					</Button>
+					<Button asChild variant="outline">
+						<Link
+							href={`/dashboard/certificates/templates/${kind}`}
+						>
+							Editar modelo
+						</Link>
+					</Button>
+				</div>
 			</div>
 
 			<Card>

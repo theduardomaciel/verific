@@ -19,6 +19,7 @@
 		"./certificates/format": "./certificates/format.ts",
 		"./certificates/certificate-pdf": "./certificates/certificate-pdf.ts",
 		"./certificates/rate-limit": "./certificates/rate-limit.ts",
+		"./certificates/exports": "./certificates/exports.ts",
 		"./utils": "./utils.ts"
 	},
 	"scripts": {
@@ -50,6 +51,7 @@
 		"@verific/env": "workspace:*",
 		"@verific/fonts": "workspace:*",
 		"@verific/zod": "workspace:*",
+		"archiver": "^8.0.0",
 		"libphonenumber-js": "^1.13.14",
 		"react": "^19.3.0",
 		"react-dom": "^19.3.0",
@@ -61,6 +63,7 @@
 	},
 	"devDependencies": {
 		"@react-email/ui": "^6.11.1",
+		"@types/archiver": "^8.0.0",
 		"@types/node": "^24.9.1",
 		"@types/react": "^19.3.0",
 		"@types/react-dom": "^19.3.0",
