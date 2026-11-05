@@ -20,7 +20,8 @@
 		"./certificates/certificate-pdf": "./certificates/certificate-pdf.ts",
 		"./certificates/rate-limit": "./certificates/rate-limit.ts",
 		"./certificates/exports": "./certificates/exports.ts",
-		"./utils": "./utils.ts"
+		"./utils": "./utils.ts",
+		"./certificates/text-layout": "./certificates/text-layout.ts"
 	},
 	"scripts": {
 		"test": "vitest run",

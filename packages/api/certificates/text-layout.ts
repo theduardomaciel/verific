@@ -1,0 +1,244 @@
+/**
+ * Layout de texto rico compartilhado entre o renderer de PDF (servidor) e a
+ * prévia do editor (navegador). Manter uma única implementação é o que
+ * garante que a prévia e o PDF quebrem linhas e reduzam a fonte da mesma
+ * forma.
+ *
+ * Unidades são livres: o `measure` devolve largura na mesma unidade de
+ * `maxWidth` (pt no renderer, pt também na prévia) e `size` é o tamanho da
+ * fonte nessa mesma unidade.
+ *
+ * Sintaxe suportada: `**negrito**` e quebras de linha explícitas (`\n`).
+ */
+
+export interface RichRun {
+	text: string;
+	bold: boolean;
+}
+
+export interface LaidOutRun extends RichRun {
+	width: number;
+}
+
+export interface RichLine {
+	runs: LaidOutRun[];
+	width: number;
+}
+
+export type TextMeasure = (text: string, bold: boolean, size: number) => number;
+
+export interface TextLayoutInput {
+	text: string;
+	/** Tamanho inicial da fonte. */
+	size: number;
+	/** Tamanho mínimo antes de truncar. */
+	minSize: number;
+	maxWidth: number;
+	maxHeight: number;
+	maxLines: number;
+	/** Multiplicador de altura de linha. Padrão: 1.3 (mesmo do PDF). */
+	lineHeight?: number;
+	measure: TextMeasure;
+}
+
+export interface TextLayoutResult {
+	lines: RichLine[];
+	/** Tamanho efetivo após o auto-shrink. */
+	size: number;
+	truncated: boolean;
+	/** Altura de linha efetiva, na unidade de `size`. */
+	lineHeight: number;
+}
+
+export const CERTIFICATE_LINE_HEIGHT = 1.3;
+
+/** Separa `**negrito**` em runs. */
+export function parseBoldRuns(text: string): RichRun[] {
+	return text
+		.split("**")
+		.map((part, index) => ({ text: part, bold: index % 2 === 1 }))
+		.filter((run) => run.text.length > 0);
+}
+
+function mergeRuns(runs: LaidOutRun[]): LaidOutRun[] {
+	const merged: LaidOutRun[] = [];
+	for (const run of runs) {
+		const last = merged[merged.length - 1];
+		if (last && last.bold === run.bold) {
+			last.text += run.text;
+			last.width += run.width;
+		} else {
+			merged.push({ ...run });
+		}
+	}
+	return merged;
+}
+
+interface Word {
+	text: string;
+	bold: boolean;
+}
+
+function wordsOfParagraph(paragraph: string): Word[] {
+	const words: Word[] = [];
+	for (const run of parseBoldRuns(paragraph)) {
+		for (const piece of run.text.split(/\s+/)) {
+			if (piece.length > 0) words.push({ text: piece, bold: run.bold });
+		}
+	}
+	return words;
+}
+
+function wrapParagraph(
+	words: Word[],
+	input: TextLayoutInput,
+	size: number,
+	measure: TextMeasure,
+): RichLine[] {
+	if (words.length === 0) return [{ runs: [], width: 0 }];
+	const lines: RichLine[] = [];
+	let current: LaidOutRun[] = [];
+	let currentWidth = 0;
+	const spaceWidth = measure(" ", false, size);
+
+	for (const word of words) {
+		const width = measure(word.text, word.bold, size);
+		const nextWidth =
+			current.length === 0 ? width : currentWidth + spaceWidth + width;
+		if (current.length > 0 && nextWidth > input.maxWidth) {
+			lines.push({
+				runs: mergeRuns(current),
+				width: currentWidth,
+			});
+			current = [];
+			currentWidth = 0;
+		}
+		if (current.length > 0) {
+			const lastBold = current[current.length - 1]?.bold ?? false;
+			current.push({
+				text: " ",
+				bold: lastBold,
+				width: spaceWidth,
+			});
+			currentWidth += spaceWidth;
+		}
+		current.push({ text: word.text, bold: word.bold, width });
+		currentWidth += width;
+	}
+	if (current.length > 0) {
+		lines.push({ runs: mergeRuns(current), width: currentWidth });
+	}
+	return lines;
+}
+
+function buildLines(
+	input: TextLayoutInput,
+	size: number,
+	measure: TextMeasure,
+): RichLine[] {
+	const paragraphs = input.text.split("\n");
+	if (paragraphs.length === 0) return [];
+	const lines: RichLine[] = [];
+	for (const paragraph of paragraphs) {
+		lines.push(
+			...wrapParagraph(wordsOfParagraph(paragraph), input, size, measure),
+		);
+	}
+	return lines;
+}
+
+function lineFitsWidth(line: RichLine, maxWidth: number): boolean {
+	return line.width <= maxWidth + 1e-6;
+}
+
+/** Corta a linha até caber com reticências, preservando os runs. */
+function ellipsizeLine(line: RichLine, input: TextLayoutInput): RichLine {
+	const ellipsisWidth = input.measure("…", false, input.size);
+	const runs = line.runs.map((run) => ({ ...run }));
+	while (runs.length > 0) {
+		const last = runs[runs.length - 1]!;
+		const chars = Array.from(last.text);
+		if (chars.length === 0) {
+			runs.pop();
+			continue;
+		}
+		chars.pop();
+		last.text = chars.join("");
+		last.width = input.measure(last.text, last.bold, input.size);
+		const width =
+			runs.reduce((total, run) => total + run.width, 0) + ellipsisWidth;
+		if (width <= input.maxWidth + 1e-6) break;
+	}
+	const trimmed = runs.filter((run) => run.text.length > 0);
+	const width =
+		trimmed.reduce((total, run) => total + run.width, 0) + ellipsisWidth;
+	return {
+		runs: [...trimmed, { text: "…", bold: false, width: ellipsisWidth }],
+		width,
+	};
+}
+
+/**
+ * Faz wrap, reduz a fonte até `minSize` e, se ainda não couber, trunca com
+ * reticências. Nunca devolve uma linha mais larga que `maxWidth` (exceto um
+ * único caractere/word indivisível, que também é cortado).
+ */
+export function layoutCertificateText(
+	input: TextLayoutInput,
+): TextLayoutResult {
+	const lineHeight = input.lineHeight ?? CERTIFICATE_LINE_HEIGHT;
+	const measure = input.measure;
+	const heightFor = (lineCount: number, size: number) =>
+		lineCount * size * lineHeight;
+
+	let size = Math.max(input.minSize, input.size);
+	let lines = buildLines(input, size, measure);
+
+	const overflows = () =>
+		lines.length > input.maxLines ||
+		heightFor(lines.length, size) > input.maxHeight + 1e-6 ||
+		lines.some((line) => !lineFitsWidth(line, input.maxWidth));
+
+	while (size > input.minSize && overflows()) {
+		size = Math.max(input.minSize, Math.round((size - 0.5) * 10) / 10);
+		lines = buildLines(input, size, measure);
+	}
+
+	let truncated = false;
+	if (lines.length > input.maxLines) {
+		lines = lines.slice(0, input.maxLines);
+		truncated = true;
+	}
+	while (
+		lines.length > 1 &&
+		heightFor(lines.length, size) > input.maxHeight + 1e-6
+	) {
+		lines = lines.slice(0, -1);
+		truncated = true;
+	}
+
+	lines = lines.map((line) => {
+		if (lineFitsWidth(line, input.maxWidth)) return line;
+		truncated = true;
+		return ellipsizeLine(line, { ...input, size });
+	});
+
+	if (truncated && lines.length > 0) {
+		const index = lines.length - 1;
+		const last = lines[index]!;
+		if (!last.runs.some((run) => run.text.endsWith("…"))) {
+			const ellipsisWidth = input.measure("…", false, size);
+			if (last.width + ellipsisWidth <= input.maxWidth + 1e-6) {
+				last.runs = [
+					...last.runs,
+					{ text: "…", bold: false, width: ellipsisWidth },
+				];
+				last.width += ellipsisWidth;
+			} else {
+				lines[index] = ellipsizeLine(last, { ...input, size });
+			}
+		}
+	}
+
+	return { lines, size, truncated, lineHeight };
+}

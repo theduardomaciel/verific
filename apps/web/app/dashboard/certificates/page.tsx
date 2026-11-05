@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
+import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
 
 import { trpc } from "@/lib/trpc/react";
@@ -35,7 +36,7 @@ interface RowOverride {
 }
 
 export default function CertificatesPage() {
-	const { projectId } = useDashboard();
+	const { projectId, can } = useDashboard();
 	const utils = trpc.useUtils();
 	const router = useRouter();
 	const [exporting, setExporting] = useState(false);
@@ -138,7 +139,9 @@ export default function CertificatesPage() {
 			URL.revokeObjectURL(url);
 		} catch (error) {
 			toast.error(
-				error instanceof Error ? error.message : "Falha ao exportar CSV.",
+				error instanceof Error
+					? error.message
+					: "Falha ao exportar CSV.",
 			);
 		}
 	}
@@ -153,11 +156,15 @@ export default function CertificatesPage() {
 				activityId:
 					scope === "activity" ? activityId || undefined : undefined,
 			});
-			toast.success(`Exportação iniciada (${result.total} certificados).`);
+			toast.success(
+				`Exportação iniciada (${result.total} certificados).`,
+			);
 			router.push(`/dashboard/certificates/exports/${result.exportId}`);
 		} catch (error) {
 			toast.error(
-				error instanceof Error ? error.message : "Falha ao exportar ZIP.",
+				error instanceof Error
+					? error.message
+					: "Falha ao exportar ZIP.",
 			);
 		} finally {
 			setExporting(false);
@@ -168,7 +175,7 @@ export default function CertificatesPage() {
 		const all = preview.data?.candidates ?? [];
 		const query = search.trim().toLowerCase();
 		return all.filter((candidate) => {
-			if (showOnlyOverflow && !(candidate as { hasOverflow?: boolean }).hasOverflow) {
+			if (showOnlyOverflow && !candidate.hasOverflow) {
 				return false;
 			}
 			if (!query) return true;
@@ -185,10 +192,7 @@ export default function CertificatesPage() {
 		[candidates],
 	);
 	const overflowCount = useMemo(
-		() =>
-			candidates.filter(
-				(candidate) => (candidate as { hasOverflow?: boolean }).hasOverflow,
-			).length,
+		() => candidates.filter((candidate) => candidate.hasOverflow).length,
 		[candidates],
 	);
 	const selectedEligible = useMemo(
@@ -222,6 +226,9 @@ export default function CertificatesPage() {
 					</p>
 				</div>
 				<div className="flex flex-wrap gap-2">
+					<CertificateGuideDialog
+						archived={preview.data?.project.isArchived ?? undefined}
+					/>
 					<Button asChild variant="outline">
 						<Link href="/dashboard/certificates/signatures">
 							Assinaturas
@@ -250,6 +257,20 @@ export default function CertificatesPage() {
 					</Button>
 				</div>
 			</div>
+
+			{preview.data && !preview.data.project.isArchived ? (
+				<div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+					<span>
+						O evento ainda não está arquivado. Arquive para congelar
+						os dados e liberar a emissão.
+					</span>
+					<Button asChild size="sm" variant="outline">
+						<Link href="/dashboard/settings/preferences">
+							Arquivar evento
+						</Link>
+					</Button>
+				</div>
+			) : null}
 
 			<Card>
 				<CardHeader>
@@ -482,11 +503,7 @@ export default function CertificatesPage() {
 											const override =
 												overrides[key] ?? {};
 											const hasOverflow = Boolean(
-												(
-													candidate as {
-														hasOverflow?: boolean;
-													}
-												).hasOverflow,
+												candidate.hasOverflow,
 											);
 											return (
 												<tr
@@ -502,7 +519,9 @@ export default function CertificatesPage() {
 															checked={selected.has(
 																candidate.userId,
 															)}
-															onChange={(event) => {
+															onChange={(
+																event,
+															) => {
 																const next =
 																	new Set(
 																		selected,
@@ -519,7 +538,9 @@ export default function CertificatesPage() {
 																		candidate.userId,
 																	);
 																}
-																setSelected(next);
+																setSelected(
+																	next,
+																);
 															}}
 														/>
 													</td>
@@ -545,8 +566,7 @@ export default function CertificatesPage() {
 														) : null}
 														<details className="mt-1">
 															<summary className="text-primary cursor-pointer text-xs">
-																Corrigir
-																nesta
+																Corrigir nesta
 																emissão
 															</summary>
 															<div className="mt-2 grid gap-1">
@@ -568,9 +588,7 @@ export default function CertificatesPage() {
 																						key
 																					],
 																					holderName:
-																						event
-																							.target
-																							.value.trim() ||
+																						event.target.value.trim() ||
 																						undefined,
 																				},
 																			}),
@@ -631,9 +649,7 @@ export default function CertificatesPage() {
 																							key
 																						],
 																						roleLabel:
-																							event
-																								.target
-																								.value.trim() ||
+																							event.target.value.trim() ||
 																							undefined,
 																					},
 																				}),
@@ -662,9 +678,7 @@ export default function CertificatesPage() {
 																							key
 																						],
 																						activityTitle:
-																							event
-																								.target
-																								.value.trim() ||
+																							event.target.value.trim() ||
 																							undefined,
 																					},
 																				}),
@@ -672,26 +686,32 @@ export default function CertificatesPage() {
 																		}
 																	/>
 																) : null}
-																<button
-																	type="button"
-																	className="text-primary text-left text-xs underline"
-																	onClick={() =>
-																		updateDisplayName.mutate(
-																			{
-																				participantId:
-																					candidate.participantId,
-																				displayName:
-																					override.holderName ||
-																					candidate.holderName,
-																			},
-																		)
-																	}
-																>
-																	Salvar
-																	nome
-																	por
-																	evento
-																</button>
+																{!preview.data
+																	?.project
+																	.isArchived &&
+																can(
+																	"participants.manage",
+																) ? (
+																	<button
+																		type="button"
+																		className="text-primary text-left text-xs underline"
+																		onClick={() =>
+																			updateDisplayName.mutate(
+																				{
+																					participantId:
+																						candidate.participantId,
+																					displayName:
+																						override.holderName ||
+																						candidate.holderName,
+																				},
+																			)
+																		}
+																	>
+																		Salvar
+																		nome por
+																		evento
+																	</button>
+																) : null}
 															</div>
 														</details>
 													</td>
