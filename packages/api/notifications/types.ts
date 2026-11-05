@@ -44,6 +44,7 @@ export const NOTIFICATION_TYPE_KEYS = [
 	"project_contributor_removed",
 	"project_deleted",
 	"certificate_available",
+	"certificate_minimum_not_met",
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPE_KEYS)[number];
@@ -107,6 +108,7 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
 	project_contributor_removed: "Removido como contribuidor",
 	project_deleted: "Projeto excluído",
 	certificate_available: "Certificados disponíveis",
+	certificate_minimum_not_met: "Carga mínima não atingida",
 };
 
 export const NOTIFICATION_LIST_FILTERS = [

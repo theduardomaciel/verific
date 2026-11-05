@@ -103,6 +103,14 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 				candidate: NonNullable<typeof item.candidate>;
 			} => Boolean(item.candidate?.eligible),
 		);
+	const minimumNotMetUserIds = input.rows.flatMap((row) => {
+		const candidate = byUser.get(row.userId);
+		return candidate &&
+			!candidate.eligible &&
+			candidate.reason === "Carga horária mínima não atingida."
+			? [row.userId]
+			: [];
+	});
 
 	if (selected.length === 0) {
 		return {
@@ -110,6 +118,7 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 			issued: 0,
 			skipped: input.rows.length,
 			issuedUserIds: [] as string[],
+			minimumNotMetUserIds,
 		};
 	}
 
@@ -173,6 +182,7 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 			issued,
 			skipped: input.rows.length - issued,
 			issuedUserIds,
+			minimumNotMetUserIds,
 		};
 	});
 

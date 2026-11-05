@@ -24,6 +24,12 @@ import {
 	renderCertificateAvailable,
 } from "./emails/certificate-available";
 import {
+	CERTIFICATE_MINIMUM_NOT_MET_VERSION,
+	certificateMinimumNotMetPreviewProps,
+	certificateMinimumNotMetSubject,
+	renderCertificateMinimumNotMet,
+} from "./emails/certificate-minimum-not-met";
+import {
 	EVENT_REGISTRATION_CONFIRMATION_VERSION,
 	eventRegistrationConfirmationPreviewProps,
 	eventRegistrationConfirmationSubject,
@@ -1459,6 +1465,60 @@ export const notificationRegistry = {
 		render: (props) => renderCertificateAvailable(props),
 		previewProps: certificateAvailablePreviewProps,
 		templateVersion: CERTIFICATE_AVAILABLE_VERSION,
+	} satisfies NotificationTypeDefinition,
+
+	certificate_minimum_not_met: {
+		key: "certificate_minimum_not_met",
+		audience: "participant",
+		category: "transactional",
+		scope: "event",
+		defaultEnabled: true,
+		description:
+			"Aviso neutro para quem não atingiu a carga mínima configurada para o certificado do evento.",
+		entityRefs: ["projectId", "userId"],
+		idempotencyKeyFormat:
+			"certificate_minimum_not_met:{projectId}:{userId}",
+		buildIdempotencyKey: (refs) =>
+			`certificate_minimum_not_met:${requiredString(refs, "projectId")}:${requiredString(refs, "userId")}`,
+		async validate(refs) {
+			const projectId = requiredString(refs, "projectId");
+			const userId = requiredString(refs, "userId");
+			const [projectRows, userRows] = await Promise.all([
+				db
+					.select({ id: project.id })
+					.from(project)
+					.where(eq(project.id, projectId)),
+				db
+					.select({ id: user.id })
+					.from(user)
+					.where(eq(user.id, userId)),
+			]);
+			return projectRows.length > 0 && userRows.length > 0
+				? { ok: true }
+				: { ok: false, reason: "entity_gone" };
+		},
+		async buildProps(refs) {
+			const projectId = requiredString(refs, "projectId");
+			const userId = requiredString(refs, "userId");
+			const shared = await loadSharedProject(projectId);
+			const userRow = await db.query.user.findFirst({
+				where: eq(user.id, userId),
+				columns: { name: true },
+			});
+			return {
+				participantName: userRow?.name ?? "participante",
+				eventName: shared.name,
+				accessUrl: eventUrl(shared.url),
+				...logoRef(shared.largeLogoDarkUrl, shared.id),
+			};
+		},
+		subject: (props) =>
+			certificateMinimumNotMetSubject({
+				eventName: String(props["eventName"]),
+			}),
+		render: (props) => renderCertificateMinimumNotMet(props),
+		previewProps: certificateMinimumNotMetPreviewProps,
+		templateVersion: CERTIFICATE_MINIMUM_NOT_MET_VERSION,
 	} satisfies NotificationTypeDefinition,
 } as const satisfies Record<NotificationType, NotificationTypeDefinition>;
 

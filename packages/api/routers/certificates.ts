@@ -40,7 +40,10 @@ import { maskCertificateName } from "../certificates/public";
 import { buildStarterCertificateLayout } from "../certificates/template";
 import { recordEvent } from "../lib/event-log";
 import { requireProjectPermission } from "../lib/project-access";
-import { notifyCertificatesAvailable } from "../notifications/triggers";
+import {
+	notifyCertificatesAvailable,
+	notifyMinimumWorkloadNotMet,
+} from "../notifications/triggers";
 import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
 
 export const certificatesRouter = createTRPCRouter({
@@ -439,6 +442,27 @@ export const certificatesRouter = createTRPCRouter({
 							eventId: input.projectId,
 							userId: recipient.id,
 							issuanceBatchId: result.batchId,
+							to: recipient.email,
+						}),
+					),
+				);
+			}
+
+			const minimumUserIds = [...new Set(result.minimumNotMetUserIds)];
+			if (
+				settings.minimumWorkload.notify &&
+				settings.notifications.sendMinimumNotMet &&
+				minimumUserIds.length > 0
+			) {
+				const recipients = await db.query.user.findMany({
+					where: inArray(user.id, minimumUserIds),
+					columns: { id: true, email: true },
+				});
+				await Promise.all(
+					recipients.map((recipient) =>
+						notifyMinimumWorkloadNotMet({
+							eventId: input.projectId,
+							userId: recipient.id,
 							to: recipient.email,
 						}),
 					),
