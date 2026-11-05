@@ -6,6 +6,8 @@ import { layoutCertificateText } from "@verific/api/certificates/text-layout";
 import {
 	encodeQrModules,
 	moveRelRect,
+	rectFromPoints,
+	rectsInMarquee,
 	resizeRelRect,
 	snapRelRect,
 	unionRects,
@@ -18,6 +20,14 @@ import type {
 	CertificateTemplateLayout,
 } from "@verific/drizzle/certificate-template";
 
+import {
+	CERT_ASPECT as ASPECT,
+	CERT_MM_TO_PT as MM_TO_PT,
+	CERT_PAD as PAD,
+	CERT_PAGE_HEIGHT_PT as PAGE_HEIGHT_PT,
+	CERT_PAGE_WIDTH_PT as PAGE_WIDTH_PT,
+	elementRawText,
+} from "@/lib/certificates/canvas-geometry";
 import {
 	fontRequirementsForWeights,
 	useCertificateMeasure,
@@ -36,11 +46,6 @@ const HANDLES: { key: ResizeHandle; fx: number; fy: number; cursor: string }[] =
 		{ key: "w", fx: 0, fy: 0.5, cursor: "ew-resize" },
 	];
 
-const PAD = 0.03;
-const ASPECT = 297 / 210;
-const PAGE_WIDTH_PT = (297 / 25.4) * 72;
-const PAGE_HEIGHT_PT = (210 / 25.4) * 72;
-const MM_TO_PT = 72 / 25.4;
 const SAMPLE_URL = "https://verific.app.br/validar/ABCDEFGHJKLM";
 
 interface DragState {
@@ -52,6 +57,15 @@ interface DragState {
 	group: RelRect;
 	origins: Map<string, RelRect>;
 	pushed: boolean;
+}
+
+interface MarqueeState {
+	startX: number;
+	startY: number;
+	currentX: number;
+	currentY: number;
+	additive: boolean;
+	moved: boolean;
 }
 
 const SAMPLE_VALUES: Record<string, string> = {
@@ -102,16 +116,6 @@ export function resolvePreviewText(raw: string): string {
 		.trim();
 }
 
-function elementRawText(element: CertificateTemplateElement): string {
-	if (element.type === "dynamic_field") {
-		return `{{${element.field ?? "participant_name"}}}`;
-	}
-	if (element.type === "verification") return element.message ?? "";
-	if (element.type === "verification_code") return "{{code}}";
-	if (element.type === "text") return element.content ?? "";
-	return "";
-}
-
 function toViewY(fraction: number): number {
 	return fraction / ASPECT;
 }
@@ -149,6 +153,8 @@ function TextBlock({
 		maxWidth: maxWidthPt,
 		maxHeight: maxHeightPt,
 		maxLines: element.maxLines,
+		lineHeight: element.lineHeight,
+		overflow: element.overflow,
 		measure: (value, bold, size) =>
 			measure(value, family, bold ? boldWeight : weight, size),
 	});
@@ -254,26 +260,34 @@ export function CertificateCanvas({
 	layout,
 	selectedIds,
 	onSelect,
+	onSelectMany,
 	onPatch,
 	onContextMenu,
+	onEditText,
+	editingId,
 	showGrid = true,
 	gridStep = 0.02,
 }: {
 	layout: CertificateTemplateLayout;
 	selectedIds: string[];
 	onSelect: (id: string | null, additive?: boolean) => void;
+	onSelectMany?: (ids: string[]) => void;
 	onPatch: (
 		fn: (draft: CertificateTemplateLayout) => void,
 		pushHistory?: boolean,
 	) => void;
 	onContextMenu?: (event: React.MouseEvent, elementId: string | null) => void;
+	onEditText?: (elementId: string) => void;
+	editingId?: string | null;
 	showGrid?: boolean;
 	gridStep?: number;
 }) {
 	const svgRef = useRef<SVGSVGElement | null>(null);
 	const dragRef = useRef<DragState | null>(null);
+	const marqueeRef = useRef<MarqueeState | null>(null);
 	const [hoverId, setHoverId] = useState<string | null>(null);
 	const [guides, setGuides] = useState<Guide[]>([]);
+	const [marquee, setMarquee] = useState<RelRect | null>(null);
 
 	const requirements = useMemo(
 		() =>
@@ -307,11 +321,11 @@ export function CertificateCanvas({
 		const el = svgRef.current;
 		if (!el) return { x: 0, y: 0 };
 		const rect = el.getBoundingClientRect();
-		// viewBox inclui PAD ao redor: converte para 0..1 + pad.
-		const vx = ((clientX - rect.left) / rect.width) * (1 + PAD * 2) - PAD;
-		const vy =
-			((clientY - rect.top) / rect.height) * (1 / ASPECT + PAD * 2) - PAD;
-		return { x: vx, y: vy * ASPECT };
+		// viewBox inclui PAD ao redor, simétrico em x e y (proporção exata).
+		return {
+			x: ((clientX - rect.left) / rect.width) * (1 + PAD * 2) - PAD,
+			y: ((clientY - rect.top) / rect.height) * (1 + PAD * 2) - PAD,
+		};
 	};
 
 	const begin = (
@@ -357,7 +371,39 @@ export function CertificateCanvas({
 		};
 	};
 
+	const beginMarquee = (event: React.PointerEvent) => {
+		if (event.button !== 0) return;
+		const point = toRel(event.clientX, event.clientY);
+		marqueeRef.current = {
+			startX: point.x,
+			startY: point.y,
+			currentX: point.x,
+			currentY: point.y,
+			additive: event.shiftKey || event.metaKey || event.ctrlKey,
+			moved: false,
+		};
+		svgRef.current?.setPointerCapture(event.pointerId);
+	};
+
 	const move = (event: React.PointerEvent) => {
+		const marqueeState = marqueeRef.current;
+		if (marqueeState) {
+			const point = toRel(event.clientX, event.clientY);
+			marqueeState.currentX = point.x;
+			marqueeState.currentY = point.y;
+			const rect = rectFromPoints(
+				marqueeState.startX,
+				marqueeState.startY,
+				point.x,
+				point.y,
+			);
+			if (rect.w > 0.004 || rect.h > 0.004) {
+				marqueeState.moved = true;
+			}
+			setMarquee(rect);
+			return;
+		}
+
 		const drag = dragRef.current;
 		if (!drag) return;
 		const point = toRel(event.clientX, event.clientY);
@@ -435,12 +481,46 @@ export function CertificateCanvas({
 		if (svgRef.current?.hasPointerCapture(event.pointerId)) {
 			svgRef.current.releasePointerCapture(event.pointerId);
 		}
+		const marqueeState = marqueeRef.current;
+		marqueeRef.current = null;
+		setMarquee(null);
+		if (marqueeState) {
+			if (!marqueeState.moved) {
+				if (!marqueeState.additive) onSelect(null);
+				return;
+			}
+			const rect = rectFromPoints(
+				marqueeState.startX,
+				marqueeState.startY,
+				marqueeState.currentX,
+				marqueeState.currentY,
+			);
+			const hits = rectsInMarquee(
+				rect,
+				layout.elements
+					.filter((element) => element.enabled)
+					.map((element) => ({
+						id: element.id,
+						rect: rectOf(element),
+					})),
+			).map((item) => item.id);
+			const next = marqueeState.additive
+				? [...new Set([...selectedIds, ...hits])]
+				: hits;
+			if (onSelectMany) onSelectMany(next);
+			else onSelect(next[0] ?? null);
+			return;
+		}
 		dragRef.current = null;
 		setGuides([]);
 	};
 
 	const onKeyDown = (event: React.KeyboardEvent) => {
 		if (event.key === "Escape") {
+			if (marqueeRef.current) {
+				marqueeRef.current = null;
+				setMarquee(null);
+			}
 			onSelect(null);
 			return;
 		}
@@ -499,7 +579,10 @@ export function CertificateCanvas({
 		}
 	}
 
-	const selectedElements = layout.elements.filter((element) =>
+	const visibleElements = layout.elements.filter(
+		(element) => element.enabled,
+	);
+	const selectedElements = visibleElements.filter((element) =>
 		selectedIds.includes(element.id),
 	);
 	const selectionGroup =
@@ -507,19 +590,231 @@ export function CertificateCanvas({
 			? unionRects(selectedElements.map(rectOf))
 			: null;
 
+	const hitbox = (element: CertificateTemplateElement) => {
+		const box = {
+			x: element.x,
+			y: toViewY(element.y),
+			w: element.w,
+			h: toViewHeight(element.h),
+		};
+		const selected = selectedIds.includes(element.id);
+		const hovered = element.id === hoverId && !selected;
+		return (
+			<g
+				key={`hit-${element.id}`}
+				style={{ cursor: "move" }}
+				onPointerDown={(event) => begin(event, element.id, "move")}
+				onDoubleClick={(event) => {
+					event.stopPropagation();
+					onEditText?.(element.id);
+				}}
+				onContextMenu={(event) => {
+					onContextMenu?.(event, element.id);
+				}}
+				onPointerEnter={() => setHoverId(element.id)}
+				onPointerLeave={() =>
+					setHoverId((current) =>
+						current === element.id ? null : current,
+					)
+				}
+			>
+				<rect
+					x={box.x}
+					y={box.y}
+					width={box.w}
+					height={box.h}
+					fill={
+						selected
+							? "#2563eb"
+							: hovered
+								? "#2563eb"
+								: "transparent"
+					}
+					fillOpacity={selected ? 0.08 : hovered ? 0.06 : 0}
+				/>
+				<rect
+					x={box.x}
+					y={box.y}
+					width={box.w}
+					height={box.h}
+					fill="none"
+					stroke={selected ? "#2563eb" : "#475569"}
+					strokeOpacity={selected ? 1 : hovered ? 0.9 : 0.5}
+					strokeWidth={selected ? 0.003 : 0.0015}
+					strokeDasharray={selected ? undefined : "0.008 0.006"}
+					pointerEvents="none"
+				/>
+			</g>
+		);
+	};
+
+	const content = (element: CertificateTemplateElement, index: number) => {
+		const box = {
+			x: element.x,
+			y: toViewY(element.y),
+			w: element.w,
+			h: toViewHeight(element.h),
+		};
+		const clip = `url(#cert-clip-${index})`;
+		const hidden = editingId === element.id;
+
+		if (element.type === "image") {
+			return element.imageUrl ? (
+				<image
+					href={element.imageUrl}
+					x={box.x}
+					y={box.y}
+					width={box.w}
+					height={box.h}
+					preserveAspectRatio="none"
+				/>
+			) : (
+				<text
+					x={box.x + box.w / 2}
+					y={box.y + box.h / 2}
+					textAnchor="middle"
+					fontSize={0.018}
+					fill="#475569"
+				>
+					Imagem
+				</text>
+			);
+		}
+
+		if (element.type === "qr") {
+			return (
+				<g clipPath={clip}>
+					{(() => {
+						const side = Math.min(box.w, box.h);
+						return (
+							<QrPattern
+								x={box.x + (box.w - side) / 2}
+								y={box.y + (box.h - side) / 2}
+								size={side}
+								payload={SAMPLE_URL}
+							/>
+						);
+					})()}
+				</g>
+			);
+		}
+
+		if (element.type === "verification") {
+			const showQr = element.showQr ?? true;
+			const qrSide = (element.qrSizeMm ?? 15) / 297;
+			const corner = element.qrCorner ?? "bottom-right";
+			const qrX =
+				corner === "bottom-left" || corner === "top-left"
+					? box.x
+					: box.x + box.w - qrSide;
+			const qrY =
+				corner === "top-right" || corner === "top-left"
+					? box.y
+					: box.y + box.h - qrSide;
+			const messageWidthPt = showQr
+				? Math.max(
+						0,
+						element.w * PAGE_WIDTH_PT -
+							(element.qrSizeMm ?? 15) * MM_TO_PT -
+							2 * MM_TO_PT,
+					)
+				: element.w * PAGE_WIDTH_PT;
+			const size = Math.max(7, element.fontSizePt);
+			const messageHeightPt = Math.max(
+				0,
+				element.h * PAGE_HEIGHT_PT - size * 1.8,
+			);
+			const message = resolvePreviewText(elementRawText(element));
+			const codeY = box.y + box.h - (size * 0.4) / PAGE_WIDTH_PT;
+			const codeWidth = messageWidthPt / PAGE_WIDTH_PT;
+			return (
+				<g clipPath={clip}>
+					{showQr ? (
+						<QrPattern
+							x={qrX}
+							y={qrY}
+							size={qrSide}
+							payload={SAMPLE_URL}
+						/>
+					) : null}
+					{!hidden && measure && message ? (
+						<TextBlock
+							element={{
+								...element,
+								fontSizePt: size,
+								minFontSizePt: 7,
+							}}
+							text={message}
+							measure={measure}
+							box={{
+								x: box.x,
+								y: box.y,
+								w: codeWidth,
+								h: Math.max(
+									0,
+									messageHeightPt / PAGE_HEIGHT_PT,
+								),
+							}}
+							maxWidthPt={messageWidthPt}
+							maxHeightPt={messageHeightPt}
+							anchor="top"
+						/>
+					) : null}
+					{!hidden && (element.showCode ?? true) ? (
+						<text
+							x={
+								element.align === "center"
+									? box.x + codeWidth / 2
+									: element.align === "right"
+										? box.x + codeWidth
+										: box.x
+							}
+							y={codeY}
+							textAnchor={
+								element.align === "center"
+									? "middle"
+									: element.align === "right"
+										? "end"
+										: "start"
+							}
+							fontFamily={element.family || "Poppins"}
+							fontWeight={element.weight >= 600 ? 700 : 400}
+							fontSize={size / PAGE_WIDTH_PT}
+							fill={element.color}
+						>
+							ABCD-EFGH-JKLM
+						</text>
+					) : null}
+				</g>
+			);
+		}
+
+		if (hidden) return null;
+		return measure ? (
+			<g clipPath={clip}>
+				<TextBlock
+					element={element}
+					text={resolvePreviewText(elementRawText(element))}
+					measure={measure}
+					box={box}
+					maxWidthPt={element.w * PAGE_WIDTH_PT}
+					maxHeightPt={element.h * PAGE_HEIGHT_PT}
+					anchor={element.anchor}
+				/>
+			</g>
+		) : null;
+	};
+
 	return (
 		<svg
 			ref={svgRef}
-			viewBox={`${-PAD} ${-PAD} ${1 + PAD * 2} ${1 / ASPECT + PAD * 2}`}
+			viewBox={`${-PAD} ${-PAD / ASPECT} ${1 + PAD * 2} ${1 / ASPECT + (PAD * 2) / ASPECT}`}
 			className="h-auto w-full touch-none rounded-md outline-none select-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
 			style={{ background: "#e2e8f0", aspectRatio: "297 / 210" }}
 			onPointerMove={move}
 			onPointerUp={end}
 			onPointerCancel={end}
-			onPointerDown={(event) => {
-				if (event.button !== 0) return;
-				onSelect(null);
-			}}
+			onPointerDown={beginMarquee}
 			onContextMenu={(event) => {
 				onContextMenu?.(event, null);
 			}}
@@ -585,267 +880,38 @@ export function CertificateCanvas({
 			)}
 			<g>{gridLines}</g>
 
-			{layout.elements.map((element, index) => {
-				const selected = selectedIds.includes(element.id);
-				const single = selectedIds.length === 1 && selected;
-				const hovered = element.id === hoverId && !selected;
-				const box = {
-					x: element.x,
-					y: toViewY(element.y),
-					w: element.w,
-					h: toViewHeight(element.h),
-				};
-				const clip = `url(#cert-clip-${index})`;
-				return (
-					<g
-						key={element.id}
-						style={{ cursor: "move" }}
-						onPointerDown={(event) =>
-							begin(event, element.id, "move")
-						}
-						onContextMenu={(event) => {
-							onContextMenu?.(event, element.id);
-						}}
-						onPointerEnter={() => setHoverId(element.id)}
-						onPointerLeave={() =>
-							setHoverId((current) =>
-								current === element.id ? null : current,
-							)
-						}
-					>
-						<rect
-							x={box.x}
-							y={box.y}
-							width={box.w}
-							height={box.h}
-							fill={
-								selected
-									? "#2563eb"
-									: hovered
-										? "#2563eb"
-										: "transparent"
-							}
-							fillOpacity={selected ? 0.08 : hovered ? 0.06 : 0}
-						/>
-						<rect
-							x={box.x}
-							y={box.y}
-							width={box.w}
-							height={box.h}
-							fill="none"
-							stroke={selected ? "#2563eb" : "#475569"}
-							strokeOpacity={selected ? 1 : 0.5}
-							strokeWidth={selected ? 0.003 : 0.0015}
-							strokeDasharray={
-								selected ? undefined : "0.008 0.006"
-							}
-						/>
+			{/* Conteúdo: nunca intercepta ponteiro. */}
+			<g pointerEvents="none">
+				{layout.elements.map((element, index) => (
+					<g key={element.id}>{content(element, index)}</g>
+				))}
+			</g>
 
-						{element.type === "image" ? (
-							element.imageUrl ? (
-								<image
-									href={element.imageUrl}
-									x={box.x}
-									y={box.y}
-									width={box.w}
-									height={box.h}
-									preserveAspectRatio="none"
-								/>
-							) : (
-								<text
-									x={box.x + box.w / 2}
-									y={box.y + box.h / 2}
-									textAnchor="middle"
-									fontSize={0.018}
-									fill="#475569"
-								>
-									Imagem
-								</text>
-							)
-						) : element.type === "qr" ? (
-							<g clipPath={clip} pointerEvents="none">
-								{(() => {
-									const side = Math.min(box.w, box.h);
-									return (
-										<QrPattern
-											x={box.x + (box.w - side) / 2}
-											y={box.y + (box.h - side) / 2}
-											size={side}
-											payload={SAMPLE_URL}
-										/>
-									);
-								})()}
-							</g>
-						) : element.type === "verification" ? (
-							<g clipPath={clip} pointerEvents="none">
-								{(() => {
-									const showQr = element.showQr ?? true;
-									const qrSide =
-										(element.qrSizeMm ?? 15) / 297;
-									const qrX = box.x + box.w - qrSide;
-									const qrY = box.y + box.h - qrSide;
-									const messageWidthPt = showQr
-										? Math.max(
-												0,
-												element.w * PAGE_WIDTH_PT -
-													(element.qrSizeMm ?? 15) *
-														MM_TO_PT -
-													2 * MM_TO_PT,
-											)
-										: element.w * PAGE_WIDTH_PT;
-									const size = Math.max(
-										7,
-										element.fontSizePt,
-									);
-									const messageHeightPt = Math.max(
-										0,
-										element.h * PAGE_HEIGHT_PT - size * 1.8,
-									);
-									const message = resolvePreviewText(
-										element.message ?? "",
-									);
-									const codeY =
-										box.y +
-										box.h -
-										(size * 0.4) / PAGE_WIDTH_PT;
-									const codeWidth =
-										messageWidthPt / PAGE_WIDTH_PT;
-									return (
-										<>
-											{measure && message ? (
-												<TextBlock
-													element={{
-														...element,
-														fontSizePt: size,
-														minFontSizePt: 7,
-													}}
-													text={message}
-													measure={measure}
-													box={{
-														x: box.x,
-														y: box.y,
-														w: codeWidth,
-														h: Math.max(
-															0,
-															messageHeightPt /
-																PAGE_HEIGHT_PT,
-														),
-													}}
-													maxWidthPt={messageWidthPt}
-													maxHeightPt={
-														messageHeightPt
-													}
-													anchor="top"
-												/>
-											) : null}
-											{(element.showCode ?? true) ? (
-												<text
-													x={
-														element.align ===
-														"center"
-															? box.x +
-																codeWidth / 2
-															: element.align ===
-																  "right"
-																? box.x +
-																	codeWidth
-																: box.x
-													}
-													y={codeY}
-													textAnchor={
-														element.align ===
-														"center"
-															? "middle"
-															: element.align ===
-																  "right"
-																? "end"
-																: "start"
-													}
-													fontFamily={
-														element.family ||
-														"Poppins"
-													}
-													fontWeight={
-														element.weight >= 600
-															? 700
-															: 400
-													}
-													fontSize={
-														size / PAGE_WIDTH_PT
-													}
-													fill={element.color}
-												>
-													ABCD-EFGH-JKLM
-												</text>
-											) : null}
-											{showQr ? (
-												<QrPattern
-													x={qrX}
-													y={qrY}
-													size={qrSide}
-													payload={SAMPLE_URL}
-												/>
-											) : null}
-										</>
-									);
-								})()}
-							</g>
-						) : measure ? (
-							<g clipPath={clip} pointerEvents="none">
-								<TextBlock
-									element={element}
-									text={resolvePreviewText(
-										elementRawText(element),
-									)}
-									measure={measure}
-									box={box}
-									maxWidthPt={element.w * PAGE_WIDTH_PT}
-									maxHeightPt={element.h * PAGE_HEIGHT_PT}
-									anchor={element.anchor}
-								/>
-							</g>
-						) : null}
+			{/* Interação: não selecionados primeiro, selecionados por último. */}
+			<g>
+				{visibleElements
+					.filter((element) => !selectedIds.includes(element.id))
+					.map(hitbox)}
+				{visibleElements
+					.filter((element) => selectedIds.includes(element.id))
+					.map(hitbox)}
+			</g>
 
-						{single
-							? HANDLES.map((handle) => {
-									const cx = box.x + box.w * handle.fx;
-									const cy = box.y + box.h * handle.fy;
-									return (
-										<g
-											key={handle.key}
-											style={{ cursor: handle.cursor }}
-											onPointerDown={(event) =>
-												begin(
-													event,
-													element.id,
-													"resize",
-													handle.key,
-												)
-											}
-										>
-											<rect
-												x={cx - 0.012}
-												y={cy - 0.012}
-												width={0.024}
-												height={0.024}
-												fill="transparent"
-											/>
-											<rect
-												x={cx - 0.006}
-												y={cy - 0.006}
-												width={0.012}
-												height={0.012}
-												fill="#fff"
-												stroke="#2563eb"
-												strokeWidth={0.002}
-											/>
-										</g>
-									);
-								})
-							: null}
-					</g>
-				);
-			})}
+			{/* Contornos e alças sempre acima de todo o conteúdo. */}
+			<g pointerEvents="none">
+				{selectedElements.map((element) => (
+					<rect
+						key={`outline-${element.id}`}
+						x={element.x}
+						y={toViewY(element.y)}
+						width={element.w}
+						height={toViewHeight(element.h)}
+						fill="none"
+						stroke="#2563eb"
+						strokeWidth={0.003}
+					/>
+				))}
+			</g>
 
 			{selectionGroup ? (
 				<rect
@@ -861,15 +927,60 @@ export function CertificateCanvas({
 				/>
 			) : null}
 
+			{selectedElements.length === 1
+				? HANDLES.map((handle) => {
+						const element = selectedElements[0]!;
+						const box = {
+							x: element.x,
+							y: toViewY(element.y),
+							w: element.w,
+							h: toViewHeight(element.h),
+						};
+						const cx = box.x + box.w * handle.fx;
+						const cy = box.y + box.h * handle.fy;
+						return (
+							<g
+								key={handle.key}
+								style={{ cursor: handle.cursor }}
+								onPointerDown={(event) =>
+									begin(
+										event,
+										element.id,
+										"resize",
+										handle.key,
+									)
+								}
+							>
+								<rect
+									x={cx - 0.012}
+									y={cy - 0.012}
+									width={0.024}
+									height={0.024}
+									fill="transparent"
+								/>
+								<rect
+									x={cx - 0.006}
+									y={cy - 0.006}
+									width={0.012}
+									height={0.012}
+									fill="#fff"
+									stroke="#2563eb"
+									strokeWidth={0.002}
+								/>
+							</g>
+						);
+					})
+				: null}
+
 			<g pointerEvents="none">
 				{guides.map((guide, index) =>
 					guide.axis === "v" ? (
 						<line
 							key={`v-${index}`}
 							x1={guide.position}
-							y1={-PAD}
+							y1={-PAD / ASPECT}
 							x2={guide.position}
-							y2={1 / ASPECT + PAD}
+							y2={1 / ASPECT + PAD / ASPECT}
 							stroke="#f43f5e"
 							strokeWidth={0.0015}
 							strokeDasharray="0.012 0.008"
@@ -888,6 +999,21 @@ export function CertificateCanvas({
 					),
 				)}
 			</g>
+
+			{marquee ? (
+				<rect
+					x={marquee.x}
+					y={toViewY(marquee.y)}
+					width={marquee.w}
+					height={toViewHeight(marquee.h)}
+					fill="#2563eb"
+					fillOpacity={0.08}
+					stroke="#2563eb"
+					strokeWidth={0.002}
+					strokeDasharray="0.01 0.008"
+					pointerEvents="none"
+				/>
+			) : null}
 
 			{measureError ? (
 				<text

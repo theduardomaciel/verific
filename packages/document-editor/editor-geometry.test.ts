@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
 	alignRects,
 	moveRelRect,
+	rectFromPoints,
+	rectsInMarquee,
+	rectsIntersect,
 	resizeRelRect,
 	snapRelRect,
 	snapToGrid,
@@ -76,5 +79,33 @@ describe("template-editor geometry", () => {
 		const middle = alignRects(rects, "middle-y");
 		const centers = middle.map((rect) => rect.y + rect.h / 2);
 		expect(centers[0]).toBeCloseTo(centers[1]!);
+	});
+
+	it("detecta interseção de retângulos", () => {
+		expect(
+			rectsIntersect(
+				{ x: 0, y: 0, w: 0.5, h: 0.5 },
+				{ x: 0.4, y: 0.4, w: 0.4, h: 0.4 },
+			),
+		).toBe(true);
+		expect(
+			rectsIntersect(
+				{ x: 0, y: 0, w: 0.2, h: 0.2 },
+				{ x: 0.4, y: 0.4, w: 0.2, h: 0.2 },
+			),
+		).toBe(false);
+	});
+
+	it("seleciona itens que cruzam a área de seleção", () => {
+		const marquee = rectFromPoints(0.1, 0.1, 0.6, 0.6);
+		const items = [
+			{ id: "a", rect: { x: 0.0, y: 0.0, w: 0.2, h: 0.2 } },
+			{ id: "b", rect: { x: 0.8, y: 0.8, w: 0.1, h: 0.1 } },
+			{ id: "c", rect: { x: 0.5, y: 0.5, w: 0.2, h: 0.2 } },
+		];
+		expect(rectsInMarquee(marquee, items).map((item) => item.id)).toEqual([
+			"a",
+			"c",
+		]);
 	});
 });

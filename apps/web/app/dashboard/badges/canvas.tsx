@@ -3,8 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
+	rectFromPoints,
+	rectsIntersect,
 	relativeToBadge,
 	snapRect,
+	unionRects,
 	type BadgeItem,
 	type BadgeLayout,
 	type DisplayPrimitive,
@@ -33,6 +36,7 @@ interface Props {
 	fieldLabels: Map<string, string>;
 	selectedIds: string[];
 	onSelect: (id: string | null, additive?: boolean) => void;
+	onSelectMany?: (ids: string[]) => void;
 	onContextMenu?: (event: React.MouseEvent, itemId: string | null) => void;
 	/** pushHistory=true snapshots undo before applying. */
 	onPatch: (fn: (draft: BadgeLayout) => void, pushHistory?: boolean) => void;
@@ -53,14 +57,27 @@ interface MmRect {
 interface DragState {
 	mode: DragMode;
 	id: string | null;
+	/** Itens arrastados juntos (movimento de grupo). */
+	ids: string[];
 	handle: HandleKey | null;
 	/** Ponteiro no início do arrasto (mm, coordenadas do crachá). */
 	startX: number;
 	startY: number;
-	/** Retângulo do item (ou da área livre) no início do arrasto. */
+	/** Retângulo do item/grupo (ou da área livre) no início do arrasto. */
 	startRect: MmRect;
+	/** Retângulos originais dos itens em mm do crachá. */
+	origins: Map<string, MmRect>;
 	/** Já empilhou histórico de undo neste arrasto? */
 	pushed: boolean;
+}
+
+interface MarqueeState {
+	startX: number;
+	startY: number;
+	currentX: number;
+	currentY: number;
+	additive: boolean;
+	moved: boolean;
 }
 
 const HANDLES: {
@@ -262,6 +279,7 @@ export function BadgeCanvas({
 	fieldLabels,
 	selectedIds,
 	onSelect,
+	onSelectMany,
 	onContextMenu,
 	onPatch,
 	snap,
@@ -271,7 +289,9 @@ export function BadgeCanvas({
 	const [guides, setGuides] = useState<Guide[]>([]);
 	const [pxPerMm, setPxPerMm] = useState(4);
 	const [hoverId, setHoverId] = useState<string | null>(null);
+	const [marquee, setMarquee] = useState<MmRect | null>(null);
 	const drag = useRef<DragState | null>(null);
+	const marqueeRef = useRef<MarqueeState | null>(null);
 
 	const { badgeW: W, badgeH: H, freeArea: F } = layout;
 	const VW = W + PAD_MM * 2;
@@ -326,8 +346,26 @@ export function BadgeCanvas({
 		svg?.focus({ preventScroll: true });
 		const p = toMm(e.clientX, e.clientY);
 		const item = id ? layout.items.find((i) => i.id === id) : undefined;
+		const ids =
+			(mode === "move-item" || mode === "resize-item") && id
+				? selectedIds.includes(id)
+					? selectedIds
+					: [id]
+				: [];
+		const origins = new Map<string, MmRect>();
+		for (const candidate of layout.items) {
+			if (ids.includes(candidate.id)) {
+				origins.set(
+					candidate.id,
+					relativeToBadge(candidate.rect, layout.freeArea),
+				);
+			}
+		}
+		const group = unionRects([...origins.values()]);
 		const startRect: MmRect = item
-			? relativeToBadge(item.rect, layout.freeArea)
+			? (mode === "move-item" || ids.length > 1) && group
+				? group
+				: relativeToBadge(item.rect, layout.freeArea)
 			: {
 					x: layout.freeArea.x,
 					y: layout.freeArea.y,
@@ -337,16 +375,48 @@ export function BadgeCanvas({
 		drag.current = {
 			mode,
 			id,
+			ids,
 			handle,
 			startX: p.x,
 			startY: p.y,
 			startRect,
+			origins,
 			pushed: false,
 		};
-		onSelect(id, false);
+		if (id && !selectedIds.includes(id)) onSelect(id, false);
+	};
+
+	const beginMarquee = (e: React.PointerEvent) => {
+		if (e.button !== 0) return;
+		const p = toMm(e.clientX, e.clientY);
+		marqueeRef.current = {
+			startX: p.x,
+			startY: p.y,
+			currentX: p.x,
+			currentY: p.y,
+			additive: e.shiftKey || e.metaKey || e.ctrlKey,
+			moved: false,
+		};
+		svgRef.current?.setPointerCapture(e.pointerId);
 	};
 
 	const move = (e: React.PointerEvent) => {
+		const marqueeState = marqueeRef.current;
+		if (marqueeState) {
+			const p = toMm(e.clientX, e.clientY);
+			marqueeState.currentX = p.x;
+			marqueeState.currentY = p.y;
+			const rect = rectFromPoints(
+				marqueeState.startX,
+				marqueeState.startY,
+				p.x,
+				p.y,
+			);
+			if (rect.w > 1 || rect.h > 1) marqueeState.moved = true;
+			setMarquee(rect);
+			return;
+		}
+
 		const d = drag.current;
 		if (!d) return;
 		const p = toMm(e.clientX, e.clientY);
@@ -376,7 +446,7 @@ export function BadgeCanvas({
 		const others: MmRect[] = isFreeMode
 			? []
 			: layout.items
-					.filter((i) => i.enabled && i.id !== d.id)
+					.filter((i) => i.enabled && !d.ids.includes(i.id))
 					.map((i) => relativeToBadge(i.rect, layout.freeArea));
 		const snapTarget: MmRect = isFreeMode
 			? badgeRect
@@ -399,15 +469,24 @@ export function BadgeCanvas({
 				bounds.y + bounds.h - s.h,
 			);
 			if (d.mode === "move-item" && d.id) {
-				const id = d.id;
+				const ids = d.ids.length > 0 ? d.ids : [d.id];
+				const offsetX = nx - s.x;
+				const offsetY = ny - s.y;
 				apply((draft) => {
-					const target = draft.items.find((i) => i.id === id);
-					if (!target) return;
-					target.rect = {
-						...target.rect,
-						x: (nx - draft.freeArea.x) / draft.freeArea.w,
-						y: (ny - draft.freeArea.y) / draft.freeArea.h,
-					};
+					for (const id of ids) {
+						const origin = d.origins.get(id);
+						const target = draft.items.find((i) => i.id === id);
+						if (!origin || !target) continue;
+						target.rect = {
+							...target.rect,
+							x:
+								(origin.x + offsetX - draft.freeArea.x) /
+								draft.freeArea.w,
+							y:
+								(origin.y + offsetY - draft.freeArea.y) /
+								draft.freeArea.h,
+						};
+					}
 				});
 			} else {
 				apply((draft) => {
@@ -418,7 +497,7 @@ export function BadgeCanvas({
 			return;
 		}
 
-		// Resize (item ou área livre) por qualquer handle.
+		// Resize (item/grupo ou área livre) por qualquer handle.
 		const handle = d.handle;
 		if (!handle) return;
 		const west = handle.includes("w");
@@ -448,9 +527,11 @@ export function BadgeCanvas({
 		setGuides(activeGuides);
 
 		if (d.mode === "resize-item" && d.id) {
-			const id = d.id;
-			const item = layout.items.find((i) => i.id === id);
-			if (!item) return;
+			const ids = d.ids.length > 0 ? d.ids : [d.id];
+			const single =
+				ids.length === 1
+					? layout.items.find((i) => i.id === ids[0])
+					: null;
 			const next = resizeRect(
 				s,
 				handle,
@@ -458,17 +539,32 @@ export function BadgeCanvas({
 				dy,
 				MIN_ITEM_MM,
 				{ x: F.x, y: F.y, w: F.w, h: F.h },
-				item.kind === "qr",
+				single?.kind === "qr",
 			);
+			const scaleX = s.w > 0 ? next.w / s.w : 1;
+			const scaleY = s.h > 0 ? next.h / s.h : 1;
 			apply((draft) => {
-				const it = draft.items.find((i) => i.id === id);
-				if (!it) return;
-				it.rect = {
-					x: (next.x - draft.freeArea.x) / draft.freeArea.w,
-					y: (next.y - draft.freeArea.y) / draft.freeArea.h,
-					w: next.w / draft.freeArea.w,
-					h: next.h / draft.freeArea.h,
-				};
+				for (const id of ids) {
+					const origin = d.origins.get(id);
+					const target = draft.items.find((i) => i.id === id);
+					if (!origin || !target) continue;
+					const scaledX = single
+						? next.x
+						: next.x + (origin.x - s.x) * scaleX;
+					const scaledY = single
+						? next.y
+						: next.y + (origin.y - s.y) * scaleY;
+					target.rect = {
+						x: (scaledX - draft.freeArea.x) / draft.freeArea.w,
+						y: (scaledY - draft.freeArea.y) / draft.freeArea.h,
+						w:
+							(single ? next.w : origin.w * scaleX) /
+							draft.freeArea.w,
+						h:
+							(single ? next.h : origin.h * scaleY) /
+							draft.freeArea.h,
+					};
+				}
 			});
 		} else if (d.mode === "resize-free") {
 			const next = resizeRect(
@@ -493,16 +589,51 @@ export function BadgeCanvas({
 		if (svgRef.current?.hasPointerCapture(e.pointerId)) {
 			svgRef.current.releasePointerCapture(e.pointerId);
 		}
+		const marqueeState = marqueeRef.current;
+		marqueeRef.current = null;
+		setMarquee(null);
+		if (marqueeState) {
+			if (!marqueeState.moved) {
+				if (!marqueeState.additive) onSelect(null);
+				return;
+			}
+			const rect = rectFromPoints(
+				marqueeState.startX,
+				marqueeState.startY,
+				marqueeState.currentX,
+				marqueeState.currentY,
+			);
+			const hits = layout.items
+				.filter(
+					(item) =>
+						item.enabled &&
+						rectsIntersect(
+							rect,
+							relativeToBadge(item.rect, layout.freeArea),
+						),
+				)
+				.map((item) => item.id);
+			const next = marqueeState.additive
+				? [...new Set([...selectedIds, ...hits])]
+				: hits;
+			if (onSelectMany) onSelectMany(next);
+			else onSelect(next[0] ?? null);
+			return;
+		}
 		drag.current = null;
 		setGuides([]);
 	};
 
 	const onKeyDown = (e: React.KeyboardEvent) => {
 		if (e.key === "Escape") {
+			if (marqueeRef.current) {
+				marqueeRef.current = null;
+				setMarquee(null);
+			}
 			onSelect(null);
 			return;
 		}
-		if (selectedIds.length !== 1) return;
+		if (selectedIds.length === 0) return;
 		const step = e.shiftKey ? 5 : 1;
 		let dx = 0;
 		let dy = 0;
@@ -512,23 +643,25 @@ export function BadgeCanvas({
 		else if (e.key === "ArrowDown") dy = step;
 		else return;
 		e.preventDefault();
-		const id = selectedIds[0]!;
+		const ids = selectedIds;
 		onPatch((draft) => {
-			const item = draft.items.find((i) => i.id === id);
-			if (!item) return;
-			item.rect = {
-				...item.rect,
-				x: clamp(
-					item.rect.x + dx / draft.freeArea.w,
-					0,
-					1 - item.rect.w,
-				),
-				y: clamp(
-					item.rect.y + dy / draft.freeArea.h,
-					0,
-					1 - item.rect.h,
-				),
-			};
+			for (const id of ids) {
+				const item = draft.items.find((i) => i.id === id);
+				if (!item) continue;
+				item.rect = {
+					...item.rect,
+					x: clamp(
+						item.rect.x + dx / draft.freeArea.w,
+						0,
+						1 - item.rect.w,
+					),
+					y: clamp(
+						item.rect.y + dy / draft.freeArea.h,
+						0,
+						1 - item.rect.h,
+					),
+				};
+			}
 		}, true);
 	};
 
@@ -567,25 +700,31 @@ export function BadgeCanvas({
 	}
 
 	const enabledItems = layout.items.filter((i) => i.enabled);
+	const itemAbs = (item: BadgeItem): MmRect => {
+		const absBase = relativeToBadge(item.rect, F);
+		if (item.kind !== "qr") return absBase;
+		const side = Math.min(absBase.w, absBase.h);
+		return {
+			x: absBase.x + (absBase.w - side) / 2,
+			y: absBase.y + (absBase.h - side) / 2,
+			w: side,
+			h: side,
+		};
+	};
 	const selectedItem =
 		enabledItems.find(
 			(i) => selectedIds.length === 1 && i.id === selectedIds[0],
 		) ?? null;
 	// For QR codes, compute square rect (same logic as display-list)
-	const selectedAbs = selectedItem
-		? selectedItem.kind === "qr"
-			? (() => {
-					const abs = relativeToBadge(selectedItem.rect, F);
-					const side = Math.min(abs.w, abs.h);
-					return {
-						x: abs.x + (abs.w - side) / 2,
-						y: abs.y + (abs.h - side) / 2,
-						w: side,
-						h: side,
-					};
-				})()
-			: relativeToBadge(selectedItem.rect, F)
-		: null;
+	const selectedAbs = selectedItem ? itemAbs(selectedItem) : null;
+	const selectedGroupAbs =
+		selectedIds.length > 1
+			? unionRects(
+					enabledItems
+						.filter((i) => selectedIds.includes(i.id))
+						.map(itemAbs),
+				)
+			: null;
 
 	const renderHandles = (
 		r: MmRect,
@@ -645,6 +784,61 @@ export function BadgeCanvas({
 			})()
 		: null;
 
+	const hitbox = (item: BadgeItem) => {
+		const abs = itemAbs(item);
+		const selected = selectedIds.includes(item.id);
+		const hovered = item.id === hoverId && !selected;
+		const showLabel =
+			!primitives ||
+			(item.kind === "text" && !hasValue(item, sample)) ||
+			(item.kind === "logo" && !item.imageUrl);
+		return (
+			<g
+				key={item.id}
+				style={{ cursor: "move" }}
+				onPointerDown={(e) => begin(e, item.id, "move-item")}
+				onContextMenu={(event) => onContextMenu?.(event, item.id)}
+				onPointerEnter={() => setHoverId(item.id)}
+				onPointerLeave={() =>
+					setHoverId((h) => (h === item.id ? null : h))
+				}
+			>
+				<rect
+					x={abs.x}
+					y={abs.y}
+					width={abs.w}
+					height={abs.h}
+					fill={selected ? C_ITEM : hovered ? C_ITEM : "transparent"}
+					fillOpacity={selected ? 0.08 : hovered ? 0.06 : 0}
+					pointerEvents="all"
+				/>
+				{selected ? (
+					<Outline r={abs} color={C_ITEM} width={2} />
+				) : (
+					<Outline
+						r={abs}
+						color={hovered ? C_ITEM : C_ITEM_IDLE}
+						width={1.25}
+						dash="4 3"
+						haloWidth={3.5}
+					/>
+				)}
+				{showLabel ? (
+					<text
+						x={abs.x + px(4)}
+						y={abs.y + px(14)}
+						fontSize={px(11)}
+						fill="#475569"
+						pointerEvents="none"
+					>
+						{itemLabel(item, fieldLabels)}
+					</text>
+				) : null}
+				<title>{itemLabel(item, fieldLabels)}</title>
+			</g>
+		);
+	};
+
 	return (
 		<svg
 			ref={svgRef}
@@ -659,10 +853,7 @@ export function BadgeCanvas({
 			onPointerMove={move}
 			onPointerUp={end}
 			onPointerCancel={end}
-			onPointerDown={(event) => {
-				if (event.button !== 0) return;
-				onSelect(null);
-			}}
+			onPointerDown={beginMarquee}
 			onContextMenu={(event) => onContextMenu?.(event, null)}
 			onKeyDown={onKeyDown}
 			// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- svg tem role="application" e trata setas do teclado; foco é funcional.
@@ -781,82 +972,13 @@ export function BadgeCanvas({
 			/>
 			<Outline r={F} rx={F.radius} color={C_FREE} width={2} dash="7 4" />
 
-			{/* Caixas interativas dos itens */}
-			{enabledItems.map((item) => {
-				// For QR codes, use square rect (same as display-list)
-				const absBase = relativeToBadge(item.rect, F);
-				const abs =
-					item.kind === "qr"
-						? (() => {
-								const side = Math.min(absBase.w, absBase.h);
-								return {
-									x: absBase.x + (absBase.w - side) / 2,
-									y: absBase.y + (absBase.h - side) / 2,
-									w: side,
-									h: side,
-								};
-							})()
-						: absBase;
-				const selected = selectedIds.includes(item.id);
-				const hovered = item.id === hoverId && !selected;
-				const showLabel =
-					!primitives ||
-					(item.kind === "text" && !hasValue(item, sample)) ||
-					(item.kind === "logo" && !item.imageUrl);
-				return (
-					<g
-						key={item.id}
-						style={{ cursor: "move" }}
-						onPointerDown={(e) => begin(e, item.id, "move-item")}
-						onContextMenu={(event) =>
-							onContextMenu?.(event, item.id)
-						}
-						onPointerEnter={() => setHoverId(item.id)}
-						onPointerLeave={() =>
-							setHoverId((h) => (h === item.id ? null : h))
-						}
-					>
-						<rect
-							x={abs.x}
-							y={abs.y}
-							width={abs.w}
-							height={abs.h}
-							fill={
-								selected
-									? C_ITEM
-									: hovered
-										? C_ITEM
-										: "transparent"
-							}
-							fillOpacity={selected ? 0.08 : hovered ? 0.06 : 0}
-							pointerEvents="all"
-						/>
-						{selected ? (
-							<Outline r={abs} color={C_ITEM} width={2} />
-						) : (
-							<Outline
-								r={abs}
-								color={hovered ? C_ITEM : C_ITEM_IDLE}
-								width={1.25}
-								dash="4 3"
-								haloWidth={3.5}
-							/>
-						)}
-						{showLabel ? (
-							<text
-								x={abs.x + px(4)}
-								y={abs.y + px(14)}
-								fontSize={px(11)}
-								fill="#475569"
-								pointerEvents="none"
-							>
-								{itemLabel(item, fieldLabels)}
-							</text>
-						) : null}
-						<title>{itemLabel(item, fieldLabels)}</title>
-					</g>
-				);
-			})}
+			{/* Caixas interativas: não selecionadas primeiro, selecionadas por último. */}
+			{enabledItems
+				.filter((item) => !selectedIds.includes(item.id))
+				.map(hitbox)}
+			{enabledItems
+				.filter((item) => selectedIds.includes(item.id))
+				.map(hitbox)}
 
 			{/* Guias de alinhamento */}
 			<g pointerEvents="none">
@@ -955,6 +1077,41 @@ export function BadgeCanvas({
 						selectedItem.id,
 					)}
 				</>
+			) : null}
+
+			{/* Seleção múltipla: caixa do grupo + handles em cima de tudo */}
+			{selectedGroupAbs ? (
+				<g>
+					<Outline
+						r={selectedGroupAbs}
+						color={C_ITEM}
+						width={2}
+						dash="6 4"
+					/>
+					{renderHandles(
+						selectedGroupAbs,
+						HANDLES.map((h) => h.key),
+						C_ITEM,
+						"resize-item",
+						selectedIds[0] ?? null,
+					)}
+				</g>
+			) : null}
+
+			{marquee ? (
+				<rect
+					x={marquee.x}
+					y={marquee.y}
+					width={marquee.w}
+					height={marquee.h}
+					fill={C_ITEM}
+					fillOpacity={0.08}
+					stroke={C_ITEM}
+					strokeWidth={1.25}
+					strokeDasharray="6 4"
+					vectorEffect="non-scaling-stroke"
+					pointerEvents="none"
+				/>
 			) : null}
 		</svg>
 	);

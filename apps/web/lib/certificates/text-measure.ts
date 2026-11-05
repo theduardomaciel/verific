@@ -79,20 +79,25 @@ export async function loadCertificateMeasure(
 	for (const requirement of requirements) {
 		unique.set(keyOf(requirement.family, requirement.weight), requirement);
 	}
-	await Promise.all(
-		[...unique.values()].map(({ family, weight }) =>
-			ensureFont(family, weight),
+	// Uma fonte indisponível não invalida a prévia inteira: cai para Poppins.
+	await Promise.all([
+		...[...unique.values()].map(({ family, weight }) =>
+			ensureFont(family, weight).catch(() => undefined),
 		),
-	);
+		ensureFont("Poppins", 400).catch(() => undefined),
+	]);
+	if (embedded.size === 0) {
+		throw new Error("Nenhuma fonte pôde ser carregada para a prévia.");
+	}
 	return (text, family, weight, sizePt) => {
 		const font =
 			embedded.get(keyOf(family, weight)) ??
 			embedded.get(keyOf(family, 400)) ??
 			embedded.get(keyOf("Poppins", 400));
 		if (!font) {
-			throw new Error(
-				`Fonte ${family} @${weight} indisponível para a prévia.`,
-			);
+			// Aproximação conservadora: o texto continua visível e o ajuste
+			// de largura segue funcionando mesmo sem a métrica exata.
+			return text.length * sizePt * 0.55;
 		}
 		return font.widthOfTextAtSize(text, sizePt);
 	};

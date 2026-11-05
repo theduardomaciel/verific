@@ -58,6 +58,71 @@ describe("layoutCertificateText", () => {
 		expect(result.lines[0]?.runs.at(-1)?.text.endsWith("…")).toBe(true);
 	});
 
+	it("aplica folga horizontal para não cortar o último glifo", () => {
+		const maxWidth = 120;
+		const result = layoutCertificateText({
+			text: "Palavra ".repeat(20).trim(),
+			size: 16,
+			minSize: 8,
+			maxWidth,
+			maxHeight: 400,
+			maxLines: 8,
+			measure,
+		});
+		for (const line of result.lines) {
+			expect(line.width).toBeLessThanOrEqual(maxWidth - 0.75 + 1e-6);
+		}
+	});
+
+	it("modo ellipsis para no tamanho mínimo e trunca", () => {
+		const result = layoutCertificateText({
+			text: "Texto muito longo que não cabe de jeito nenhum no bloco",
+			size: 28,
+			minSize: 12,
+			maxWidth: 90,
+			maxHeight: 40,
+			maxLines: 1,
+			overflow: "ellipsis",
+			measure,
+		});
+		expect(result.size).toBeGreaterThanOrEqual(12);
+		expect(result.truncated).toBe(true);
+	});
+
+	it("modo shrink reduz abaixo do mínimo até caber", () => {
+		const result = layoutCertificateText({
+			text: "Texto longo demais para caber",
+			size: 28,
+			minSize: 12,
+			maxWidth: 90,
+			maxHeight: 40,
+			maxLines: 1,
+			overflow: "shrink",
+			measure,
+		});
+		expect(result.size).toBeLessThan(12);
+		expect(result.size).toBeGreaterThanOrEqual(4);
+		expect(result.truncated).toBe(false);
+	});
+
+	it("mantém o espaçamento de linha constante para o mesmo tamanho", () => {
+		const sizes = [10, 30, 60, 90, 120];
+		for (const maxWidth of sizes) {
+			const result = layoutCertificateText({
+				text: "Uma frase de teste com várias palavras para quebrar",
+				size: 14,
+				minSize: 8,
+				maxWidth,
+				maxHeight: 400,
+				maxLines: 8,
+				lineHeight: 1.3,
+				measure,
+			});
+			expect(result.lineHeight).toBe(1.3);
+			expect(result.size).toBeLessThanOrEqual(14);
+		}
+	});
+
 	it("preserva runs de negrito", () => {
 		const result = layoutCertificateText({
 			text: "carga de **40 horas** no evento",

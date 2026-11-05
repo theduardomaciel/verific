@@ -13,6 +13,36 @@ describe("certificate template", () => {
 		expect(layout.elements).toEqual([]);
 	});
 
+	it("completa elementos antigos com line-height, overflow e canto do QR", () => {
+		const layout = parseCertificateTemplateLayout({
+			elements: [
+				{
+					id: "e1",
+					type: "verification",
+					enabled: true,
+					x: 0.1,
+					y: 0.1,
+					w: 0.3,
+					h: 0.2,
+					align: "left",
+					anchor: "top",
+					family: "Poppins",
+					fontSizePt: 12,
+					minFontSizePt: 8,
+					weight: 400,
+					color: "#111111",
+					maxLines: 4,
+					message: "Verifique em {{verification_url}}",
+				},
+			],
+		});
+
+		const element = layout.elements[0];
+		expect(element?.lineHeight).toBe(1.3);
+		expect(element?.overflow).toBe("ellipsis");
+		expect(element?.qrCorner).toBe("bottom-right");
+	});
+
 	it("valida o snapshot mínimo do certificado", () => {
 		const snapshot = certificateSnapshotSchema.parse({
 			holderName: "Ana",

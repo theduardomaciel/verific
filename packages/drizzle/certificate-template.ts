@@ -98,6 +98,10 @@ export const certificateTemplateElementSchema = z.object({
 		.regex(/^#[0-9A-Fa-f]{6}$/)
 		.default("#111111"),
 	maxLines: z.number().int().min(1).max(20).default(4),
+	/** Multiplicador de altura de linha (1.3 = padrao do PDF). */
+	lineHeight: z.number().min(0.8).max(3).default(1.3),
+	/** O que fazer quando o texto nao cabe no bloco. */
+	overflow: z.enum(["ellipsis", "shrink"]).default("ellipsis"),
 	content: z.string().max(4000).default(""),
 	field: z.string().max(120).optional(),
 	imageUrl: z.string().optional(),
@@ -107,6 +111,10 @@ export const certificateTemplateElementSchema = z.object({
 	showQr: z.boolean().optional(),
 	showCode: z.boolean().optional(),
 	qrSizeMm: z.number().min(10).max(80).optional(),
+	/** Canto do QR dentro do bloco de verificação. */
+	qrCorner: z
+		.enum(["bottom-right", "top-right", "bottom-left", "top-left"])
+		.default("bottom-right"),
 });
 
 export type CertificateTemplateElement = z.infer<
@@ -144,3 +152,7 @@ export function parseCertificateTemplateLayout(
 		? parsed.data
 		: certificateTemplateLayoutSchema.parse({});
 }
+
+/** Mensagem inicial do bloco de verificacao (usada tambem como fallback). */
+export const DEFAULT_VERIFICATION_MESSAGE =
+	"Para verificar a validade deste certificado, acesse {{verification_url}} e insira o código {{code}}";

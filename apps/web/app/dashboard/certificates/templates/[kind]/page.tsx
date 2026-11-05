@@ -4,10 +4,21 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import {
+	Braces,
+	CopyPlus,
+	Eye,
+	EyeOff,
+	Image as ImageIcon,
+	QrCode,
+	Trash2,
+	Type,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { alignRects, type AlignAxis } from "@verific/document-editor";
 import {
+	DEFAULT_VERIFICATION_MESSAGE,
 	parseCertificateTemplateLayout,
 	type CertificateTemplateElement,
 	type CertificateTemplateLayout,
@@ -16,12 +27,20 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
 import { ColorPicker } from "@/components/pickers/color-picker";
 import { certificateWarnings } from "@/components/template-editor/certificate-warnings";
+import { InlineTextEditor } from "@/components/template-editor/inline-text-editor";
 import { KeybindingsDialog } from "@/components/template-editor/keybindings-dialog";
 import { MultiSelectionPanel } from "@/components/template-editor/multi-selection-panel";
 import { RichTextEditor } from "@/components/template-editor/rich-text-editor";
@@ -33,6 +52,7 @@ import { useEditorSelection } from "@/components/template-editor/use-editor-sele
 import { useEditorShortcuts } from "@/components/template-editor/use-editor-shortcuts";
 import { useHistoryDraft } from "@/components/template-editor/use-history-draft";
 
+import { certificateOverlayGeometry } from "@/lib/certificates/canvas-geometry";
 import { trpc } from "@/lib/trpc/react";
 
 import { CertificateCanvas } from "./canvas";
@@ -177,6 +197,8 @@ function TemplateForm({
 	const [revision, setRevision] = useState(0);
 	const [showGrid, setShowGrid] = useState(true);
 	const [artworkIsDark, setArtworkIsDark] = useState(false);
+	const [duplicateSource, setDuplicateSource] = useState("");
+	const [editingId, setEditingId] = useState<string | null>(null);
 	const revisionRef = useRef(0);
 
 	const fieldOptions = trpc.getCertificateFieldOptions.useQuery({
@@ -222,7 +244,7 @@ function TemplateForm({
 	const autosave = useAutosave({
 		dirty,
 		revision,
-		delayMs: 1200,
+		delayMs: 30_000,
 		initialSavedAt,
 		onSave: doSave,
 		onError: (error) =>
@@ -374,20 +396,21 @@ function TemplateForm({
 			weight: type === "dynamic_field" ? 700 : 400,
 			color: preferredTextColor,
 			maxLines: type === "dynamic_field" ? 2 : 6,
+			lineHeight: 1.3,
+			overflow: "ellipsis",
 			content:
 				type === "text"
 					? "Novo texto do certificado — use {{participant_name}} e **{{workload}}**"
-					: type === "verification"
-						? "Para verificar a validade deste certificado, acesse {{verification_url}} e insira o código {{code}}"
-						: "",
+					: "",
 			field: type === "dynamic_field" ? "participant_name" : undefined,
 			message:
 				type === "verification"
-					? "Para verificar a validade deste certificado, acesse {{verification_url}} e insira o código {{code}}"
+					? DEFAULT_VERIFICATION_MESSAGE
 					: undefined,
 			showQr: type === "verification" ? true : undefined,
 			showCode: type === "verification" ? true : undefined,
 			qrSizeMm: type === "verification" ? 15 : undefined,
+			qrCorner: "bottom-right",
 		};
 		if (type === "verification") {
 			base.x = 0.7;
@@ -425,9 +448,12 @@ function TemplateForm({
 				weight: 400,
 				color: "#111111",
 				maxLines: 1,
+				lineHeight: 1.3,
+				overflow: "ellipsis",
 				content: "",
 				imageUrl: signature.imageUrl,
 				signatureId: signature.id,
+				qrCorner: "bottom-right",
 			});
 		});
 		selection.set([id]);
@@ -657,6 +683,18 @@ function TemplateForm({
 		? layout.elements.find((item) => item.id === selectedId)
 		: null;
 
+	const editingElement =
+		editingId && selectedIds.includes(editingId)
+			? (layout.elements.find(
+					(item) =>
+						item.id === editingId &&
+						(item.type === "text" || item.type === "verification"),
+				) ?? null)
+			: null;
+	const overlayGeometry = editingElement
+		? certificateOverlayGeometry(editingElement)
+		: null;
+
 	const allFields = useMemo(() => {
 		const custom = (fieldOptions.data?.fields ?? []).map((field) => ({
 			key: `form:${field.key}`,
@@ -759,35 +797,35 @@ function TemplateForm({
 						</CardHeader>
 						<CardContent className="flex flex-col gap-4">
 							<div className="grid gap-3 sm:grid-cols-2">
-								<label className="flex max-w-xs flex-col gap-1 text-sm">
-									Escopo
-									<select
-										className="border-input bg-background h-9 rounded-md border px-3"
+								<div className="flex max-w-xs flex-col gap-1 text-sm">
+									<Label>Escopo</Label>
+									<Select
 										value={scope}
-										onChange={(event) =>
+										onValueChange={(value) =>
 											onScopeChange(
-												event.target.value as
-													| "event"
-													| "activity",
+												value as "event" | "activity",
 											)
 										}
 									>
-										<option value="event">
-											Evento inteiro
-										</option>
-										<option value="activity">
-											Por atividade
-										</option>
-									</select>
-								</label>
-								<label className="flex max-w-xs flex-col gap-1 text-sm">
-									Copiar de outro modelo
-									<select
-										className="border-input bg-background h-9 rounded-md border px-3"
-										defaultValue=""
-										onChange={(event) => {
-											const value = event.target.value;
-											if (!value) return;
+										<SelectTrigger>
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value="event">
+												Evento inteiro
+											</SelectItem>
+											<SelectItem value="activity">
+												Por atividade
+											</SelectItem>
+										</SelectContent>
+									</Select>
+								</div>
+								<div className="flex max-w-xs flex-col gap-1 text-sm">
+									<Label>Copiar de outro modelo</Label>
+									<Select
+										value={duplicateSource || undefined}
+										onValueChange={(value) => {
+											setDuplicateSource(value);
 											const [sourceKind, sourceScope] =
 												value.split(":") as [
 													Kind,
@@ -796,55 +834,61 @@ function TemplateForm({
 											void duplicateFrom(
 												sourceKind,
 												sourceScope,
+											).finally(() =>
+												setDuplicateSource(""),
 											);
-											event.target.value = "";
 										}}
 									>
-										<option value="">Duplicar de…</option>
-										{(
-											[
-												"participant",
-												"monitor",
-												"speaker",
-											] as Kind[]
-										)
-											.flatMap((sourceKind) =>
-												(
-													[
-														"event",
-														"activity",
-													] as const
-												).map((sourceScope) => ({
-													sourceKind,
-													sourceScope,
-												})),
+										<SelectTrigger>
+											<SelectValue placeholder="Duplicar de…" />
+										</SelectTrigger>
+										<SelectContent>
+											{(
+												[
+													"participant",
+													"monitor",
+													"speaker",
+												] as Kind[]
 											)
-											.filter(
-												(option) =>
-													option.sourceKind !==
-														kind ||
-													option.sourceScope !==
-														scope,
-											)
-											.map((option) => (
-												<option
-													key={`${option.sourceKind}:${option.sourceScope}`}
-													value={`${option.sourceKind}:${option.sourceScope}`}
-												>
-													{
-														KIND_LABEL[
-															option.sourceKind
-														]
-													}{" "}
-													·{" "}
-													{option.sourceScope ===
-													"event"
-														? "evento"
-														: "atividade"}
-												</option>
-											))}
-									</select>
-								</label>
+												.flatMap((sourceKind) =>
+													(
+														[
+															"event",
+															"activity",
+														] as const
+													).map((sourceScope) => ({
+														sourceKind,
+														sourceScope,
+													})),
+												)
+												.filter(
+													(option) =>
+														option.sourceKind !==
+															kind ||
+														option.sourceScope !==
+															scope,
+												)
+												.map((option) => (
+													<SelectItem
+														key={`${option.sourceKind}:${option.sourceScope}`}
+														value={`${option.sourceKind}:${option.sourceScope}`}
+													>
+														{
+															KIND_LABEL[
+																option
+																	.sourceKind
+															]
+														}{" "}
+														·{" "}
+														{option.sourceScope ===
+														"event"
+															? "evento"
+															: "atividade"}
+													</SelectItem>
+												))}
+										</SelectContent>
+									</Select>
+								</div>
 							</div>
 
 							<div className="flex flex-col gap-2">
@@ -920,18 +964,83 @@ function TemplateForm({
 								onDuplicate={duplicateSelection}
 								onRemove={deleteSelection}
 							>
-								<div>
+								<div
+									className="relative"
+									style={{ containerType: "inline-size" }}
+								>
 									<CertificateCanvas
 										layout={layout}
 										selectedIds={selectedIds}
 										onSelect={selection.select}
+										onSelectMany={selection.set}
 										onContextMenu={selectForContextMenu}
+										onEditText={(id) => {
+											const element =
+												layout.elements.find(
+													(item) => item.id === id,
+												);
+											if (
+												element &&
+												(element.type === "text" ||
+													element.type ===
+														"verification")
+											) {
+												selection.set([id]);
+												setEditingId(id);
+											}
+										}}
+										editingId={editingId}
 										onPatch={(fn, pushHistory) => {
 											patch(fn, pushHistory ?? false);
 											touch();
 										}}
 										showGrid={showGrid}
 									/>
+									{editingElement && overlayGeometry ? (
+										<InlineTextEditor
+											key={editingElement.id}
+											className="absolute z-30"
+											style={{
+												left: overlayGeometry.left,
+												top: overlayGeometry.top,
+												width: overlayGeometry.width,
+											}}
+											minHeight={
+												overlayGeometry.minHeight
+											}
+											fontSize={
+												overlayGeometry.fontSizeCqw
+											}
+											fontFamily={
+												editingElement.family ||
+												"Poppins"
+											}
+											fontWeight={editingElement.weight}
+											lineHeight={
+												editingElement.lineHeight
+											}
+											color={editingElement.color}
+											textAlign={editingElement.align}
+											value={
+												editingElement.type === "text"
+													? editingElement.content
+													: (editingElement.message ??
+														"")
+											}
+											onChange={(value) =>
+												updateElement(
+													editingElement.id,
+													editingElement.type ===
+														"text"
+														? { content: value }
+														: { message: value },
+													true,
+												)
+											}
+											onClose={() => setEditingId(null)}
+											placeholders={allFields}
+										/>
+									) : null}
 								</div>
 							</SelectionContextMenu>
 							<div className="flex flex-wrap gap-2">
@@ -941,7 +1050,7 @@ function TemplateForm({
 									variant="outline"
 									onClick={() => addElement("text")}
 								>
-									+ Texto
+									<Type className="size-4" /> Texto
 								</Button>
 								<Button
 									type="button"
@@ -949,7 +1058,7 @@ function TemplateForm({
 									variant="outline"
 									onClick={() => addElement("dynamic_field")}
 								>
-									+ Campo
+									<Braces className="size-4" /> Campo
 								</Button>
 								<Button
 									type="button"
@@ -957,7 +1066,7 @@ function TemplateForm({
 									variant="outline"
 									onClick={() => addElement("image")}
 								>
-									+ Imagem
+									<ImageIcon className="size-4" /> Imagem
 								</Button>
 								<Button
 									type="button"
@@ -965,9 +1074,11 @@ function TemplateForm({
 									variant="outline"
 									onClick={() => addElement("verification")}
 								>
-									+ Verificação
+									<QrCode className="size-4" /> Verificação
 								</Button>
 								<span className="text-muted-foreground self-center text-xs">
+									Clique duplo edita o texto no próprio
+									layout · arraste no vazio para selecionar ·
 									Shift+clique seleciona vários · guias
 									encaixam bordas/centros · botão direito
 									alinha · Ctrl+C/V/D copia/cola/duplica ·
@@ -1095,43 +1206,66 @@ function TemplateForm({
 						</CardHeader>
 						<CardContent className="flex flex-col gap-3">
 							<div className="flex flex-wrap gap-2">
-								{layout.elements.map((item) => (
-									<div
-										key={item.id}
-										className={
-											selectedIds.includes(item.id)
-												? "flex items-center gap-1 rounded-md border border-blue-500 bg-blue-500/10 px-2 py-1 text-sm"
-												: "flex items-center gap-1 rounded-md border px-2 py-1 text-sm"
-										}
-									>
-										<button
-											type="button"
-											onClick={(event) =>
-												selection.select(
-													item.id,
-													event.shiftKey ||
-														event.metaKey ||
-														event.ctrlKey,
-												)
+								{layout.elements.map((item) => {
+									const ItemIcon = elementIcon(item);
+									return (
+										<div
+											key={item.id}
+											className={
+												selectedIds.includes(item.id)
+													? "flex items-center gap-1 rounded-md border border-blue-500 bg-blue-500/10 px-2 py-1 text-sm"
+													: "flex items-center gap-1 rounded-md border px-2 py-1 text-sm"
 											}
 										>
-											{elementDisplayName(
-												item,
-												allFields,
-											)}
-										</button>
-										<button
-											type="button"
-											className="text-destructive"
-											onClick={() =>
-												removeElement(item.id)
-											}
-											aria-label={`Remover ${item.id}`}
-										>
-											×
-										</button>
-									</div>
-								))}
+											<ItemIcon className="text-muted-foreground size-3.5 shrink-0" />
+											<button
+												type="button"
+												onClick={(event) =>
+													selection.select(
+														item.id,
+														event.shiftKey ||
+															event.metaKey ||
+															event.ctrlKey,
+													)
+												}
+											>
+												{elementDisplayName(
+													item,
+													allFields,
+												)}
+											</button>
+											<button
+												type="button"
+												aria-label={
+													item.enabled
+														? "Ocultar elemento"
+														: "Mostrar elemento"
+												}
+												onClick={() =>
+													updateElement(item.id, {
+														enabled: !item.enabled,
+													})
+												}
+											>
+												{item.enabled ? (
+													<Eye className="size-3.5" />
+												) : (
+													<EyeOff className="size-3.5" />
+												)}
+											</button>
+											<button
+												type="button"
+												className="text-destructive"
+												onClick={() =>
+													removeElement(item.id)
+												}
+												aria-label={`Remover ${item.id}`}
+											>
+												<Trash2 className="size-3.5" />
+											</button>
+										</div>
+									);
+								})}
 							</div>
 
 							{selectedIds.length > 1 ? (
@@ -1222,6 +1356,13 @@ function elementDisplayName(
 		: "Texto vazio";
 }
 
+function elementIcon(item: CertificateTemplateElement) {
+	if (item.type === "dynamic_field") return Braces;
+	if (item.type === "verification" || item.type === "qr") return QrCode;
+	if (item.type === "image") return ImageIcon;
+	return Type;
+}
+
 function downloadSample(result: { base64: string; fileName: string }) {
 	const binary = atob(result.base64);
 	const bytes = new Uint8Array(binary.length);
@@ -1262,6 +1403,7 @@ function ElementPanel({
 				</span>
 				<div className="flex gap-2">
 					<Button size="sm" variant="outline" onClick={onDuplicate}>
+						<CopyPlus className="size-4" />
 						Duplicar
 					</Button>
 					<Button
@@ -1270,6 +1412,7 @@ function ElementPanel({
 						className="text-destructive"
 						onClick={onRemove}
 					>
+						<Trash2 className="size-4" />
 						Remover
 					</Button>
 				</div>
@@ -1287,22 +1430,24 @@ function ElementPanel({
 				</div>
 			) : null}
 			{element.type === "dynamic_field" ? (
-				<label className="flex flex-col gap-1 text-sm">
-					Campo
-					<select
-						className="border-input bg-background h-9 rounded-md border px-3"
+				<div className="flex flex-col gap-1 text-sm">
+					<Label>Campo</Label>
+					<Select
 						value={element.field ?? "participant_name"}
-						onChange={(event) =>
-							onChange({ field: event.target.value })
-						}
+						onValueChange={(value) => onChange({ field: value })}
 					>
-						{allFields.map((field) => (
-							<option key={field.key} value={field.key}>
-								{field.label}
-							</option>
-						))}
-					</select>
-				</label>
+						<SelectTrigger>
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{allFields.map((field) => (
+								<SelectItem key={field.key} value={field.key}>
+									{field.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
 			) : null}
 			{element.type === "image" ? (
 				<label className="flex flex-col gap-1 text-sm sm:col-span-2">
@@ -1328,6 +1473,12 @@ function ElementPanel({
 							minHeightClassName="min-h-20"
 							placeholder="Explique como verificar o certificado…"
 						/>
+						{!(element.message ?? "").trim() ? (
+							<p className="text-destructive text-xs">
+								Mensagem vazia: enquanto estiver assim, o layout
+								usa a mensagem padrão de verificação.
+							</p>
+						) : null}
 					</div>
 					<label className="flex items-center gap-2 text-sm">
 						<input
@@ -1364,6 +1515,39 @@ function ElementPanel({
 							}
 						/>
 					</label>
+					<div className="flex flex-col gap-1 text-sm">
+						<Label>Canto do QR</Label>
+						<Select
+							value={element.qrCorner}
+							onValueChange={(value) =>
+								onChange({
+									qrCorner: value as
+										| "bottom-right"
+										| "top-right"
+										| "bottom-left"
+										| "top-left",
+								})
+							}
+						>
+							<SelectTrigger>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="bottom-right">
+									Inferior direito
+								</SelectItem>
+								<SelectItem value="top-right">
+									Superior direito
+								</SelectItem>
+								<SelectItem value="bottom-left">
+									Inferior esquerdo
+								</SelectItem>
+								<SelectItem value="top-left">
+									Superior esquerdo
+								</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
 				</>
 			) : null}
 			{element.type !== "image" ? (
@@ -1398,23 +1582,25 @@ function ElementPanel({
 							}
 						/>
 					</label>
-					<label className="flex flex-col gap-1 text-sm">
-						Peso
-						<select
-							className="border-input bg-background h-9 rounded-md border px-3"
-							value={element.weight}
-							onChange={(event) =>
-								onChange({
-									weight: Number(event.target.value),
-								})
+					<div className="flex flex-col gap-1 text-sm">
+						<Label>Peso</Label>
+						<Select
+							value={String(element.weight)}
+							onValueChange={(value) =>
+								onChange({ weight: Number(value) })
 							}
 						>
-							<option value={300}>Light</option>
-							<option value={400}>Regular</option>
-							<option value={500}>Medium</option>
-							<option value={700}>Bold</option>
-						</select>
-					</label>
+							<SelectTrigger>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="300">Light</SelectItem>
+								<SelectItem value="400">Regular</SelectItem>
+								<SelectItem value="500">Medium</SelectItem>
+								<SelectItem value="700">Bold</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
 					<label className="flex flex-col gap-1 text-sm">
 						Fonte
 						<input
@@ -1456,42 +1642,45 @@ function ElementPanel({
 								: ""}
 						</p>
 					</div>
-					<label className="flex flex-col gap-1 text-sm">
-						Alinhamento
-						<select
-							className="border-input bg-background h-9 rounded-md border px-3"
+					<div className="flex flex-col gap-1 text-sm">
+						<Label>Alinhamento</Label>
+						<Select
 							value={element.align}
-							onChange={(event) =>
+							onValueChange={(value) =>
 								onChange({
-									align: event.target.value as
-										| "left"
-										| "center"
-										| "right",
+									align: value as "left" | "center" | "right",
 								})
 							}
 						>
-							<option value="left">Esquerda</option>
-							<option value="center">Centro</option>
-							<option value="right">Direita</option>
-						</select>
-					</label>
-					<label className="flex flex-col gap-1 text-sm">
-						Âncora vertical
-						<select
-							className="border-input bg-background h-9 rounded-md border px-3"
+							<SelectTrigger>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="left">Esquerda</SelectItem>
+								<SelectItem value="center">Centro</SelectItem>
+								<SelectItem value="right">Direita</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
+					<div className="flex flex-col gap-1 text-sm">
+						<Label>Âncora vertical</Label>
+						<Select
 							value={element.anchor}
-							onChange={(event) =>
+							onValueChange={(value) =>
 								onChange({
-									anchor: event.target.value as
-										| "top"
-										| "bottom",
+									anchor: value as "top" | "bottom",
 								})
 							}
 						>
-							<option value="top">Topo</option>
-							<option value="bottom">Base</option>
-						</select>
-					</label>
+							<SelectTrigger>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="top">Topo</SelectItem>
+								<SelectItem value="bottom">Base</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
 					<label className="flex flex-col gap-1 text-sm">
 						Máx. linhas
 						<input
@@ -1507,6 +1696,45 @@ function ElementPanel({
 							}
 						/>
 					</label>
+					<label className="flex flex-col gap-1 text-sm">
+						Altura da linha
+						<input
+							type="number"
+							min={0.8}
+							max={3}
+							step={0.05}
+							className="border-input bg-background h-9 rounded-md border px-3"
+							value={element.lineHeight}
+							onChange={(event) =>
+								onChange({
+									lineHeight: Number(event.target.value),
+								})
+							}
+						/>
+					</label>
+					<div className="flex flex-col gap-1 text-sm">
+						<Label>Quando o texto não cabe</Label>
+						<Select
+							value={element.overflow}
+							onValueChange={(value) =>
+								onChange({
+									overflow: value as "ellipsis" | "shrink",
+								})
+							}
+						>
+							<SelectTrigger>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="ellipsis">
+									Reticências
+								</SelectItem>
+								<SelectItem value="shrink">
+									Reduzir fonte para caber
+								</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
 				</>
 			) : null}
 		</div>

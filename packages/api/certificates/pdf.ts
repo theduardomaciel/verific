@@ -9,6 +9,7 @@ import {
 } from "@verific/document-editor";
 import { DEFAULT_CERTIFICATE_ROLE_MAP } from "@verific/drizzle/certificate-settings";
 import {
+	DEFAULT_VERIFICATION_MESSAGE,
 	parseCertificateTemplateLayout,
 	type CertificateSnapshot,
 	type CertificateTemplateLayout,
@@ -44,6 +45,8 @@ async function drawRichTextBlock(
 		size: number;
 		minSize: number;
 		maxLines: number;
+		lineHeight?: number;
+		overflow?: "ellipsis" | "shrink";
 		color: string;
 		align: "left" | "center" | "right";
 		anchor: "top" | "bottom";
@@ -72,6 +75,8 @@ async function drawRichTextBlock(
 		maxWidth: input.rect.width,
 		maxHeight: input.rect.height,
 		maxLines: input.maxLines,
+		lineHeight: input.lineHeight,
+		overflow: input.overflow,
 		measure,
 	});
 	const lineHeight = fitted.size * fitted.lineHeight;
@@ -205,7 +210,7 @@ function elementText(
 		element.type === "dynamic_field"
 			? `{{${element.field ?? ""}}}`
 			: element.type === "verification"
-				? (element.message ?? "")
+				? element.message?.trim() || DEFAULT_VERIFICATION_MESSAGE
 				: element.type === "verification_code"
 					? "{{code}}"
 					: element.content;
@@ -285,6 +290,8 @@ async function measureBlock(input: {
 	maxWidth: number;
 	maxHeight: number;
 	maxLines: number;
+	lineHeight?: number;
+	overflow?: "ellipsis" | "shrink";
 }): Promise<boolean> {
 	const family = input.family.trim() || "Poppins";
 	const normal = await getMeasureFont(family, input.weight);
@@ -299,6 +306,8 @@ async function measureBlock(input: {
 		maxWidth: input.maxWidth,
 		maxHeight: input.maxHeight,
 		maxLines: input.maxLines,
+		lineHeight: input.lineHeight,
+		overflow: input.overflow,
 		measure: (text, isBold, size) =>
 			(isBold ? bold : normal).widthOfTextAtSize(text, size),
 	});
@@ -340,7 +349,7 @@ export async function preflightCertificateLayout(input: {
 					: rect.width;
 				const size = Math.max(7, element.fontSizePt);
 				const message = resolveCertificatePlaceholders(
-					element.message ?? "",
+					element.message?.trim() || DEFAULT_VERIFICATION_MESSAGE,
 					input,
 				);
 				const truncated = message
@@ -353,6 +362,8 @@ export async function preflightCertificateLayout(input: {
 							maxWidth: messageWidth,
 							maxHeight: Math.max(0, rect.height - size * 1.8),
 							maxLines: element.maxLines,
+							lineHeight: element.lineHeight,
+							overflow: element.overflow,
 						})
 					: false;
 				results.push({ elementId: element.id, truncated });
@@ -380,6 +391,8 @@ export async function preflightCertificateLayout(input: {
 				maxWidth: element.w * pageWidthPt,
 				maxHeight: element.h * pageHeightPt,
 				maxLines: element.maxLines,
+				lineHeight: element.lineHeight,
+				overflow: element.overflow,
 			});
 			results.push({ elementId: element.id, truncated });
 		} catch {
@@ -454,8 +467,15 @@ export async function renderCertificatePdf(input: {
 			const rect = linkRects(pageWidthPt, pageHeightPt, element);
 			const showQr = element.showQr ?? true;
 			const qrSizePt = mmToPt(element.qrSizeMm ?? 15);
-			const qrX = rect.x + rect.width - qrSizePt;
-			const qrY = rect.y + rect.height - qrSizePt;
+			const corner = element.qrCorner ?? "bottom-right";
+			const qrX =
+				corner === "bottom-left" || corner === "top-left"
+					? rect.x
+					: rect.x + rect.width - qrSizePt;
+			const qrY =
+				corner === "top-right" || corner === "top-left"
+					? rect.y + rect.height - qrSizePt
+					: rect.y;
 			const messageWidth = showQr
 				? Math.max(0, rect.width - qrSizePt - mmToPt(2))
 				: rect.width;
@@ -477,6 +497,8 @@ export async function renderCertificatePdf(input: {
 					size,
 					minSize: 7,
 					maxLines: element.maxLines,
+					lineHeight: element.lineHeight,
+					overflow: element.overflow,
 					color: element.color,
 					align: element.align,
 					anchor: "top",
@@ -566,6 +588,8 @@ export async function renderCertificatePdf(input: {
 			size: element.fontSizePt,
 			minSize: element.minFontSizePt,
 			maxLines: element.maxLines,
+			lineHeight: element.lineHeight,
+			overflow: element.overflow,
 			color: element.color,
 			align: element.align,
 			anchor: element.anchor,

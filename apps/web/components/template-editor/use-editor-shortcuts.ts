@@ -14,11 +14,25 @@ export interface EditorShortcutActions {
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
-	const element = target as HTMLElement | null;
+	if (!(target instanceof Element)) return false;
 	return Boolean(
-		element?.closest(
+		target.closest(
 			"input, textarea, select, [contenteditable='true'], [role='textbox']",
 		),
+	);
+}
+
+/** Há texto de interface selecionado (fora de campos de digitação)? */
+function hasNativeTextSelection(): boolean {
+	if (typeof window === "undefined") return false;
+	const selection = window.getSelection();
+	const text = selection?.toString().trim();
+	if (!text) return false;
+	const anchor = selection?.anchorNode;
+	const element =
+		anchor instanceof Element ? anchor : (anchor?.parentElement ?? null);
+	return !element?.closest(
+		"input, textarea, select, [contenteditable='true'], [role='textbox']",
 	);
 }
 
@@ -51,6 +65,9 @@ export function useEditorShortcuts(actions: EditorShortcutActions): void {
 				return;
 			}
 			if (mod && key === "c") {
+				// Texto nativo selecionado (fora de inputs): deixa o navegador
+				// copiar sem sequestrar o atalho nem mostrar toast.
+				if (hasNativeTextSelection()) return;
 				event.preventDefault();
 				current.copy?.();
 				return;

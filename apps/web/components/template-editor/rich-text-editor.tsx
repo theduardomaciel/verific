@@ -93,7 +93,10 @@ function renderInlineHtml(text: string, labels: Map<string, string>): string {
 	return html;
 }
 
-function valueToHtml(value: string, labels: Map<string, string>): string {
+export function valueToHtml(
+	value: string,
+	labels: Map<string, string>,
+): string {
 	return value
 		.split("\n")
 		.map((line) => renderInlineHtml(line, labels))
@@ -126,7 +129,7 @@ function serializeNode(node: Node): string {
 	return Array.from(node.childNodes).map(serializeNode).join("");
 }
 
-function serializeEditor(root: HTMLElement): string {
+export function serializeEditor(root: HTMLElement): string {
 	return Array.from(root.childNodes)
 		.map(serializeNode)
 		.join("")
@@ -681,9 +684,6 @@ export function RichTextEditor({
 						))}
 					</SelectContent>
 				</Select>
-				<span className="text-muted-foreground hidden text-xs sm:inline">
-					Digite / ou {"{{"} para campos
-				</span>
 				{previewMode === "tabs" ? (
 					<div className="ml-auto flex items-center gap-1">
 						<Button
@@ -724,8 +724,7 @@ export function RichTextEditor({
 			<p className="text-muted-foreground text-xs">
 				Digite <code className="bg-muted rounded px-1">/</code> ou{" "}
 				<code className="bg-muted rounded px-1">{"{{"}</code> para
-				inserir campos. Chips são apagados por inteiro. Negrito: botão
-				ou Ctrl+B.
+				inserir campos.
 			</p>
 		</div>
 	);

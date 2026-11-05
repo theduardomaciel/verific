@@ -173,6 +173,39 @@ export function snapRelRect(
 	return { dx, dy, guides };
 }
 
+/** Dois retangulos se tocam (inclusive na borda). */
+export function rectsIntersect(a: RelRect, b: RelRect): boolean {
+	return (
+		a.x <= b.x + b.w &&
+		a.x + a.w >= b.x &&
+		a.y <= b.y + b.h &&
+		a.y + a.h >= b.y
+	);
+}
+
+/** Retangulos que cruzam a area de selecao (marquee). */
+export function rectsInMarquee<T extends { rect: RelRect }>(
+	marquee: RelRect,
+	items: readonly T[],
+): T[] {
+	return items.filter((item) => rectsIntersect(marquee, item.rect));
+}
+
+/** Normaliza dois cantos em um retangulo positivo. */
+export function rectFromPoints(
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+): RelRect {
+	return {
+		x: Math.min(x1, x2),
+		y: Math.min(y1, y2),
+		w: Math.abs(x2 - x1),
+		h: Math.abs(y2 - y1),
+	};
+}
+
 /** Alinha retangulos entre si e devolve os novos x/y. */
 export type AlignAxis =
 	| "left"

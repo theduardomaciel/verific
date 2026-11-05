@@ -20,6 +20,13 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 
@@ -185,20 +192,29 @@ function CertificateSettingsForm({
 						label="Artigo"
 						hint="O, A ou vazio (texto editável)."
 					>
-						<select
-							className="border-input bg-background h-9 rounded-md border px-3 text-sm"
-							value={settings.issuer.institutionArticle}
-							onChange={(event) =>
+						<Select
+							value={
+								settings.issuer.institutionArticle || "__none__"
+							}
+							onValueChange={(value) =>
 								updateIssuer(
 									"institutionArticle",
-									event.target.value as "O" | "A" | "",
+									(value === "__none__" ? "" : value) as
+										| "O"
+										| "A"
+										| "",
 								)
 							}
 						>
-							<option value="O">O</option>
-							<option value="A">A</option>
-							<option value="">—</option>
-						</select>
+							<SelectTrigger className="text-sm">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="O">O</SelectItem>
+								<SelectItem value="A">A</SelectItem>
+								<SelectItem value="__none__">—</SelectItem>
+							</SelectContent>
+						</Select>
 					</Field>
 					<Field label="Edição">
 						<Input
@@ -226,25 +242,28 @@ function CertificateSettingsForm({
 					</Field>
 				</div>
 				<Field label="Modalidade">
-					<select
-						className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+					<Select
 						value={settings.issuer.modality}
-						onChange={(event) =>
+						onValueChange={(value) =>
 							updateIssuer(
 								"modality",
-								event.target
-									.value as CertificateSettings["issuer"]["modality"],
+								value as CertificateSettings["issuer"]["modality"],
 							)
 						}
 					>
-						{Object.entries(CERTIFICATE_MODALITY_LABELS).map(
-							([value, label]) => (
-								<option key={value} value={value}>
-									{label}
-								</option>
-							),
-						)}
-					</select>
+						<SelectTrigger className="text-sm">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{Object.entries(CERTIFICATE_MODALITY_LABELS).map(
+								([value, label]) => (
+									<SelectItem key={value} value={value}>
+										{label}
+									</SelectItem>
+								),
+							)}
+						</SelectContent>
+					</Select>
 				</Field>
 			</Section>
 
@@ -253,19 +272,23 @@ function CertificateSettingsForm({
 				description="Somado à carga das atividades assistidas. No modo fixo, cada dia vale X minutos com check-in ou presença em atividade."
 			>
 				<Field label="Modo">
-					<select
-						className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+					<Select
 						value={settings.reception.mode}
-						onChange={(event) =>
+						onValueChange={(value) =>
 							updateReception(
 								"mode",
-								event.target.value as "fixed" | "periods",
+								value as "fixed" | "periods",
 							)
 						}
 					>
-						<option value="fixed">Fixo por dia</option>
-						<option value="periods">Por período</option>
-					</select>
+						<SelectTrigger className="text-sm">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="fixed">Fixo por dia</SelectItem>
+							<SelectItem value="periods">Por período</SelectItem>
+						</SelectContent>
+					</Select>
 				</Field>
 
 				{settings.reception.mode === "fixed" ? (
@@ -453,24 +476,28 @@ function CertificateSettingsForm({
 				description="A página de verificação mostra apenas os campos permitidos."
 			>
 				<Field label="Nome do titular">
-					<select
-						className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+					<Select
 						value={settings.publicPage.nameMode}
-						onChange={(event) =>
+						onValueChange={(value) =>
 							setSettings((current) => ({
 								...current,
 								publicPage: {
 									...current.publicPage,
-									nameMode: event.target.value as
-										| "full"
-										| "masked",
+									nameMode: value as "full" | "masked",
 								},
 							}))
 						}
 					>
-						<option value="full">Nome completo</option>
-						<option value="masked">Nome mascarado</option>
-					</select>
+						<SelectTrigger className="text-sm">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="full">Nome completo</SelectItem>
+							<SelectItem value="masked">
+								Nome mascarado
+							</SelectItem>
+						</SelectContent>
+					</Select>
 				</Field>
 
 				<div className="flex flex-col gap-2">
@@ -545,38 +572,50 @@ function CertificateSettingsForm({
 			>
 				<div className="grid gap-4 sm:grid-cols-2">
 					<Field label="Palestrantes">
-						<select
-							className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+						<Select
 							value={settings.speakerMode}
-							onChange={(event) =>
+							onValueChange={(value) =>
 								update(
 									"speakerMode",
-									event.target.value as
-										| "aggregate"
-										| "per_activity",
+									value as "aggregate" | "per_activity",
 								)
 							}
 						>
-							<option value="aggregate">Agregado</option>
-							<option value="per_activity">Por atividade</option>
-						</select>
+							<SelectTrigger className="text-sm">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="aggregate">
+									Agregado
+								</SelectItem>
+								<SelectItem value="per_activity">
+									Por atividade
+								</SelectItem>
+							</SelectContent>
+						</Select>
 					</Field>
 					<Field label="Monitores">
-						<select
-							className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+						<Select
 							value={settings.monitorMode}
-							onChange={(event) =>
+							onValueChange={(value) =>
 								update(
 									"monitorMode",
-									event.target.value as
-										| "aggregate"
-										| "per_activity",
+									value as "aggregate" | "per_activity",
 								)
 							}
 						>
-							<option value="aggregate">Agregado</option>
-							<option value="per_activity">Por atividade</option>
-						</select>
+							<SelectTrigger className="text-sm">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="aggregate">
+									Agregado
+								</SelectItem>
+								<SelectItem value="per_activity">
+									Por atividade
+								</SelectItem>
+							</SelectContent>
+						</Select>
 					</Field>
 				</div>
 
@@ -680,27 +719,33 @@ function CertificateSettingsForm({
 								/>
 							</Field>
 							<Field label="Gênero">
-								<select
-									className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+								<Select
 									value={value.gender}
-									onChange={(event) =>
+									onValueChange={(gender) =>
 										setSettings((current) => ({
 											...current,
 											roleMap: {
 												...current.roleMap,
 												[category]: {
 													...value,
-													gender: event.target.value as
-														| "m"
-														| "f",
+													gender: gender as "m" | "f",
 												},
 											},
 										}))
 									}
 								>
-									<option value="m">masc. (do/no/realizado)</option>
-									<option value="f">fem. (da/na/realizada)</option>
-								</select>
+									<SelectTrigger className="text-sm">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="m">
+											masc. (do/no/realizado)
+										</SelectItem>
+										<SelectItem value="f">
+											fem. (da/na/realizada)
+										</SelectItem>
+									</SelectContent>
+								</Select>
 							</Field>
 						</div>
 					))}
