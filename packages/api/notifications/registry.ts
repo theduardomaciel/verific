@@ -2,11 +2,12 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { db } from "@verific/drizzle";
-import { and, eq } from "@verific/drizzle/orm";
+import { and, eq, isNull } from "@verific/drizzle/orm";
 import {
 	activity,
 	activitySession,
 	activityWaitlist,
+	eventCertificate,
 	participant,
 	participantOnActivity,
 	project,
@@ -14,6 +15,14 @@ import {
 } from "@verific/drizzle/schema";
 import { eventTimeZone } from "@verific/drizzle/time";
 
+import { groupCertificateCode } from "../certificates/codes";
+import { formatWorkloadMinutes } from "../certificates/format";
+import {
+	CERTIFICATE_AVAILABLE_VERSION,
+	certificateAvailablePreviewProps,
+	certificateAvailableSubject,
+	renderCertificateAvailable,
+} from "./emails/certificate-available";
 import {
 	EVENT_REGISTRATION_CONFIRMATION_VERSION,
 	eventRegistrationConfirmationPreviewProps,
@@ -1361,6 +1370,95 @@ export const notificationRegistry = {
 		render: (props) => renderProjectDeleted(props),
 		previewProps: projectDeletedPreviewProps,
 		templateVersion: PROJECT_DELETED_VERSION,
+	} satisfies NotificationTypeDefinition,
+
+	certificate_available: {
+		key: "certificate_available",
+		audience: "participant",
+		category: "transactional",
+		scope: "event",
+		defaultEnabled: true,
+		description:
+			"Aviso de que um ou mais certificados foram emitidos, com link para baixar no painel da conta.",
+		entityRefs: ["projectId", "userId", "issuanceBatchId"],
+		idempotencyKeyFormat:
+			"certificate_available:{projectId}:{userId}:{issuanceBatchId}",
+		buildIdempotencyKey: (refs) =>
+			`certificate_available:${requiredString(refs, "projectId")}:${requiredString(refs, "userId")}:${requiredString(refs, "issuanceBatchId")}`,
+		async validate(refs) {
+			const projectId = requiredString(refs, "projectId");
+			const userId = requiredString(refs, "userId");
+			const issuanceBatchId = requiredString(refs, "issuanceBatchId");
+			const rows = await db
+				.select({ id: eventCertificate.id })
+				.from(eventCertificate)
+				.where(
+					and(
+						eq(eventCertificate.projectId, projectId),
+						eq(eventCertificate.userId, userId),
+						eq(eventCertificate.issuanceBatchId, issuanceBatchId),
+						isNull(eventCertificate.revokedAt),
+					),
+				);
+			return rows.length > 0
+				? { ok: true }
+				: { ok: false, reason: "entity_gone" };
+		},
+		async buildProps(refs) {
+			const projectId = requiredString(refs, "projectId");
+			const userId = requiredString(refs, "userId");
+			const issuanceBatchId = requiredString(refs, "issuanceBatchId");
+			const rows = await db.query.eventCertificate.findMany({
+				where: and(
+					eq(eventCertificate.projectId, projectId),
+					eq(eventCertificate.userId, userId),
+					eq(eventCertificate.issuanceBatchId, issuanceBatchId),
+					isNull(eventCertificate.revokedAt),
+				),
+				with: {
+					project: {
+						columns: { name: true, largeLogoDarkUrl: true },
+					},
+					activity: { columns: { name: true } },
+				},
+				orderBy: (row, { asc }) => [asc(row.issuedAt)],
+			});
+			if (rows.length === 0) {
+				throw new Error(
+					`[notifications] certificate_available sem certificados para ${userId}.`,
+				);
+			}
+			const recipientRows = await db.query.user.findFirst({
+				where: eq(user.id, userId),
+				columns: { name: true },
+			});
+			const eventName = rows[0]!.project.name;
+			return {
+				participantName: recipientRows?.name ?? "participante",
+				eventName,
+				accessUrl: emailUrl("/account/certificates"),
+				certificates: rows.map((row) => ({
+					label:
+						row.kind === "participant"
+							? "Participação"
+							: row.kind === "monitor"
+								? "Monitoria"
+								: "Palestra",
+					workloadText: formatWorkloadMinutes(
+						row.snapshot.workloadMinutes,
+					),
+					code: groupCertificateCode(row.code),
+				})),
+				...logoRef(rows[0]!.project.largeLogoDarkUrl, projectId),
+			};
+		},
+		subject: (props) =>
+			certificateAvailableSubject({
+				eventName: String(props["eventName"]),
+			}),
+		render: (props) => renderCertificateAvailable(props),
+		previewProps: certificateAvailablePreviewProps,
+		templateVersion: CERTIFICATE_AVAILABLE_VERSION,
 	} satisfies NotificationTypeDefinition,
 } as const satisfies Record<NotificationType, NotificationTypeDefinition>;
 

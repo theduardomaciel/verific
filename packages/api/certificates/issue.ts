@@ -105,7 +105,12 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 		);
 
 	if (selected.length === 0) {
-		return { batchId, issued: 0, skipped: input.rows.length };
+		return {
+			batchId,
+			issued: 0,
+			skipped: input.rows.length,
+			issuedUserIds: [] as string[],
+		};
 	}
 
 	const result = await db.transaction(async (tx) => {
@@ -118,6 +123,7 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 		});
 
 		let issued = 0;
+		const issuedUserIds: string[] = [];
 		for (const { row, candidate } of selected) {
 			const snapshot = snapshotFor({
 				candidate,
@@ -145,6 +151,7 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 				.onConflictDoNothing()
 				.returning({ id: eventCertificate.id });
 			if (inserted.length > 0) issued++;
+			if (inserted.length > 0) issuedUserIds.push(candidate.userId);
 		}
 
 		await tx.insert(eventLog).values({
@@ -161,7 +168,12 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 			},
 		});
 
-		return { batchId, issued, skipped: input.rows.length - issued };
+		return {
+			batchId,
+			issued,
+			skipped: input.rows.length - issued,
+			issuedUserIds,
+		};
 	});
 
 	return result;

@@ -10,12 +10,13 @@ import {
 	certificateScopeSchema,
 	certificateTemplateLayoutSchema,
 } from "@verific/drizzle/certificate-template";
-import { and, desc, eq, isNull } from "@verific/drizzle/orm";
+import { and, desc, eq, inArray, isNull } from "@verific/drizzle/orm";
 import {
 	documentTemplate,
 	documentTemplateVersion,
 	eventCertificate,
 	project,
+	user,
 } from "@verific/drizzle/schema";
 import { z } from "@verific/zod";
 
@@ -33,6 +34,7 @@ import { maskCertificateName } from "../certificates/public";
 import { buildStarterCertificateLayout } from "../certificates/template";
 import { recordEvent } from "../lib/event-log";
 import { requireProjectPermission } from "../lib/project-access";
+import { notifyCertificatesAvailable } from "../notifications/triggers";
 import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
 
 export const certificatesRouter = createTRPCRouter({
@@ -288,7 +290,7 @@ export const certificatesRouter = createTRPCRouter({
 					message: "Atividade obrigatória no escopo por atividade.",
 				});
 			}
-			return issueCertificatesImpl({
+			const result = await issueCertificatesImpl({
 				projectId: input.projectId,
 				actorUserId: ctx.session.user.id,
 				kind: input.kind,
@@ -296,6 +298,33 @@ export const certificatesRouter = createTRPCRouter({
 				activityId: input.activityId,
 				rows: input.rows,
 			});
+
+			const projectRow = await db.query.project.findFirst({
+				where: eq(project.id, input.projectId),
+				columns: { certificateSettings: true },
+			});
+			const settings = parseCertificateSettings(
+				projectRow?.certificateSettings,
+			);
+			const userIds = [...new Set(result.issuedUserIds)];
+			if (settings.notifications.sendAvailable && userIds.length > 0) {
+				const recipients = await db.query.user.findMany({
+					where: inArray(user.id, userIds),
+					columns: { id: true, email: true },
+				});
+				await Promise.all(
+					recipients.map((recipient) =>
+						notifyCertificatesAvailable({
+							eventId: input.projectId,
+							userId: recipient.id,
+							issuanceBatchId: result.batchId,
+							to: recipient.email,
+						}),
+					),
+				);
+			}
+
+			return result;
 		}),
 
 	listCertificateActivities: protectedProcedure
