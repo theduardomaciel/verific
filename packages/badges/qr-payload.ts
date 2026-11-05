@@ -48,8 +48,13 @@ export function assertPublicProfilePayload(payload: string): void {
 	if (/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(payload)) {
 		throw new Error("QR não deve conter UUID do banco.");
 	}
-	const verification = /\/validar\/[A-Z2-9]{12}\/?$/.test(payload);
-	if (verification) return;
+	const verification = /\/validar\/([A-Z2-9-]{10,20})\/?$/.exec(payload);
+	if (
+		verification?.[1] &&
+		verification[1].replace(/-/g, "").length === 12
+	) {
+		return;
+	}
 	if (!/\/profile\/[A-Za-z0-9_-]{4,}/.test(payload)) {
 		throw new Error("QR deve codificar o link público do perfil.");
 	}

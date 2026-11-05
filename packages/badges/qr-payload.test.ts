@@ -41,4 +41,17 @@ describe("qr-payload", () => {
 			assertPublicProfilePayload("https://example.com/ev"),
 		).toThrow();
 	});
+
+	it("accepts certificate verification links (raw or grouped code)", () => {
+		expect(() =>
+			assertPublicProfilePayload(
+				"https://verific.app.br/validar/ABCDEFGHJKLM",
+			),
+		).not.toThrow();
+		expect(() =>
+			assertPublicProfilePayload(
+				"https://verific.app.br/validar/ABCD-EFGH-JKLM",
+			),
+		).not.toThrow();
+	});
 });
