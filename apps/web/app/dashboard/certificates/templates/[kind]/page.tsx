@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { toast } from "sonner";
 
@@ -16,11 +16,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+
+import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
+import { ColorPicker } from "@/components/pickers/color-picker";
 import { certificateWarnings } from "@/components/template-editor/certificate-warnings";
+import { RichTextEditor } from "@/components/template-editor/rich-text-editor";
 import { EditorToolbar } from "@/components/template-editor/toolbar";
 import { useAutosave } from "@/components/template-editor/use-autosave";
 import { useHistoryDraft } from "@/components/template-editor/use-history-draft";
+
 import { trpc } from "@/lib/trpc/react";
 
 import { CertificateCanvas } from "./canvas";
@@ -38,6 +43,36 @@ const KIND_LABEL: Record<Kind, string> = {
 	monitor: "Monitoria",
 	speaker: "Palestra",
 };
+
+const NEUTRAL_TEXT_COLORS = new Set(["#111111", "#000000", "#ffffff"]);
+
+async function imageLuminance(source: Blob): Promise<number | null> {
+	const url = URL.createObjectURL(source);
+	try {
+		const image = new Image();
+		image.src = url;
+		await image.decode();
+		const canvas = document.createElement("canvas");
+		canvas.width = 32;
+		canvas.height = 32;
+		const context = canvas.getContext("2d", { willReadFrequently: true });
+		if (!context) return null;
+		context.drawImage(image, 0, 0, 32, 32);
+		const { data } = context.getImageData(0, 0, 32, 32);
+		let total = 0;
+		for (let index = 0; index < data.length; index += 4) {
+			const r = (data[index] ?? 0) / 255;
+			const g = (data[index + 1] ?? 0) / 255;
+			const b = (data[index + 2] ?? 0) / 255;
+			total += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+		}
+		return total / (data.length / 4);
+	} catch {
+		return null;
+	} finally {
+		URL.revokeObjectURL(url);
+	}
+}
 
 const BUILTIN_FIELDS = [
 	{ key: "participant_name", label: "Nome do participante" },
@@ -97,6 +132,11 @@ export default function CertificateTemplatePage() {
 			scope={scope}
 			initial={parseCertificateTemplateLayout(query.data.layout)}
 			ready={query.data.template?.ready ?? false}
+			initialSavedAt={
+				query.data.template?.updatedAt
+					? new Date(query.data.template.updatedAt)
+					: null
+			}
 			onScopeChange={setScope}
 		/>
 	);
@@ -108,6 +148,7 @@ function TemplateForm({
 	scope,
 	initial,
 	ready,
+	initialSavedAt,
 	onScopeChange,
 }: {
 	projectId: string;
@@ -115,6 +156,7 @@ function TemplateForm({
 	scope: "event" | "activity";
 	initial: CertificateTemplateLayout;
 	ready: boolean;
+	initialSavedAt: Date | null;
 	onScopeChange: (scope: "event" | "activity") => void;
 }) {
 	const utils = trpc.useUtils();
@@ -124,7 +166,10 @@ function TemplateForm({
 		layout.elements[0]?.id ?? null,
 	);
 	const [dirty, setDirty] = useState(false);
+	const [revision, setRevision] = useState(0);
 	const [showGrid, setShowGrid] = useState(true);
+	const [artworkIsDark, setArtworkIsDark] = useState(false);
+	const revisionRef = useRef(0);
 
 	const fieldOptions = trpc.getCertificateFieldOptions.useQuery({
 		projectId,
@@ -135,27 +180,137 @@ function TemplateForm({
 	const requestUpload = trpc.requestImageUpload.useMutation();
 	const signatureUpload = trpc.requestImageUpload.useMutation();
 
+	const markSavedRef = useRef<() => void>(() => {});
+
+	const touch = () => {
+		revisionRef.current += 1;
+		setRevision(revisionRef.current);
+		setDirty(true);
+	};
+
 	const doSave = async () => {
+		const target = revisionRef.current;
 		await saveMutation.mutateAsync({
 			projectId,
 			kind,
 			scope,
 			layout: history.draft,
 		});
-		setDirty(false);
+		// Só marca limpo se nada mudou durante o salvamento; caso contrário
+		// o autosave agenda uma nova rodada.
+		if (revisionRef.current === target) setDirty(false);
+		markSavedRef.current();
 		await utils.getCertificateTemplate.invalidate();
 	};
 
-	const autosaveStatus = useAutosave({
+	const saveManual = () => {
+		void doSave().catch((error: unknown) =>
+			toast.error(
+				error instanceof Error ? error.message : "Falha ao salvar.",
+			),
+		);
+	};
+
+	const autosave = useAutosave({
 		dirty,
+		revision,
 		delayMs: 1200,
+		initialSavedAt,
 		onSave: doSave,
-		onSuccess: () => toast.success("Modelo salvo.", { id: "cert-save" }),
 		onError: (error) =>
 			toast.error(error.message || "Falha ao salvar.", {
 				id: "cert-save",
 			}),
 	});
+	useEffect(() => {
+		markSavedRef.current = autosave.markSaved;
+	}, [autosave.markSaved]);
+
+	const preferredTextColor = artworkIsDark ? "#ffffff" : "#111111";
+
+	// Detecta fundo escuro em artes já salvas (quando o CORS permite ler).
+	useEffect(() => {
+		if (!layout.artworkUrl) return;
+		let active = true;
+		void fetch(layout.artworkUrl)
+			.then((response) => (response.ok ? response.blob() : null))
+			.then((blob) => (blob ? imageLuminance(blob) : null))
+			.then((luminance) => {
+				if (active && luminance !== null) {
+					setArtworkIsDark(luminance < 0.5);
+				}
+			})
+			.catch(() => null);
+		return () => {
+			active = false;
+		};
+	}, [layout.artworkUrl]);
+
+	const selectedRef = useRef(selectedId);
+	const historyRef = useRef(history);
+	const touchRef = useRef(touch);
+	useEffect(() => {
+		selectedRef.current = selectedId;
+	}, [selectedId]);
+	useEffect(() => {
+		historyRef.current = history;
+		touchRef.current = touch;
+	});
+
+	// Atalhos globais do editor: Delete/Backspace removem o selecionado,
+	// Ctrl/Cmd+Z desfaz, Ctrl/Cmd+Shift+Z e Ctrl+Y refazem. Nunca interferem
+	// enquanto o foco está em um campo de texto.
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			const target = event.target as HTMLElement | null;
+			const typing = target?.closest(
+				"input, textarea, select, [contenteditable='true'], [role='textbox']",
+			);
+			const mod = event.metaKey || event.ctrlKey;
+			if (mod && event.key.toLowerCase() === "z") {
+				if (typing) return;
+				event.preventDefault();
+				if (event.shiftKey) {
+					if (!historyRef.current.canRedo) return;
+					historyRef.current.redo();
+				} else {
+					if (!historyRef.current.canUndo) return;
+					historyRef.current.undo();
+				}
+				touchRef.current();
+				return;
+			}
+			if (mod && event.key.toLowerCase() === "y") {
+				if (typing) return;
+				event.preventDefault();
+				if (!historyRef.current.canRedo) return;
+				historyRef.current.redo();
+				touchRef.current();
+				return;
+			}
+			if (
+				(event.key === "Delete" || event.key === "Backspace") &&
+				!typing &&
+				selectedRef.current
+			) {
+				event.preventDefault();
+				const id = selectedRef.current;
+				historyRef.current.patch((draft) => {
+					draft.elements = draft.elements.filter(
+						(element) => element.id !== id,
+					);
+				}, true);
+				touchRef.current();
+				setSelectedId(null);
+				return;
+			}
+			if (event.key === "Escape" && !typing) {
+				setSelectedId(null);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, []);
 
 	const sample = trpc.renderCertificateSample.useMutation({
 		onSuccess: downloadSample,
@@ -176,30 +331,26 @@ function TemplateForm({
 		onError: (error) => toast.error(error.message),
 	});
 
-	// Carrega Poppins na prévia para o canvas usar a mesma métrica do PDF.
-	useEffect(() => {
-		const families = new Set<string>();
-		for (const element of layout.elements) {
-			if (element.enabled) families.add(element.family || "Poppins");
-		}
-		for (const family of families) {
-			for (const weight of [300, 400, 700]) {
-				const face = new FontFace(
-					family,
-					`url(/api/badge-fonts/file?family=${encodeURIComponent(family)}&weight=${weight})`,
-					{ weight: String(weight) },
-				);
-				void face
-					.load()
-					.then((loaded) => document.fonts.add(loaded))
-					.catch(() => null);
-			}
-		}
-	}, [layout.elements]);
-
-	const warnings = useMemo(
-		() => certificateWarnings({ layout }),
-		[layout],
+	const warnings = useMemo(() => certificateWarnings({ layout }), [layout]);
+	const contrastWarnings = useMemo(() => {
+		if (!artworkIsDark) return [] as string[];
+		return layout.elements
+			.filter(
+				(element) =>
+					element.enabled &&
+					(element.type === "text" ||
+						element.type === "dynamic_field") &&
+					(element.color === "#111111" ||
+						element.color === "#000000"),
+			)
+			.map(
+				(element) =>
+					`"${element.id}" está com texto escuro sobre uma arte escura — troque para uma cor clara.`,
+			);
+	}, [artworkIsDark, layout.elements]);
+	const allWarnings = useMemo(
+		() => [...warnings, ...contrastWarnings],
+		[warnings, contrastWarnings],
 	);
 	const hasVerification = useMemo(
 		() =>
@@ -214,18 +365,32 @@ function TemplateForm({
 		pushHistory = true,
 	) => {
 		patch(fn, pushHistory);
-		setDirty(true);
+		touch();
 	};
+
+	const lastTextHistoryRef = useRef<{ id: string; at: number } | null>(null);
 
 	const updateElement = (
 		id: string,
 		elementPatch: Partial<CertificateTemplateElement>,
 		pushHistory = true,
 	) => {
+		// Digitação em texto rico: agrupa edições próximas no mesmo passo de
+		// histórico, para Ctrl+Z desfazer um trecho em vez de cada tecla.
+		let shouldPush = pushHistory;
+		if (
+			pushHistory &&
+			("content" in elementPatch || "message" in elementPatch)
+		) {
+			const now = Date.now();
+			const last = lastTextHistoryRef.current;
+			shouldPush = !last || last.id !== id || now - last.at > 1500;
+			lastTextHistoryRef.current = { id, at: now };
+		}
 		markDirty((draft) => {
 			const target = draft.elements.find((item) => item.id === id);
 			if (target) Object.assign(target, elementPatch);
-		}, pushHistory);
+		}, shouldPush);
 	};
 
 	const addElement = (type: CertificateTemplateElement["type"]) => {
@@ -244,7 +409,7 @@ function TemplateForm({
 			fontSizePt: type === "dynamic_field" ? 28 : 14,
 			minFontSizePt: type === "dynamic_field" ? 16 : 8,
 			weight: type === "dynamic_field" ? 700 : 400,
-			color: "#111111",
+			color: preferredTextColor,
 			maxLines: type === "dynamic_field" ? 2 : 6,
 			content:
 				type === "text"
@@ -313,18 +478,31 @@ function TemplateForm({
 		if (selectedId === id) setSelectedId(null);
 	};
 
+	const duplicateElement = (id: string) => {
+		const source = layout.elements.find((item) => item.id === id);
+		if (!source) return;
+		const copy: CertificateTemplateElement = {
+			...structuredClone(source),
+			id: crypto.randomUUID(),
+			x: Math.min(0.9, source.x + 0.02),
+			y: Math.min(0.9, source.y + 0.02),
+		};
+		markDirty((draft) => {
+			draft.elements.push(copy);
+		});
+		setSelectedId(copy.id);
+	};
+
 	async function uploadArtwork(file: File | undefined) {
 		if (!file) return;
 		const contentType =
-			file.type === "application/pdf"
-				? "application/pdf"
-				: file.type === "image/jpeg"
-					? "image/jpeg"
-					: file.type === "image/png"
-						? "image/png"
-						: null;
+			file.type === "image/jpeg"
+				? "image/jpeg"
+				: file.type === "image/png"
+					? "image/png"
+					: null;
 		if (!contentType) {
-			toast.error("Envie PNG, JPG ou PDF.");
+			toast.error("Envie PNG ou JPG.");
 			return;
 		}
 		setUploading(true);
@@ -343,8 +521,27 @@ function TemplateForm({
 			if (!response.ok) {
 				throw new Error(`Upload falhou (HTTP ${response.status}).`);
 			}
+			const luminance = await imageLuminance(file);
+			const dark = luminance !== null && luminance < 0.5;
+			if (luminance !== null) setArtworkIsDark(dark);
+			let pixels: { w: number; h: number } | null = null;
+			try {
+				const bitmap = await createImageBitmap(file);
+				pixels = { w: bitmap.width, h: bitmap.height };
+				bitmap.close();
+			} catch {
+				pixels = null;
+			}
 			markDirty((draft) => {
 				draft.artworkUrl = publicUrl;
+				if (pixels) draft.artworkPixels = pixels;
+				if (luminance === null) return;
+				// Textos ainda com a cor padrão acompanham o novo fundo.
+				for (const element of draft.elements) {
+					if (NEUTRAL_TEXT_COLORS.has(element.color)) {
+						element.color = dark ? "#ffffff" : "#111111";
+					}
+				}
 			});
 			toast.success("Arte enviada. Otimização aplicada ao salvar.");
 		} catch (error) {
@@ -373,7 +570,8 @@ function TemplateForm({
 			body: file,
 			headers: { "Content-Type": "image/png" },
 		});
-		if (!response.ok) throw new Error(`Upload falhou (${response.status}).`);
+		if (!response.ok)
+			throw new Error(`Upload falhou (${response.status}).`);
 		return publicUrl;
 	}
 
@@ -421,19 +619,20 @@ function TemplateForm({
 				canRedo={history.canRedo}
 				onUndo={() => {
 					history.undo();
-					setDirty(true);
+					touch();
 				}}
 				onRedo={() => {
 					history.redo();
-					setDirty(true);
+					touch();
 				}}
 				onReset={() => {
 					history.reset(initial);
-					setDirty(true);
+					touch();
 				}}
-				onSave={() => void doSave()}
+				onSave={saveManual}
 				saving={saveMutation.isPending}
-				autosaveStatus={autosaveStatus}
+				autosaveStatus={autosave.status}
+				lastSavedAt={autosave.lastSavedAt}
 			/>
 
 			<div className="flex flex-wrap items-center justify-between gap-3">
@@ -448,15 +647,24 @@ function TemplateForm({
 						{!hasVerification ? " · sem verificação" : ""}
 					</p>
 				</div>
-				<Link
-					className="text-primary text-sm underline"
-					href="/dashboard/certificates"
-				>
-					Voltar para certificados
-				</Link>
+				<div className="flex items-center gap-3">
+					<CertificateGuideDialog
+						trigger={
+							<Button variant="ghost" size="sm">
+								Como funciona
+							</Button>
+						}
+					/>
+					<Link
+						className="text-primary text-sm underline"
+						href="/dashboard/certificates"
+					>
+						Voltar para certificados
+					</Link>
+				</div>
 			</div>
 
-			{warnings.length > 0 ? (
+			{allWarnings.length > 0 ? (
 				<Card className="border-amber-500/40">
 					<CardHeader>
 						<CardTitle className="text-sm">
@@ -465,7 +673,7 @@ function TemplateForm({
 					</CardHeader>
 					<CardContent>
 						<ul className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">
-							{warnings.map((warning) => (
+							{allWarnings.map((warning) => (
 								<li key={warning}>{warning}</li>
 							))}
 						</ul>
@@ -522,30 +730,45 @@ function TemplateForm({
 											event.target.value = "";
 										}}
 									>
-										<option value="">
-											Duplicar de…
-										</option>
-										{(["participant", "monitor", "speaker"] as Kind[])
+										<option value="">Duplicar de…</option>
+										{(
+											[
+												"participant",
+												"monitor",
+												"speaker",
+											] as Kind[]
+										)
 											.flatMap((sourceKind) =>
-												(["event", "activity"] as const).map(
-													(sourceScope) => ({
-														sourceKind,
-														sourceScope,
-													}),
-												),
+												(
+													[
+														"event",
+														"activity",
+													] as const
+												).map((sourceScope) => ({
+													sourceKind,
+													sourceScope,
+												})),
 											)
 											.filter(
 												(option) =>
-													option.sourceKind !== kind ||
-													option.sourceScope !== scope,
+													option.sourceKind !==
+														kind ||
+													option.sourceScope !==
+														scope,
 											)
 											.map((option) => (
 												<option
 													key={`${option.sourceKind}:${option.sourceScope}`}
 													value={`${option.sourceKind}:${option.sourceScope}`}
 												>
-													{KIND_LABEL[option.sourceKind]} ·{" "}
-													{option.sourceScope === "event"
+													{
+														KIND_LABEL[
+															option.sourceKind
+														]
+													}{" "}
+													·{" "}
+													{option.sourceScope ===
+													"event"
 														? "evento"
 														: "atividade"}
 												</option>
@@ -558,7 +781,7 @@ function TemplateForm({
 								<Label>Arte de fundo</Label>
 								<input
 									type="file"
-									accept="image/png,image/jpeg,application/pdf"
+									accept="image/png,image/jpeg"
 									disabled={uploading}
 									onChange={(event) => {
 										void uploadArtwork(
@@ -569,12 +792,11 @@ function TemplateForm({
 									className="text-sm"
 								/>
 								<p className="text-muted-foreground text-xs">
-									Ideal 3508 × 2480 px (300 dpi, A4
-									paisagem). A arte pode conter título,
-									linhas e assinaturas; o app sobrepõe nome,
-									textos e verificação. PNG/JPG viram JPEG
-									otimizado ao salvar; PDF é mantido como
-									está.
+									Ideal 3508 × 2480 px (300 dpi, A4 paisagem).
+									A arte pode conter título, linhas e
+									assinaturas; o app sobrepõe nome, textos e
+									verificação. PNG/JPG viram JPEG otimizado ao
+									salvar.
 								</p>
 								{layout.artworkUrl ? (
 									layout.artworkUrl.endsWith(".pdf") ? (
@@ -627,7 +849,7 @@ function TemplateForm({
 								onSelect={setSelectedId}
 								onPatch={(fn, pushHistory) => {
 									patch(fn, pushHistory ?? false);
-									setDirty(true);
+									touch();
 								}}
 								showGrid={showGrid}
 							/>
@@ -667,7 +889,8 @@ function TemplateForm({
 								<span className="text-muted-foreground self-center text-xs">
 									Arraste para mover · alças para
 									redimensionar · setas movem (Shift = passo
-									maior)
+									maior) · Delete remove · Ctrl+Z desfaz ·
+									Ctrl+Shift+Z refaz
 								</span>
 							</div>
 						</CardContent>
@@ -696,14 +919,21 @@ function TemplateForm({
 									}
 								/>
 								<label className="flex items-center gap-2 text-sm">
+									<span className="text-muted-foreground text-xs">
+										PNG
+									</span>
 									<input
 										type="file"
 										accept="image/png"
+										aria-label="Enviar assinatura em PNG"
 										className="text-xs"
 										onChange={(event) => {
 											const file =
 												event.target.files?.[0];
-											if (!file || !signatureName.trim()) {
+											if (
+												!file ||
+												!signatureName.trim()
+											) {
 												toast.error(
 													"Informe o nome antes de enviar o PNG.",
 												);
@@ -795,20 +1025,21 @@ function TemplateForm({
 									>
 										<button
 											type="button"
-											onClick={() => setSelectedId(item.id)}
+											onClick={() =>
+												setSelectedId(item.id)
+											}
 										>
-											{item.type === "dynamic_field"
-												? `campo:${item.field ?? "?"}`
-												: item.type === "image"
-													? item.signatureId
-														? "assinatura"
-														: "imagem"
-													: item.id}
+											{elementDisplayName(
+												item,
+												allFields,
+											)}
 										</button>
 										<button
 											type="button"
 											className="text-destructive"
-											onClick={() => removeElement(item.id)}
+											onClick={() =>
+												removeElement(item.id)
+											}
 											aria-label={`Remover ${item.id}`}
 										>
 											×
@@ -821,9 +1052,17 @@ function TemplateForm({
 								<ElementPanel
 									element={selected}
 									allFields={allFields}
-									onChange={(elementPatch) =>
-										updateElement(selected.id, elementPatch)
+									onChange={(elementPatch, pushHistory) =>
+										updateElement(
+											selected.id,
+											elementPatch,
+											pushHistory,
+										)
 									}
+									onDuplicate={() =>
+										duplicateElement(selected.id)
+									}
+									onRemove={() => removeElement(selected.id)}
 								/>
 							) : (
 								<p className="text-muted-foreground text-sm">
@@ -850,7 +1089,7 @@ function TemplateForm({
 						</Button>
 						<Button
 							disabled={saveMutation.isPending}
-							onClick={() => void doSave()}
+							onClick={saveManual}
 						>
 							{saveMutation.isPending
 								? "Salvando…"
@@ -861,14 +1100,32 @@ function TemplateForm({
 					</div>
 					{!hasVerification ? (
 						<p className="text-muted-foreground text-xs">
-							Sem bloco de verificação o modelo fica como
-							rascunho e não pode ser usado na emissão.
+							Sem bloco de verificação o modelo fica como rascunho
+							e não pode ser usado na emissão.
 						</p>
 					) : null}
 				</aside>
 			</div>
 		</div>
 	);
+}
+
+function elementDisplayName(
+	item: CertificateTemplateElement,
+	allFields: { key: string; label: string }[],
+): string {
+	if (item.type === "dynamic_field") {
+		const field = allFields.find((entry) => entry.key === item.field);
+		return `Campo: ${field?.label ?? item.field ?? "?"}`;
+	}
+	if (item.type === "verification") return "Verificação";
+	if (item.type === "image")
+		return item.signatureId ? "Assinatura" : "Imagem";
+	if (item.type === "qr") return "QR";
+	const text = item.content.replace(/\*\*/g, "").trim();
+	return text.length > 0
+		? `Texto: ${text.slice(0, 28)}${text.length > 28 ? "…" : ""}`
+		: "Texto vazio";
 }
 
 function downloadSample(result: { base64: string; fileName: string }) {
@@ -891,24 +1148,49 @@ function ElementPanel({
 	element,
 	allFields,
 	onChange,
+	onDuplicate,
+	onRemove,
 }: {
 	element: CertificateTemplateElement;
 	allFields: { key: string; label: string }[];
-	onChange: (patch: Partial<CertificateTemplateElement>) => void;
+	onChange: (
+		patch: Partial<CertificateTemplateElement>,
+		pushHistory?: boolean,
+	) => void;
+	onDuplicate: () => void;
+	onRemove: () => void;
 }) {
 	return (
 		<div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
+			<div className="flex items-center justify-between gap-2 sm:col-span-2">
+				<span className="text-sm font-medium">
+					Elemento selecionado
+				</span>
+				<div className="flex gap-2">
+					<Button size="sm" variant="outline" onClick={onDuplicate}>
+						Duplicar
+					</Button>
+					<Button
+						size="sm"
+						variant="outline"
+						className="text-destructive"
+						onClick={onRemove}
+					>
+						Remover
+					</Button>
+				</div>
+			</div>
 			{element.type === "text" ? (
-				<label className="flex flex-col gap-1 text-sm sm:col-span-2">
-					Conteúdo (placeholders {"{{...}}"} e {"**negrito**"})
-					<textarea
-						className="border-input bg-background min-h-20 rounded-md border p-2"
+				<div className="flex flex-col gap-1 text-sm sm:col-span-2">
+					Conteúdo
+					<RichTextEditor
 						value={element.content}
-						onChange={(event) =>
-							onChange({ content: event.target.value })
-						}
+						onChange={(content) => onChange({ content })}
+						placeholders={allFields}
+						previewMode="tabs"
+						placeholder="Digite o texto do certificado e insira campos quando precisar…"
 					/>
-				</label>
+				</div>
 			) : null}
 			{element.type === "dynamic_field" ? (
 				<label className="flex flex-col gap-1 text-sm">
@@ -942,16 +1224,17 @@ function ElementPanel({
 			) : null}
 			{element.type === "verification" ? (
 				<>
-					<label className="flex flex-col gap-1 text-sm sm:col-span-2">
-						Mensagem
-						<textarea
-							className="border-input bg-background min-h-20 rounded-md border p-2"
+					<div className="flex flex-col gap-1 text-sm sm:col-span-2">
+						Mensagem de verificação
+						<RichTextEditor
 							value={element.message ?? ""}
-							onChange={(event) =>
-								onChange({ message: event.target.value })
-							}
+							onChange={(message) => onChange({ message })}
+							placeholders={allFields}
+							previewMode="tabs"
+							minHeightClassName="min-h-20"
+							placeholder="Explique como verificar o certificado…"
 						/>
-					</label>
+					</div>
 					<label className="flex items-center gap-2 text-sm">
 						<input
 							type="checkbox"
@@ -1016,9 +1299,7 @@ function ElementPanel({
 							value={element.minFontSizePt}
 							onChange={(event) =>
 								onChange({
-									minFontSizePt: Number(
-										event.target.value,
-									),
+									minFontSizePt: Number(event.target.value),
 								})
 							}
 						/>
@@ -1050,17 +1331,20 @@ function ElementPanel({
 							}
 						/>
 					</label>
-					<label className="flex flex-col gap-1 text-sm">
-						Cor
-						<input
-							type="color"
-							className="h-9 w-full rounded-md border"
-							value={element.color}
-							onChange={(event) =>
-								onChange({ color: event.target.value })
+					<div className="flex flex-col gap-1 text-sm">
+						<Label>Cor</Label>
+						<ColorPicker
+							key={`${element.id}-${element.color}`}
+							color={element.color}
+							onChange={(color) =>
+								onChange({ color: color ?? "#111111" })
 							}
 						/>
-					</label>
+						<p className="text-muted-foreground text-xs">
+							Escolha uma cor com contraste suficiente sobre a
+							arte.
+						</p>
+					</div>
 					<label className="flex flex-col gap-1 text-sm">
 						Alinhamento
 						<select

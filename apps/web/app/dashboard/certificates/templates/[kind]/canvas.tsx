@@ -1,6 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+
+import { layoutCertificateText } from "@verific/api/certificates/text-layout";
+import { encodeQrModules } from "@verific/badges";
+import type {
+	CertificateTemplateElement,
+	CertificateTemplateLayout,
+} from "@verific/drizzle/certificate-template";
 
 import {
 	moveRelRect,
@@ -9,10 +16,11 @@ import {
 	type ResizeHandle,
 } from "@/components/template-editor/geometry";
 
-import type {
-	CertificateTemplateElement,
-	CertificateTemplateLayout,
-} from "@verific/drizzle/certificate-template";
+import {
+	fontRequirementsForWeights,
+	useCertificateMeasure,
+	type CertificateMeasure,
+} from "@/lib/certificates/text-measure";
 
 const HANDLES: { key: ResizeHandle; fx: number; fy: number; cursor: string }[] =
 	[
@@ -27,6 +35,11 @@ const HANDLES: { key: ResizeHandle; fx: number; fy: number; cursor: string }[] =
 	];
 
 const PAD = 0.03;
+const ASPECT = 297 / 210;
+const PAGE_WIDTH_PT = (297 / 25.4) * 72;
+const PAGE_HEIGHT_PT = (210 / 25.4) * 72;
+const MM_TO_PT = 72 / 25.4;
+const SAMPLE_URL = "https://verific.app.br/validar/ABCD-EFGH-JKLM";
 
 interface DragState {
 	id: string;
@@ -38,26 +51,204 @@ interface DragState {
 	pushed: boolean;
 }
 
-function previewText(element: CertificateTemplateElement): string {
-	const raw =
-		element.type === "verification"
-			? (element.message ?? "")
-			: element.type === "dynamic_field"
-				? `{{${element.field ?? "participant_name"}}}`
-				: element.type === "image"
-					? element.signatureId
-						? "Assinatura"
-						: "Imagem"
-					: element.content;
+const SAMPLE_VALUES: Record<string, string> = {
+	participant_name: "Conceição de Almeida Souza e Silva Pereira",
+	holder_name: "Conceição de Almeida Souza e Silva Pereira",
+	event_name: "Semana de Computação",
+	institution: "Instituto de Computação da UFAL",
+	edition: "8ª",
+	acronym: "Secomp",
+	modality: "presencial",
+	workload: "40 horas e 30 minutos",
+	code: "ABCD-EFGH-JKLM",
+	verification_url: "https://verific.app.br/validar/ABCD-EFGH-JKLM",
+	issue_date: "01 de novembro de 2026",
+	date_range: "dos dias 26 a 30 de outubro de 2026",
+	activity_title: "Mesa Redonda “A Cena”",
+	activity_type: "Mesa redonda",
+	activity_date: "no dia 26 de outubro de 2026",
+	role: "integrante",
+	role_label: "integrante",
+	activities: "Mesa Redonda, Minicurso de Introdução ao Rust",
+	do_da: "da",
+	no_na: "na",
+	realizado: "realizada",
+};
+
+function sampleFor(key: string): string {
+	const normalized = key.trim().toLowerCase();
+	if (normalized.startsWith("form:")) return "Ciência da Computação";
+	return SAMPLE_VALUES[normalized] ?? "Exemplo";
+}
+
+/** Mesmo resolvedor do PDF, mas com dados de amostra e `**` preservado. */
+export function resolvePreviewText(raw: string): string {
 	return raw
-		.replace(/\{\{\s*participant_name\s*\}\}/gi, "Nome do Participante")
-		.replace(/\{\{\s*event_name\s*\}\}/gi, "Semana de Computação")
-		.replace(/\{\{\s*workload\s*\}\}/gi, "40 horas")
-		.replace(/\{\{\s*code\s*\}\}/gi, "ABCD-EFGH-JKLM")
-		.replace(/\{\{\s*verification_url\s*\}\}/gi, "verific.app.br/validar")
-		.replace(/\{\{\s*activity_title\s*\}\}/gi, "Mesa Redonda")
-		.replace(/\{\{\s*role\s*\}\}/gi, "palestrante")
-		.replace(/\*\*/g, "");
+		.split("\n")
+		.map((line) =>
+			line
+				.replace(/[\t\f\v ]+/g, " ")
+				.replace(
+					/\{\{\s*([a-z0-9_:]+)\s*\}\}/gi,
+					(_match, key: string) => sampleFor(key),
+				)
+				.trim(),
+		)
+		.join("\n")
+		.replace(/\n{3,}/g, "\n\n")
+		.trim();
+}
+
+function elementRawText(element: CertificateTemplateElement): string {
+	if (element.type === "dynamic_field") {
+		return `{{${element.field ?? "participant_name"}}}`;
+	}
+	if (element.type === "verification") return element.message ?? "";
+	if (element.type === "verification_code") return "{{code}}";
+	if (element.type === "text") return element.content ?? "";
+	return "";
+}
+
+function toViewY(fraction: number): number {
+	return fraction / ASPECT;
+}
+
+function toViewHeight(fraction: number): number {
+	return fraction / ASPECT;
+}
+
+/** Bloco de texto renderizado com as MESMAS linhas/tamanho do PDF. */
+function TextBlock({
+	element,
+	text,
+	measure,
+	box,
+	maxWidthPt,
+	maxHeightPt,
+	anchor,
+}: {
+	element: CertificateTemplateElement;
+	text: string;
+	measure: CertificateMeasure;
+	/** Caixa em unidades do viewBox (largura = 1). */
+	box: { x: number; y: number; w: number; h: number };
+	maxWidthPt: number;
+	maxHeightPt: number;
+	anchor: "top" | "bottom";
+}) {
+	const weight = element.weight;
+	const boldWeight = Math.max(700, Math.min(900, weight + 300));
+	const fitted = layoutCertificateText({
+		text,
+		size: Math.max(element.minFontSizePt, element.fontSizePt),
+		minSize: element.minFontSizePt,
+		maxWidth: maxWidthPt,
+		maxHeight: maxHeightPt,
+		maxLines: element.maxLines,
+		measure: (value, bold, size) =>
+			measure(
+				value,
+				element.family.trim() || "Poppins",
+				bold ? boldWeight : weight,
+				size,
+			),
+	});
+	const fontSize = fitted.size / PAGE_WIDTH_PT;
+	const lineHeight = (fitted.size * fitted.lineHeight) / PAGE_WIDTH_PT;
+	const firstBaseline =
+		anchor === "bottom"
+			? box.y +
+				box.h -
+				(fitted.size * 0.25 +
+					Math.max(0, fitted.lines.length - 1) *
+						fitted.size *
+						fitted.lineHeight) /
+					PAGE_WIDTH_PT
+			: box.y + fontSize;
+
+	return (
+		<>
+			{fitted.lines.map((line, lineIndex) => {
+				const lineWidth = line.width / PAGE_WIDTH_PT;
+				const x =
+					box.x +
+					(element.align === "center"
+						? Math.max(0, (box.w - lineWidth) / 2)
+						: element.align === "right"
+							? Math.max(0, box.w - lineWidth)
+							: 0);
+				const y = firstBaseline + lineIndex * lineHeight;
+				return (
+					<text
+						key={lineIndex}
+						x={x}
+						y={y}
+						fontFamily={element.family || "Poppins"}
+						fontSize={fontSize}
+						fill={element.color}
+						xmlSpace="preserve"
+					>
+						{line.runs.map((run, runIndex) => (
+							<tspan
+								key={runIndex}
+								fontWeight={run.bold ? boldWeight : weight}
+							>
+								{run.text}
+							</tspan>
+						))}
+					</text>
+				);
+			})}
+			{fitted.truncated ? (
+				<circle
+					cx={box.x + box.w - 0.008}
+					cy={box.y + 0.008}
+					r={0.006}
+					fill="#dc2626"
+					stroke="#ffffff"
+					strokeWidth={0.0015}
+					pointerEvents="none"
+				>
+					<title>Texto truncado neste bloco</title>
+				</circle>
+			) : null}
+		</>
+	);
+}
+
+function QrPattern({
+	x,
+	y,
+	size,
+	payload,
+}: {
+	x: number;
+	y: number;
+	size: number;
+	payload: string;
+}) {
+	const modules = useMemo(() => encodeQrModules(payload), [payload]);
+	const total = modules.length + 8;
+	const cell = size / total;
+	return (
+		<>
+			<rect x={x} y={y} width={size} height={size} fill="#ffffff" />
+			{modules.map((row, rowIndex) =>
+				row.map((dark, colIndex) =>
+					dark ? (
+						<rect
+							key={`${rowIndex}-${colIndex}`}
+							x={x + (colIndex + 4) * cell}
+							y={y + (rowIndex + 4) * cell}
+							width={cell}
+							height={cell}
+							fill="#000000"
+						/>
+					) : null,
+				),
+			)}
+		</>
+	);
 }
 
 export function CertificateCanvas({
@@ -82,6 +273,27 @@ export function CertificateCanvas({
 	const dragRef = useRef<DragState | null>(null);
 	const [hoverId, setHoverId] = useState<string | null>(null);
 
+	const requirements = useMemo(
+		() =>
+			fontRequirementsForWeights(
+				layout.elements
+					.filter(
+						(element) =>
+							element.enabled &&
+							(element.type === "text" ||
+								element.type === "dynamic_field" ||
+								element.type === "verification"),
+					)
+					.map((element) => ({
+						family: element.family || "Poppins",
+						weight: element.weight,
+					})),
+			),
+		[layout.elements],
+	);
+	const { measure, error: measureError } =
+		useCertificateMeasure(requirements);
+
 	const toRel = (clientX: number, clientY: number) => {
 		const el = svgRef.current;
 		if (!el) return { x: 0, y: 0 };
@@ -89,8 +301,8 @@ export function CertificateCanvas({
 		// viewBox inclui PAD ao redor: converte para 0..1 + pad.
 		const vx = ((clientX - rect.left) / rect.width) * (1 + PAD * 2) - PAD;
 		const vy =
-			((clientY - rect.top) / rect.height) * ((210 / 297) + PAD * 2) - PAD;
-		return { x: vx, y: vy };
+			((clientY - rect.top) / rect.height) * (1 / ASPECT + PAD * 2) - PAD;
+		return { x: vx, y: vy * ASPECT };
 	};
 
 	const begin = (
@@ -188,23 +400,19 @@ export function CertificateCanvas({
 		else return;
 		event.preventDefault();
 		const id = selectedId;
-		onPatch(
-			(draft) => {
-				const target = draft.elements.find((item) => item.id === id);
-				if (!target) return;
-				const next = moveRelRect(
-					{ x: target.x, y: target.y, w: target.w, h: target.h },
+		onPatch((draft) => {
+			const target = draft.elements.find((item) => item.id === id);
+			if (!target) return;
+			const next = moveRelRect(
+				{ x: target.x, y: target.y, w: target.w, h: target.h },
 				dx,
 				dy,
 			);
 			target.x = next.x;
 			target.y = next.y;
-		},
-		true,
-	);
+		}, true);
 	};
 
-	const aspect = 297 / 210;
 	const gridLines: React.ReactNode[] = [];
 	if (showGrid && gridStep > 0) {
 		for (let x = gridStep; x < 1; x += gridStep) {
@@ -214,15 +422,15 @@ export function CertificateCanvas({
 					x1={x}
 					y1={0}
 					x2={x}
-					y2={1 / aspect}
+					y2={1 / ASPECT}
 					stroke="#64748b"
 					strokeOpacity={0.18}
 					strokeWidth={0.0015}
 				/>,
 			);
 		}
-		const h = 1 / aspect;
-		for (let y = gridStep / aspect; y < h; y += gridStep / aspect) {
+		const h = 1 / ASPECT;
+		for (let y = gridStep / ASPECT; y < h; y += gridStep / ASPECT) {
 			gridLines.push(
 				<line
 					key={`h${y.toFixed(3)}`}
@@ -241,7 +449,7 @@ export function CertificateCanvas({
 	return (
 		<svg
 			ref={svgRef}
-			viewBox={`${-PAD} ${-PAD} ${1 + PAD * 2} ${1 / aspect + PAD * 2}`}
+			viewBox={`${-PAD} ${-PAD} ${1 + PAD * 2} ${1 / ASPECT + PAD * 2}`}
 			className="h-auto w-full touch-none rounded-md outline-none select-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
 			style={{ background: "#e2e8f0", aspectRatio: "297 / 210" }}
 			onPointerMove={move}
@@ -254,22 +462,55 @@ export function CertificateCanvas({
 			role="application"
 			aria-label="Editor do certificado (setas movem o elemento selecionado)"
 		>
-			<rect x={0} y={0} width={1} height={1 / aspect} fill="#fff" />
-			{layout.artworkUrl ? (
+			<defs>
+				{layout.elements.map((element, index) => (
+					<clipPath key={element.id} id={`cert-clip-${index}`}>
+						<rect
+							x={element.x}
+							y={toViewY(element.y)}
+							width={element.w}
+							height={toViewHeight(element.h)}
+						/>
+					</clipPath>
+				))}
+			</defs>
+
+			<rect x={0} y={0} width={1} height={1 / ASPECT} fill="#fff" />
+			{layout.artworkUrl &&
+			!/\.pdf(?:[?#]|$)/i.test(layout.artworkUrl) ? (
 				<image
 					href={layout.artworkUrl}
 					x={0}
 					y={0}
 					width={1}
-					height={1 / aspect}
-					preserveAspectRatio="xMidYMid slice"
+					height={1 / ASPECT}
+					preserveAspectRatio="none"
 				/>
+			) : layout.artworkUrl ? (
+				<>
+					<rect
+						x={0}
+						y={0}
+						width={1}
+						height={1 / ASPECT}
+						fill="#f1f5f9"
+					/>
+					<text
+						x={0.5}
+						y={0.5 / ASPECT}
+						textAnchor="middle"
+						fontSize={0.022}
+						fill="#64748b"
+					>
+						Arte em PDF — use “Gerar amostra” para ver o resultado
+					</text>
+				</>
 			) : (
 				<text
 					x={0.5}
-					y={0.5 / aspect}
+					y={0.5 / ASPECT}
 					textAnchor="middle"
-					fontSize={0.025}
+					fontSize={0.022}
 					fill="#64748b"
 				>
 					Envie a arte de fundo para começar
@@ -277,10 +518,16 @@ export function CertificateCanvas({
 			)}
 			<g>{gridLines}</g>
 
-			{layout.elements.map((element) => {
+			{layout.elements.map((element, index) => {
 				const selected = element.id === selectedId;
 				const hovered = element.id === hoverId && !selected;
-				const fontSize = element.fontSizePt / 842;
+				const box = {
+					x: element.x,
+					y: toViewY(element.y),
+					w: element.w,
+					h: toViewHeight(element.h),
+				};
+				const clip = `url(#cert-clip-${index})`;
 				return (
 					<g
 						key={element.id}
@@ -296,10 +543,10 @@ export function CertificateCanvas({
 						}
 					>
 						<rect
-							x={element.x}
-							y={element.y}
-							width={element.w}
-							height={element.h}
+							x={box.x}
+							y={box.y}
+							width={box.w}
+							height={box.h}
 							fill={
 								selected
 									? "#2563eb"
@@ -310,30 +557,33 @@ export function CertificateCanvas({
 							fillOpacity={selected ? 0.08 : hovered ? 0.06 : 0}
 						/>
 						<rect
-							x={element.x}
-							y={element.y}
-							width={element.w}
-							height={element.h}
+							x={box.x}
+							y={box.y}
+							width={box.w}
+							height={box.h}
 							fill="none"
 							stroke={selected ? "#2563eb" : "#475569"}
 							strokeOpacity={selected ? 1 : 0.5}
 							strokeWidth={selected ? 0.003 : 0.0015}
-							strokeDasharray={selected ? undefined : "0.008 0.006"}
+							strokeDasharray={
+								selected ? undefined : "0.008 0.006"
+							}
 						/>
+
 						{element.type === "image" ? (
 							element.imageUrl ? (
 								<image
 									href={element.imageUrl}
-									x={element.x}
-									y={element.y}
-									width={element.w}
-									height={element.h}
-									preserveAspectRatio="xMidYMid meet"
+									x={box.x}
+									y={box.y}
+									width={box.w}
+									height={box.h}
+									preserveAspectRatio="none"
 								/>
 							) : (
 								<text
-									x={element.x + element.w / 2}
-									y={element.y + element.h / 2}
+									x={box.x + box.w / 2}
+									y={box.y + box.h / 2}
 									textAnchor="middle"
 									fontSize={0.018}
 									fill="#475569"
@@ -341,87 +591,153 @@ export function CertificateCanvas({
 									Imagem
 								</text>
 							)
-						) : element.type === "verification" ? (
-							<g pointerEvents="none">
-								<text
-									x={
-										element.align === "center"
-											? element.x + element.w / 2
-											: element.align === "right"
-												? element.x + element.w
-												: element.x
-									}
-									y={element.y + fontSize}
-									textAnchor={
-										element.align === "center"
-											? "middle"
-											: element.align === "right"
-												? "end"
-												: "start"
-									}
-									fontSize={fontSize}
-									fill={element.color}
-								>
-									{previewText(element).slice(0, 80)}
-								</text>
-								{(element.showQr ?? true) ? (
-									<rect
-										x={
-											element.x +
-											element.w -
-											(element.qrSizeMm ?? 15) / 297
-										}
-										y={element.y + element.h - 0.06}
-										width={(element.qrSizeMm ?? 15) / 297}
-										height={(element.qrSizeMm ?? 15) / 297}
-										fill="#fff"
-										stroke="#0f172a"
-										strokeWidth={0.001}
-									/>
-								) : null}
-								{(element.showCode ?? true) ? (
-									<text
-										x={element.x}
-										y={element.y + element.h - 0.005}
-										fontSize={0.012}
-										fontFamily="monospace"
-										fill={element.color}
-									>
-										ABCD-EFGH-JKLM
-									</text>
-								) : null}
+						) : element.type === "qr" ? (
+							<g clipPath={clip} pointerEvents="none">
+								{(() => {
+									const side = Math.min(box.w, box.h);
+									return (
+										<QrPattern
+											x={box.x + (box.w - side) / 2}
+											y={box.y + (box.h - side) / 2}
+											size={side}
+											payload={SAMPLE_URL}
+										/>
+									);
+								})()}
 							</g>
-						) : (
-							<text
-								x={
-									element.align === "center"
-										? element.x + element.w / 2
-										: element.align === "right"
-											? element.x + element.w
-											: element.x
-								}
-								y={element.y + fontSize}
-								textAnchor={
-									element.align === "center"
-										? "middle"
-										: element.align === "right"
-											? "end"
-											: "start"
-								}
-								fontSize={fontSize}
-								fontWeight={element.weight}
-								fill={element.color}
-								pointerEvents="none"
-							>
-								{previewText(element).slice(0, 120)}
-							</text>
-						)}
+						) : element.type === "verification" ? (
+							<g clipPath={clip} pointerEvents="none">
+								{(() => {
+									const showQr = element.showQr ?? true;
+									const qrSide =
+										(element.qrSizeMm ?? 15) / 297;
+									const qrX = box.x + box.w - qrSide;
+									const qrY = box.y + box.h - qrSide;
+									const messageWidthPt = showQr
+										? Math.max(
+												0,
+												element.w * PAGE_WIDTH_PT -
+													(element.qrSizeMm ?? 15) *
+														MM_TO_PT -
+													2 * MM_TO_PT,
+											)
+										: element.w * PAGE_WIDTH_PT;
+									const size = Math.max(
+										7,
+										element.fontSizePt,
+									);
+									const messageHeightPt = Math.max(
+										0,
+										element.h * PAGE_HEIGHT_PT - size * 1.8,
+									);
+									const message = resolvePreviewText(
+										element.message ?? "",
+									);
+									const codeY =
+										box.y +
+										box.h -
+										(size * 0.4) / PAGE_WIDTH_PT;
+									const codeWidth =
+										messageWidthPt / PAGE_WIDTH_PT;
+									return (
+										<>
+											{measure && message ? (
+												<TextBlock
+													element={{
+														...element,
+														fontSizePt: size,
+														minFontSizePt: 7,
+													}}
+													text={message}
+													measure={measure}
+													box={{
+														x: box.x,
+														y: box.y,
+														w: codeWidth,
+														h: Math.max(
+															0,
+															element.h * 1,
+														),
+													}}
+													maxWidthPt={messageWidthPt}
+													maxHeightPt={
+														messageHeightPt
+													}
+													anchor="top"
+												/>
+											) : null}
+											{(element.showCode ?? true) ? (
+												<text
+													x={
+														element.align ===
+														"center"
+															? box.x +
+																codeWidth / 2
+															: element.align ===
+																  "right"
+																? box.x +
+																	codeWidth
+																: box.x
+													}
+													y={codeY}
+													textAnchor={
+														element.align ===
+														"center"
+															? "middle"
+															: element.align ===
+																  "right"
+																? "end"
+																: "start"
+													}
+													fontFamily={
+														element.family ||
+														"Poppins"
+													}
+													fontWeight={
+														element.weight >= 600
+															? 700
+															: 400
+													}
+													fontSize={
+														size / PAGE_WIDTH_PT
+													}
+													fill={element.color}
+												>
+													ABCD-EFGH-JKLM
+												</text>
+											) : null}
+											{showQr ? (
+												<QrPattern
+													x={qrX}
+													y={qrY}
+													size={qrSide}
+													payload={SAMPLE_URL}
+												/>
+											) : null}
+										</>
+									);
+								})()}
+							</g>
+						) : measure ? (
+							<g clipPath={clip} pointerEvents="none">
+								<TextBlock
+									element={element}
+									text={resolvePreviewText(
+										elementRawText(element),
+									)}
+									measure={measure}
+									box={box}
+									maxWidthPt={element.w * PAGE_WIDTH_PT}
+									maxHeightPt={element.h * PAGE_HEIGHT_PT}
+									anchor={element.anchor}
+								/>
+							</g>
+						) : null}
+
 						{selected
 							? HANDLES.map((handle) => {
-									const cx =
-										element.x + element.w * handle.fx;
-									const cy =
-										element.y + element.h * handle.fy;
+									const cx = box.x + box.w * handle.fx;
+									const cy = box.y + box.h * handle.fy;
 									return (
 										<g
 											key={handle.key}
@@ -458,6 +774,28 @@ export function CertificateCanvas({
 					</g>
 				);
 			})}
+
+			{measureError ? (
+				<text
+					x={0.5}
+					y={1 / ASPECT - 0.01}
+					textAnchor="middle"
+					fontSize={0.018}
+					fill="#b91c1c"
+				>
+					Falha ao carregar fontes: {measureError}
+				</text>
+			) : !measure ? (
+				<text
+					x={0.5}
+					y={1 / ASPECT - 0.01}
+					textAnchor="middle"
+					fontSize={0.018}
+					fill="#64748b"
+				>
+					Carregando fontes…
+				</text>
+			) : null}
 		</svg>
 	);
 }

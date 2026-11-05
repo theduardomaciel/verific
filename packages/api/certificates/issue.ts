@@ -124,6 +124,10 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 		};
 	}
 
+	const formFieldsByParticipant = await loadSnapshotFormFields(
+		selected.map((item) => item.candidate.participantId),
+	);
+
 	const result = await db.transaction(async (tx) => {
 		const template = await ensureCertificateTemplate(tx, {
 			projectId: input.projectId,
@@ -140,10 +144,6 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 					"Modelo ainda é rascunho: adicione o bloco de verificação antes de emitir.",
 			});
 		}
-
-		const formFieldsByParticipant = await loadSnapshotFormFields(
-			selected.map((item) => item.candidate.participantId),
-		);
 
 		let issued = 0;
 		const issuedUserIds: string[] = [];

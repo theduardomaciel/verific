@@ -38,6 +38,9 @@ export interface CertificateCandidate {
 	eligible: boolean;
 	reason: string | null;
 	activities: CandidateActivity[];
+	/** Preenchido pela prévia de emissão (preflight). */
+	hasOverflow?: boolean;
+	overflowElements?: string[];
 }
 
 export interface CertificateCandidatesResult {

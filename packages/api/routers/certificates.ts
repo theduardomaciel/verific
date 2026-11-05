@@ -37,6 +37,7 @@ import {
 	getCertificateExport,
 	startCertificateExport,
 } from "../certificates/exports";
+import { loadSnapshotFormFields } from "../certificates/form-values";
 import {
 	issueCertificates as issueCertificatesImpl,
 	reissueCertificate as reissueCertificateImpl,
@@ -164,6 +165,7 @@ export const certificatesRouter = createTRPCRouter({
 							version: template.version,
 							ready: template.ready,
 							name: template.name,
+							updatedAt: template.updatedAt.toISOString(),
 						}
 					: null,
 				layout:
@@ -432,8 +434,10 @@ export const certificatesRouter = createTRPCRouter({
 					settings,
 					eventName: projectRow.name,
 				});
-			const { preflightCertificateLayout } = await import(
-				"../certificates/pdf"
+			const { preflightCertificateLayout } =
+				await import("../certificates/pdf");
+			const formFieldsByParticipant = await loadSnapshotFormFields(
+				preview.candidates.map((candidate) => candidate.participantId),
 			);
 			const sampleCode = "ABCDEFGHJKLM";
 			const enriched = await Promise.all(
@@ -445,7 +449,10 @@ export const certificatesRouter = createTRPCRouter({
 								holderName: candidate.holderName,
 								workloadMinutes: candidate.workloadMinutes,
 								roleLabel: candidate.roleLabel,
-								formFields: {},
+								formFields:
+									formFieldsByParticipant.get(
+										candidate.participantId,
+									) ?? {},
 								activities: candidate.activities,
 								event: {
 									name: preview.project.name,
@@ -455,12 +462,9 @@ export const certificatesRouter = createTRPCRouter({
 										preview.project.endDate.toISOString(),
 									institution:
 										preview.settings.issuer.institution,
-									edition:
-										preview.settings.issuer.edition,
-									acronym:
-										preview.settings.issuer.acronym,
-									modality:
-										preview.settings.issuer.modality,
+									edition: preview.settings.issuer.edition,
+									acronym: preview.settings.issuer.acronym,
+									modality: preview.settings.issuer.modality,
 								},
 								overrides: {},
 							},
@@ -486,11 +490,13 @@ export const certificatesRouter = createTRPCRouter({
 					}
 				}),
 			);
-			const remaining = preview.candidates.slice(500).map((candidate) => ({
-				...candidate,
-				hasOverflow: false,
-				overflowElements: [] as string[],
-			}));
+			const remaining = preview.candidates
+				.slice(500)
+				.map((candidate) => ({
+					...candidate,
+					hasOverflow: false,
+					overflowElements: [] as string[],
+				}));
 			return {
 				...preview,
 				candidates: [...enriched, ...remaining],

@@ -29,6 +29,12 @@ export function certificateWarnings(input: {
 		}
 	}
 
+	if (/\.pdf(?:[?#]|$)/i.test(layout.artworkUrl)) {
+		warnings.push(
+			"Arte em PDF não é renderizada no PDF final — use PNG ou JPG em A4 paisagem.",
+		);
+	}
+
 	if (layout.artworkUrl && layout.artworkPixels) {
 		const { w, h } = layout.artworkPixels;
 		if (w < 1500 || h < 1000) {

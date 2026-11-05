@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
+import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
 import { SettingsCard } from "@/components/settings/settings-card";
 
 import { trpc } from "@/lib/trpc/react";
@@ -67,11 +68,25 @@ export function ProjectSettingsPreferencesForm({ project }: Props) {
 					<p className="text-foreground text-center text-xl font-semibold md:max-w-[70%]">
 						Enviar certificação aos participantes
 					</p>
-					<Button className="max-md:w-full" size={"lg"} disabled>
-						<Mail className="mr-2 h-4 w-4" />
-						Enviar certificados
+					<Button asChild className="max-md:w-full" size={"lg"}>
+						<Link href="/dashboard/certificates">
+							<Mail className="mr-2 h-4 w-4" />
+							Enviar certificados
+						</Link>
 					</Button>
-					{/* TODO: Inserir um <Panel /> aqui */}
+					<CertificateGuideDialog
+						archived={archived}
+						trigger={
+							<Button variant="ghost" size="sm">
+								Como funciona
+							</Button>
+						}
+					/>
+					<p className="text-muted-foreground text-center text-xs md:max-w-[80%]">
+						{archived
+							? "Evento arquivado: revise a prévia e emita em Certificados."
+							: "Arquive o evento para congelar os dados e liberar a emissão."}
+					</p>
 				</div>
 			</Card>
 

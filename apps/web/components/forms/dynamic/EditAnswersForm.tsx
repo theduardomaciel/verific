@@ -280,8 +280,16 @@ export function EditMyAnswersForm({
 				<CardTitle>Minhas respostas</CardTitle>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
-				{certificateSettings.data?.allowParticipantEdit ? (
+				{certificateSettings.data?.allowParticipantEdit &&
+				!certificateSettings.data.isArchived ? (
 					<DisplayNameEditor
+						key={
+							(
+								myAnswers.data?.participant as {
+									displayName?: string | null;
+								}
+							)?.displayName ?? ""
+						}
 						initial={
 							(
 								myAnswers.data?.participant as {
@@ -458,7 +466,6 @@ function DisplayNameEditor({
 	onSave: (displayName: string) => void;
 }) {
 	const [value, setValue] = useState(initial);
-	useEffect(() => setValue(initial), [initial]);
 	return (
 		<div className="flex flex-col gap-1 rounded-md border p-3">
 			<Label>Nome neste evento (certificado)</Label>

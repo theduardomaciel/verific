@@ -21,6 +21,7 @@ import {
 	formatDateRangePhrase,
 	formatWorkloadMinutes,
 } from "./format";
+import { layoutCertificateText } from "./text-layout";
 
 const loader = new FontLoader(
 	createMemoryFontStore(),
@@ -33,119 +34,6 @@ function hexToRgb(hex: string) {
 		Number.parseInt(hex.slice(3, 5), 16) / 255,
 		Number.parseInt(hex.slice(5, 7), 16) / 255,
 	);
-}
-
-interface RichRun {
-	text: string;
-	bold: boolean;
-}
-
-interface LaidOutRun extends RichRun {
-	width: number;
-}
-
-interface RichLine {
-	runs: LaidOutRun[];
-	width: number;
-}
-
-function parseBoldRuns(text: string): RichRun[] {
-	const parts = text.split("**");
-	return parts
-		.map((part, index) => ({
-			text: part,
-			bold: index % 2 === 1,
-		}))
-		.filter((run) => run.text.length > 0);
-}
-
-function layoutRichText(input: {
-	text: string;
-	size: number;
-	minSize: number;
-	maxWidth: number;
-	maxHeight: number;
-	maxLines: number;
-	measure: (text: string, bold: boolean, size: number) => number;
-}): { lines: RichLine[]; size: number; truncated: boolean } {
-	const words: RichRun[] = [];
-	for (const run of parseBoldRuns(input.text)) {
-		const pieces = run.text.split(/\s+/).filter(Boolean);
-		for (const piece of pieces) {
-			words.push({ text: piece, bold: run.bold });
-		}
-	}
-
-	let size = input.size;
-	const lineHeight = 1.3;
-	const build = () => {
-		const lines: RichLine[] = [];
-		let current: RichLine = { runs: [], width: 0 };
-		const spaceWidth = input.measure(" ", false, size);
-		for (const word of words) {
-			const width = input.measure(word.text, word.bold, size);
-			const nextWidth =
-				current.runs.length === 0
-					? width
-					: current.width + spaceWidth + width;
-			if (current.runs.length > 0 && nextWidth > input.maxWidth) {
-				lines.push(current);
-				current = { runs: [], width: 0 };
-			}
-			if (current.runs.length > 0) {
-				const last = current.runs[current.runs.length - 1]!;
-				if (last.bold === false) {
-					last.text += " ";
-					last.width += spaceWidth;
-					current.width += spaceWidth;
-				} else {
-					current.runs.push({
-						text: " ",
-						bold: false,
-						width: spaceWidth,
-					});
-					current.width += spaceWidth;
-				}
-			}
-			current.runs.push({ text: word.text, bold: word.bold, width });
-			current.width += width;
-		}
-		if (current.runs.length > 0) lines.push(current);
-		return lines;
-	};
-
-	let lines = build();
-	while (
-		size > input.minSize &&
-		(lines.length > input.maxLines ||
-			lines.length * size * lineHeight > input.maxHeight)
-	) {
-		size = Math.max(input.minSize, Math.round((size - 0.5) * 10) / 10);
-		lines = build();
-	}
-
-	let truncated = false;
-	if (lines.length > input.maxLines) {
-		lines = lines.slice(0, input.maxLines);
-		truncated = true;
-	}
-	while (
-		lines.length > 1 &&
-		lines.length * size * lineHeight > input.maxHeight
-	) {
-		lines = lines.slice(0, -1);
-		truncated = true;
-	}
-	if (truncated && lines.length > 0) {
-		const last = lines[lines.length - 1]!;
-		last.runs.push({
-			text: "…",
-			bold: false,
-			width: input.measure("…", false, size),
-		});
-		last.width += input.measure("…", false, size);
-	}
-	return { lines, size, truncated };
 }
 
 async function drawRichTextBlock(
@@ -169,14 +57,15 @@ async function drawRichTextBlock(
 		>;
 	},
 ) {
-	const normalFont = await input.getFont(input.family, input.weight);
+	const family = input.family.trim() || "Poppins";
+	const normalFont = await input.getFont(family, input.weight);
 	const boldFont = await input.getFont(
-		input.family,
+		family,
 		Math.max(700, Math.min(900, input.weight + 300)),
 	);
 	const measure = (text: string, bold: boolean, size: number) =>
 		measureText(text, bold ? boldFont : normalFont, size);
-	const fitted = layoutRichText({
+	const fitted = layoutCertificateText({
 		text: input.text,
 		size: Math.max(input.minSize, input.size),
 		minSize: input.minSize,
@@ -185,7 +74,7 @@ async function drawRichTextBlock(
 		maxLines: input.maxLines,
 		measure,
 	});
-	const lineHeight = fitted.size * 1.3;
+	const lineHeight = fitted.size * fitted.lineHeight;
 	const firstBaseline =
 		input.anchor === "bottom"
 			? input.rect.y +
@@ -237,8 +126,9 @@ export function resolveCertificatePlaceholders(
 ): string {
 	const { snapshot } = input;
 	const gender = activityTypeGender(snapshot);
-	const activitiesJoined =
-		snapshot.activities.map((activity) => activity.title).join(", ");
+	const activitiesJoined = snapshot.activities
+		.map((activity) => activity.title)
+		.join(", ");
 	const activitiesValue =
 		activitiesJoined.length > 0 && activitiesJoined.length <= 80
 			? activitiesJoined
@@ -287,13 +177,18 @@ export function resolveCertificatePlaceholders(
 	}
 
 	return text
-		.replace(/\s+/g, " ")
-		.replace(
-			/\{\{\s*([a-z0-9_:]+)\s*\}\}/gi,
-			(_match, key: string) => {
-				return values[key.toLowerCase()] ?? "";
-			},
+		.split("\n")
+		.map((line) =>
+			line
+				.replace(/[\t\f\v ]+/g, " ")
+				.replace(
+					/\{\{\s*([a-z0-9_:]+)\s*\}\}/gi,
+					(_match, key: string) => values[key.toLowerCase()] ?? "",
+				)
+				.trim(),
 		)
+		.join("\n")
+		.replace(/\n{3,}/g, "\n\n")
 		.trim();
 }
 
@@ -311,7 +206,9 @@ function elementText(
 			? `{{${element.field ?? ""}}}`
 			: element.type === "verification"
 				? (element.message ?? "")
-				: element.content;
+				: element.type === "verification_code"
+					? "{{code}}"
+					: element.content;
 	return resolveCertificatePlaceholders(raw, input);
 }
 
@@ -357,9 +254,61 @@ async function drawBackground(
 }
 
 /**
- * Pre-flight: indica quais elementos estouram mesmo no tamanho mínimo.
- * Usa a mesma medição do renderer (mesmos bytes TTF), então o aviso no
- * preview corresponde ao PDF final.
+ * Medidor de pr�-voo: embute os mesmos TTFs que o PDF usa e mede com a
+ * mesma API (`widthOfTextAtSize`). Assim o aviso de estouro na emiss�o
+ * corresponde ao PDF final, sem aproxima��es.
+ */
+const measureDocument = PDF.create();
+const measureFonts = new Map<
+	string,
+	{ widthOfTextAtSize(text: string, size: number): number }
+>();
+
+async function getMeasureFont(family: string, weight: number) {
+	const key = `${family.toLowerCase()}@${weight}`;
+	const cached = measureFonts.get(key);
+	if (cached) return cached;
+	const bytes = await loader.getFontBytes(family, weight);
+	const font = (await measureDocument.embedFont(bytes)) as unknown as {
+		widthOfTextAtSize(text: string, size: number): number;
+	};
+	measureFonts.set(key, font);
+	return font;
+}
+
+async function measureBlock(input: {
+	text: string;
+	family: string;
+	weight: number;
+	size: number;
+	minSize: number;
+	maxWidth: number;
+	maxHeight: number;
+	maxLines: number;
+}): Promise<boolean> {
+	const family = input.family.trim() || "Poppins";
+	const normal = await getMeasureFont(family, input.weight);
+	const bold = await getMeasureFont(
+		family,
+		Math.max(700, Math.min(900, input.weight + 300)),
+	);
+	const fitted = layoutCertificateText({
+		text: input.text,
+		size: Math.max(input.minSize, input.size),
+		minSize: input.minSize,
+		maxWidth: input.maxWidth,
+		maxHeight: input.maxHeight,
+		maxLines: input.maxLines,
+		measure: (text, isBold, size) =>
+			(isBold ? bold : normal).widthOfTextAtSize(text, size),
+	});
+	return fitted.truncated;
+}
+
+/**
+ * Pre-flight: indica quais elementos estouram mesmo no tamanho m�nimo.
+ * Inclui o bloco de verifica��o, que tem uma �rea reservada para a
+ * mensagem e o c�digo.
  */
 export async function preflightCertificateLayout(input: {
 	layout: unknown;
@@ -371,68 +320,68 @@ export async function preflightCertificateLayout(input: {
 	const layout = parseCertificateTemplateLayout(input.layout);
 	const results: { elementId: string; truncated: boolean }[] = [];
 
-	const fontCache = new Map<string, Awaited<ReturnType<typeof loader.getFontBytes>>>();
-	const getFont = async (family: string, weight: number) => {
-		const key = `${family}@${weight}`;
-		const cached = fontCache.get(key);
-		if (cached) return cached;
-		// Reusa o loader global (com cache em memória).
-		const bytes = await loader.getFontBytes(family, weight);
-		fontCache.set(key, bytes);
-		return bytes;
-	};
-
-	// Medição precisa exige a fonte embedada; usa measureText com bytes reais.
-	// Para evitar carregar o PDF, mede via loader + measureText com fonte temporária.
-	// Simplificação segura: usa a mesma lógica de layoutRichText com medida
-	// aproximada quando a fonte falha, mas marca como não-truncado.
 	const isLandscape = layout.page.orientation === "landscape";
 	const pageWidthPt = mmToPt(isLandscape ? 297 : 210);
 	const pageHeightPt = mmToPt(isLandscape ? 210 : 297);
 
 	for (const element of layout.elements) {
 		if (!element.enabled) continue;
-		if (element.type === "verification" || element.type === "image") {
-			continue;
-		}
-		const text = resolveCertificatePlaceholders(
-			element.type === "dynamic_field"
-				? `{{${element.field ?? ""}}}`
-				: element.content,
-			input,
-		);
-		if (!text) {
+		if (element.type === "image") {
 			results.push({ elementId: element.id, truncated: false });
 			continue;
 		}
-		const rect = {
-			width: element.w * pageWidthPt,
-			height: element.h * pageHeightPt,
-		};
 		try {
-			const normalBytes = await getFont(element.family, element.weight);
-			const boldBytes = await getFont(
-				element.family,
-				Math.max(700, Math.min(900, element.weight + 300)),
+			if (element.type === "verification") {
+				const rect = linkRects(pageWidthPt, pageHeightPt, element);
+				const showQr = element.showQr ?? true;
+				const qrSizePt = mmToPt(element.qrSizeMm ?? 15);
+				const messageWidth = showQr
+					? Math.max(0, rect.width - qrSizePt - mmToPt(2))
+					: rect.width;
+				const size = Math.max(7, element.fontSizePt);
+				const message = resolveCertificatePlaceholders(
+					element.message ?? "",
+					input,
+				);
+				const truncated = message
+					? await measureBlock({
+							text: message,
+							family: element.family,
+							weight: element.weight,
+							size,
+							minSize: 7,
+							maxWidth: messageWidth,
+							maxHeight: Math.max(0, rect.height - size * 1.8),
+							maxLines: element.maxLines,
+						})
+					: false;
+				results.push({ elementId: element.id, truncated });
+				continue;
+			}
+
+			const text = resolveCertificatePlaceholders(
+				element.type === "dynamic_field"
+					? `{{${element.field ?? ""}}}`
+					: element.type === "verification_code"
+						? "{{code}}"
+						: element.content,
+				input,
 			);
-			// measureText precisa de fontes do PDF; como aqui só temos bytes,
-			// usa aproximação proporcional calibrada (mesma do preview).
-			// O render final continua sendo a fonte da verdade.
-			void normalBytes;
-			void boldBytes;
-			const avgChar = element.weight >= 600 ? 0.58 : 0.53;
-			const measure = (word: string, bold: boolean, size: number) =>
-				word.length * size * (bold ? avgChar + 0.05 : avgChar);
-			const fitted = layoutRichText({
+			if (!text) {
+				results.push({ elementId: element.id, truncated: false });
+				continue;
+			}
+			const truncated = await measureBlock({
 				text,
-				size: Math.max(element.minFontSizePt, element.fontSizePt),
+				family: element.family,
+				weight: element.weight,
+				size: element.fontSizePt,
 				minSize: element.minFontSizePt,
-				maxWidth: rect.width,
-				maxHeight: rect.height,
+				maxWidth: element.w * pageWidthPt,
+				maxHeight: element.h * pageHeightPt,
 				maxLines: element.maxLines,
-				measure,
 			});
-			results.push({ elementId: element.id, truncated: fitted.truncated });
+			results.push({ elementId: element.id, truncated });
 		} catch {
 			results.push({ elementId: element.id, truncated: false });
 		}
@@ -511,7 +460,7 @@ export async function renderCertificatePdf(input: {
 				? Math.max(0, rect.width - qrSizePt - mmToPt(2))
 				: rect.width;
 			const font = await getFont(
-				element.family,
+				element.family.trim() || "Poppins",
 				element.weight >= 600 ? 700 : 400,
 			);
 			const size = Math.max(7, element.fontSizePt);
