@@ -25,6 +25,7 @@
 		"email:dev": "email dev --dir ./notifications/emails --port 3001",
 		"email:preview": "tsx ./notifications/preview.ts",
 		"backfill:short-ids": "tsx ./scripts/backfill-short-ids.ts",
+		"backfill:reception": "tsx ./scripts/backfill-reception-credit.ts",
 		"normalize:user-names": "tsx ./scripts/normalize-user-names.ts",
 		"lint": "oxlint --type-aware",
 		"fmt": "oxfmt",

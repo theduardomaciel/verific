@@ -141,6 +141,13 @@
 			"when": 1793390106096,
 			"tag": "0019_inclusive_event_end",
 			"breakpoints": true
+		},
+		{
+			"idx": 20,
+			"version": "7",
+			"when": 1793890486214,
+			"tag": "0020_clear_goblin_queen",
+			"breakpoints": true
 		}
 	]
 }
