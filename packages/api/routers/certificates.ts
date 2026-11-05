@@ -153,6 +153,31 @@ export const certificatesRouter = createTRPCRouter({
 			});
 		}),
 
+	listCertificateActivities: protectedProcedure
+		.input(z.object({ projectId: z.uuid() }))
+		.query(async ({ input, ctx }) => {
+			await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			return db.query.activity.findMany({
+				where: eq(project.id, input.projectId),
+				columns: {
+					id: true,
+					name: true,
+					category: true,
+					workload: true,
+				},
+				with: {
+					sessions: {
+						columns: { id: true, startsAt: true, endsAt: true },
+					},
+				},
+				orderBy: (row, { asc }) => [asc(row.name)],
+			});
+		}),
+
 	listCertificates: protectedProcedure
 		.input(
 			z.object({

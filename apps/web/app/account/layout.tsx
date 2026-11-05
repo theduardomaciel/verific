@@ -11,6 +11,7 @@ import { getCachedAccountProjects } from "@/lib/trpc/server";
 
 const ACCOUNT_LINKS = [
 	{ href: "", label: "Projetos" },
+	{ href: "/certificates", label: "Certificados" },
 	{ href: "/settings", label: "Configurações" },
 ];
 
