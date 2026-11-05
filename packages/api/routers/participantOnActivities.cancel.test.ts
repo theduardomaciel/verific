@@ -35,6 +35,7 @@ vi.mock("@verific/drizzle", () => ({
 		query: {
 			activity: { findFirst: findActivity },
 			participant: { findFirst: findParticipant },
+			project: { findFirst: async () => ({ isArchived: false }) },
 		},
 		transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
 	},

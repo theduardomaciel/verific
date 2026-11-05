@@ -24,7 +24,11 @@ import {
  * Everything else is blocked by the centralized middleware in `trpc.ts`.
  * Auth/account mutations have no `projectId` and are not event-scoped.
  */
-const ARCHIVE_FREEZE_ALLOWED_PATHS = new Set(["setProjectArchived"]);
+const ARCHIVE_FREEZE_ALLOWED_PATHS = new Set([
+	"setProjectArchived",
+	// Visitas ao perfil são telemetria pública, não alteram dados do evento.
+	"recordProfileVisit",
+]);
 const ARCHIVE_FREEZE_ALLOWED_PREFIXES = ["certificates."];
 
 export function isArchiveFreezeAllowed(path: string): boolean {

@@ -187,8 +187,9 @@ describe("activities: só a organização do evento altera", () => {
 				participantsIdsToAdd: [SELF_PARTICIPANT, SELF_PARTICIPANT],
 			}),
 		).rejects.toThrow("chegou à inscrição");
-		// Auto-inscrição: não passa pela checagem de organizador
-		expect(findProject).not.toHaveBeenCalled();
+		// Auto-inscrição: não passa pela checagem de organizador. O único
+		// findProject é o gate de arquivamento do middleware.
+		expect(findProject).toHaveBeenCalledTimes(1);
 	});
 
 	it("aceita palestrante repetido uma vez só", () => {
