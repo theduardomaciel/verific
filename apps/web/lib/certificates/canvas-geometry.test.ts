@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+
+import { DEFAULT_VERIFICATION_MESSAGE } from "@verific/drizzle/certificate-template";
+
+import {
+	CERT_PAD,
+	CERT_PAGE_WIDTH_PT,
+	certificateOverlayGeometry,
+	elementRawText,
+} from "./canvas-geometry";
+
+const base = {
+	id: "el",
+	enabled: true,
+	x: 0,
+	y: 0,
+	w: 0.2,
+	h: 0.1,
+	align: "left" as const,
+	anchor: "top" as const,
+	family: "Poppins",
+	fontSizePt: 12,
+	minFontSizePt: 8,
+	weight: 400,
+	color: "#111111",
+	maxLines: 3,
+	lineHeight: 1.3,
+	overflow: "ellipsis" as const,
+	content: "",
+	qrCorner: "bottom-right" as const,
+};
+
+describe("elementRawText", () => {
+	it("usa a mensagem padrão quando a verificação está vazia", () => {
+		expect(
+			elementRawText({ ...base, type: "verification", message: "  " }),
+		).toBe(DEFAULT_VERIFICATION_MESSAGE);
+	});
+
+	it("preserva a mensagem de verificação existente", () => {
+		expect(
+			elementRawText({
+				...base,
+				type: "verification",
+				message: "Acesse {{verification_url}}",
+			}),
+		).toBe("Acesse {{verification_url}}");
+	});
+
+	it("devolve placeholders dos campos dinâmicos", () => {
+		expect(
+			elementRawText({
+				...base,
+				type: "dynamic_field",
+				field: "participant_name",
+			}),
+		).toBe("{{participant_name}}");
+	});
+});
+
+describe("certificateOverlayGeometry", () => {
+	it("converte a posição da página para % do contêiner", () => {
+		const geometry = certificateOverlayGeometry({
+			x: 0.1,
+			y: 0.2,
+			w: 0.3,
+			h: 0.1,
+			fontSizePt: 12,
+		});
+		const total = 1 + CERT_PAD * 2;
+		expect(geometry.left).toBe(`${((CERT_PAD + 0.1) / total) * 100}%`);
+		expect(geometry.top).toBe(`${((CERT_PAD + 0.2) / total) * 100}%`);
+		expect(geometry.width).toBe(`${(0.3 / total) * 100}%`);
+		expect(geometry.minHeight).toBe(`${(0.1 / total) * 100}%`);
+	});
+
+	it("converte o tamanho da fonte para cqw", () => {
+		const geometry = certificateOverlayGeometry({
+			x: 0,
+			y: 0,
+			w: 1,
+			h: 1,
+			fontSizePt: 12,
+		});
+		const expected = (12 / ((1 + CERT_PAD * 2) * CERT_PAGE_WIDTH_PT)) * 100;
+		expect(geometry.fontSizeCqw).toBe(`${expected}cqw`);
+	});
+});

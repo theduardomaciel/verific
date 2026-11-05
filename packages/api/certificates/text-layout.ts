@@ -38,6 +38,10 @@ export interface TextLayoutInput {
 	maxLines: number;
 	/** Multiplicador de altura de linha. Padrão: 1.3 (mesmo do PDF). */
 	lineHeight?: number;
+	/** Margem horizontal de segurança, na unidade de maxWidth. */
+	widthSafety?: number;
+	/** "ellipsis" para no mínimo e corta; "shrink" reduz até o piso. */
+	overflow?: "ellipsis" | "shrink";
 	measure: TextMeasure;
 }
 
@@ -51,6 +55,10 @@ export interface TextLayoutResult {
 }
 
 export const CERTIFICATE_LINE_HEIGHT = 1.3;
+/** Piso absoluto do modo shrink, antes de truncar. */
+export const CERTIFICATE_MIN_SHRINK_PT = 4;
+/** Folga horizontal para evitar corte de antialiasing no SVG/PDF. */
+export const CERTIFICATE_WIDTH_SAFETY_PT = 0.75;
 
 /** Separa `**negrito**` em runs. */
 export function parseBoldRuns(text: string): RichRun[] {
@@ -188,20 +196,29 @@ export function layoutCertificateText(
 ): TextLayoutResult {
 	const lineHeight = input.lineHeight ?? CERTIFICATE_LINE_HEIGHT;
 	const measure = input.measure;
+	const maxWidth = Math.max(
+		0,
+		input.maxWidth - (input.widthSafety ?? CERTIFICATE_WIDTH_SAFETY_PT),
+	);
+	const effective: TextLayoutInput = { ...input, maxWidth };
 	const heightFor = (lineCount: number, size: number) =>
 		lineCount * size * lineHeight;
+	const shrinkFloor =
+		input.overflow === "shrink"
+			? Math.min(input.minSize, CERTIFICATE_MIN_SHRINK_PT)
+			: input.minSize;
 
-	let size = Math.max(input.minSize, input.size);
-	let lines = buildLines(input, size, measure);
+	let size = Math.max(shrinkFloor, input.size);
+	let lines = buildLines(effective, size, measure);
 
 	const overflows = () =>
 		lines.length > input.maxLines ||
 		heightFor(lines.length, size) > input.maxHeight + 1e-6 ||
-		lines.some((line) => !lineFitsWidth(line, input.maxWidth));
+		lines.some((line) => !lineFitsWidth(line, maxWidth));
 
-	while (size > input.minSize && overflows()) {
-		size = Math.max(input.minSize, Math.round((size - 0.5) * 10) / 10);
-		lines = buildLines(input, size, measure);
+	while (size > shrinkFloor && overflows()) {
+		size = Math.max(shrinkFloor, Math.round((size - 0.5) * 10) / 10);
+		lines = buildLines(effective, size, measure);
 	}
 
 	let truncated = false;
@@ -218,9 +235,9 @@ export function layoutCertificateText(
 	}
 
 	lines = lines.map((line) => {
-		if (lineFitsWidth(line, input.maxWidth)) return line;
+		if (lineFitsWidth(line, maxWidth)) return line;
 		truncated = true;
-		return ellipsizeLine(line, { ...input, size });
+		return ellipsizeLine(line, { ...effective, size });
 	});
 
 	if (truncated && lines.length > 0) {
@@ -228,14 +245,14 @@ export function layoutCertificateText(
 		const last = lines[index]!;
 		if (!last.runs.some((run) => run.text.endsWith("…"))) {
 			const ellipsisWidth = input.measure("…", false, size);
-			if (last.width + ellipsisWidth <= input.maxWidth + 1e-6) {
+			if (last.width + ellipsisWidth <= maxWidth + 1e-6) {
 				last.runs = [
 					...last.runs,
 					{ text: "…", bold: false, width: ellipsisWidth },
 				];
 				last.width += ellipsisWidth;
 			} else {
-				lines[index] = ellipsizeLine(last, { ...input, size });
+				lines[index] = ellipsizeLine(last, { ...effective, size });
 			}
 		}
 	}

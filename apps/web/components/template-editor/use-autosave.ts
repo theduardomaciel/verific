@@ -70,7 +70,7 @@ export function useAutosave(input: {
 					);
 					setStatus("error");
 				});
-		}, input.delayMs ?? 1200);
+		}, input.delayMs ?? 30_000);
 		return () => clearTimeout(timer);
 		// oxlint-disable-next-line react-hooks/exhaustive-deps -- revision/dirty/delay disparam; callbacks via refs.
 	}, [input.dirty, input.revision, input.delayMs]);

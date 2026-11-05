@@ -3,15 +3,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
+	Braces,
 	ChevronDown,
 	Eye,
 	EyeOff,
+	Image as ImageIcon,
 	Plus,
 	Printer,
+	QrCode,
 	Redo2,
 	RotateCcw,
 	Save,
 	Trash2,
+	Type,
 	Undo2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -864,6 +868,7 @@ export function BadgeEditor({
 											fieldLabels={fieldLabels}
 											selectedIds={selection.selectedIds}
 											onSelect={selection.select}
+											onSelectMany={selection.set}
 											onContextMenu={(_event, id) => {
 												if (
 													id &&
@@ -881,9 +886,10 @@ export function BadgeEditor({
 									</div>
 								</SelectionContextMenu>
 								<p className="text-muted-foreground mt-2 text-xs">
-									Arraste para mover/redimensionar. Setas
-									movem 1mm (Shift: 5mm). Clique fora para
-									desselecionar.
+									Arraste para mover/redimensionar. Arraste
+									no vazio para selecionar vários; Shift
+									adiciona à seleção. Setas movem 1mm (Shift:
+									5mm).
 								</p>
 							</CardContent>
 						</Card>
@@ -1212,6 +1218,17 @@ export function BadgeEditor({
 											<EyeOff className="size-4" />
 										)}
 									</button>
+									{item.kind === "text" ? (
+										item.source ? (
+											<Braces className="text-muted-foreground size-3.5 shrink-0" />
+										) : (
+											<Type className="text-muted-foreground size-3.5 shrink-0" />
+										)
+									) : item.kind === "qr" ? (
+										<QrCode className="text-muted-foreground size-3.5 shrink-0" />
+									) : (
+										<ImageIcon className="text-muted-foreground size-3.5 shrink-0" />
+									)}
 									<button
 										className="flex-1 text-left"
 										onClick={(event) =>
