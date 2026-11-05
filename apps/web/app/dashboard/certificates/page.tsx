@@ -82,6 +82,19 @@ export default function CertificatesPage() {
 		},
 	});
 
+	const reissue = trpc.reissueCertificate.useMutation({
+		onSuccess: async () => {
+			await Promise.all([
+				utils.listCertificates.invalidate(),
+				utils.getCertificateIssuancePreview.invalidate(),
+			]);
+			toast.success("Certificado reemitido.");
+		},
+		onError: (error) => {
+			toast.error(error.message || "Não foi possível reemitir.");
+		},
+	});
+
 	const candidates = preview.data?.candidates ?? [];
 	const eligible = useMemo(
 		() => candidates.filter((candidate) => candidate.eligible),
@@ -398,6 +411,28 @@ export default function CertificatesPage() {
 										>
 											Baixar
 										</a>
+										<button
+											type="button"
+											className="text-primary underline"
+											onClick={() => {
+												const name = window.prompt(
+													"Nome corrigido (deixe vazio para manter):",
+													certificate.snapshot
+														.holderName,
+												);
+												if (name === null) return;
+												reissue.mutate({
+													projectId,
+													certificateId:
+														certificate.id,
+													holderName:
+														name.trim() ||
+														undefined,
+												});
+											}}
+										>
+											Reemitir
+										</button>
 										<button
 											type="button"
 											className="text-destructive underline"

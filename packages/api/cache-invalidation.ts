@@ -272,6 +272,22 @@ export const mutationCacheRules: Record<string, MutationCacheRule> = {
 		},
 	},
 
+	reissueCertificate: {
+		snapshot: async (input) => {
+			const id = readString(input, "certificateId");
+			if (!id) return undefined;
+			const row = await db.query.eventCertificate.findFirst({
+				where: eq(eventCertificate.id, id),
+				columns: { code: true },
+			});
+			return { code: row?.code };
+		},
+		tags: ({ snapshot }) => {
+			const code = readString(snapshot, "code");
+			return [code ? certificateVerificationTag(code) : undefined];
+		},
+	},
+
 	revokeCertificate: {
 		snapshot: async (input) => {
 			const id = readString(input, "certificateId");
