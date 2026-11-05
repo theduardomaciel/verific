@@ -6,16 +6,21 @@ import {
 	AlertTriangle,
 	Archive,
 	ArchiveRestore,
+	Award,
 	Ban,
 	CalendarCheck,
 	CalendarX,
 	CheckCircle2,
 	Clock,
+	Download,
+	FileBadge,
 	ListOrdered,
 	LogOut,
 	Pencil,
+	RefreshCw,
 	ScanLine,
 	Search,
+	Settings2,
 	UserCog,
 	UserMinus,
 	UserPlus,
@@ -81,6 +86,28 @@ const TYPE_META: Record<
 	"project.unarchived": {
 		label: "Arquivamento revertido",
 		icon: ArchiveRestore,
+	},
+	"certificate.settings_changed": {
+		label: "Configurações de certificados alteradas",
+		icon: Settings2,
+	},
+	"certificate.template_published": {
+		label: "Modelo de certificado publicado",
+		icon: FileBadge,
+	},
+	"certificate.issued": { label: "Certificados emitidos", icon: Award },
+	"certificate.revoked": { label: "Certificado revogado", icon: Ban },
+	"certificate.reissued": {
+		label: "Certificado reemitido",
+		icon: RefreshCw,
+	},
+	"certificate.bulk_export": {
+		label: "Exportação de certificados",
+		icon: Download,
+	},
+	"certificate.backfill_run": {
+		label: "Backfill de recepção",
+		icon: Clock,
 	},
 };
 

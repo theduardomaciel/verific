@@ -1,6 +1,7 @@
 import { activitiesRouter } from "./routers/activities";
 import { availabilityRouter } from "./routers/availability";
 import { badgesRouter } from "./routers/badges";
+import { certificatesRouter } from "./routers/certificates";
 import { formsRouter } from "./routers/forms";
 import { gamificationRouter } from "./routers/gamification";
 import { logsRouter } from "./routers/logs";
@@ -22,6 +23,7 @@ export const appRouter = mergeRouters(
 	activitiesRouter,
 	availabilityRouter,
 	badgesRouter,
+	certificatesRouter,
 	usersRouter,
 	projectsRouter,
 	participantsRouter,

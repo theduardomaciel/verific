@@ -1,0 +1,527 @@
+"use client";
+
+import { useState } from "react";
+
+import { toast } from "sonner";
+
+import {
+	CERTIFICATE_MODALITY_LABELS,
+	parseCertificateSettings,
+	type CertificateSettings,
+} from "@verific/drizzle/certificate-settings";
+
+import { Button } from "@/components/ui/button";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+
+import { useDashboard } from "@/components/dashboard/dashboard-context";
+
+import { trpc } from "@/lib/trpc/react";
+
+function Section({
+	title,
+	description,
+	children,
+}: {
+	title: string;
+	description?: string;
+	children: React.ReactNode;
+}) {
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>{title}</CardTitle>
+				{description ? (
+					<CardDescription>{description}</CardDescription>
+				) : null}
+			</CardHeader>
+			<CardContent className="flex flex-col gap-4">
+				{children}
+			</CardContent>
+		</Card>
+	);
+}
+
+function Field({
+	label,
+	hint,
+	children,
+}: {
+	label: string;
+	hint?: string;
+	children: React.ReactNode;
+}) {
+	return (
+		<div className="flex flex-col gap-1.5">
+			<Label>{label}</Label>
+			{children}
+			{hint ? (
+				<p className="text-muted-foreground text-xs">{hint}</p>
+			) : null}
+		</div>
+	);
+}
+
+export default function CertificateSettingsPage() {
+	const { projectId } = useDashboard();
+	const query = trpc.getCertificateSettings.useQuery({ projectId });
+
+	if (query.isPending) {
+		return (
+			<div className="flex flex-col gap-4">
+				<Skeleton className="h-40 w-full" />
+				<Skeleton className="h-40 w-full" />
+			</div>
+		);
+	}
+
+	if (query.isError || !query.data) {
+		return (
+			<p className="text-muted-foreground text-sm">
+				Não foi possível carregar as configurações de certificados.
+			</p>
+		);
+	}
+
+	return (
+		<CertificateSettingsForm
+			key={projectId}
+			projectId={projectId}
+			initial={parseCertificateSettings(query.data.settings)}
+		/>
+	);
+}
+
+function CertificateSettingsForm({
+	projectId,
+	initial,
+}: {
+	projectId: string;
+	initial: CertificateSettings;
+}) {
+	const utils = trpc.useUtils();
+	const [settings, setSettings] = useState<CertificateSettings>(initial);
+
+	const save = trpc.updateCertificateSettings.useMutation({
+		onSuccess: async () => {
+			await utils.getCertificateSettings.invalidate({ projectId });
+			toast.success("Configurações de certificados salvas.");
+		},
+		onError: (error) => {
+			toast.error(error.message || "Não foi possível salvar.");
+		},
+	});
+
+	const update = <K extends keyof CertificateSettings>(
+		key: K,
+		value: CertificateSettings[K],
+	) => setSettings((current) => ({ ...current, [key]: value }));
+
+	const updateIssuer = <K extends keyof CertificateSettings["issuer"]>(
+		key: K,
+		value: CertificateSettings["issuer"][K],
+	) =>
+		setSettings((current) => ({
+			...current,
+			issuer: { ...current.issuer, [key]: value },
+		}));
+
+	const updateReception = <K extends keyof CertificateSettings["reception"]>(
+		key: K,
+		value: CertificateSettings["reception"][K],
+	) =>
+		setSettings((current) => ({
+			...current,
+			reception: { ...current.reception, [key]: value },
+		}));
+
+	const updateMinimum = <
+		K extends keyof CertificateSettings["minimumWorkload"],
+	>(
+		key: K,
+		value: CertificateSettings["minimumWorkload"][K],
+	) =>
+		setSettings((current) => ({
+			...current,
+			minimumWorkload: { ...current.minimumWorkload, [key]: value },
+		}));
+
+	return (
+		<div className="flex flex-col gap-6">
+			<div>
+				<h2 className="text-2xl font-semibold">Certificados</h2>
+				<p className="text-muted-foreground text-sm">
+					Defina o emissor, a carga da recepção, a regra de carga
+					mínima e o que aparece na verificação pública.
+				</p>
+			</div>
+
+			<Section
+				title="Emissor"
+				description="Usado no texto inicial dos modelos e na página de verificação."
+			>
+				<Field label="Instituição emissora">
+					<Input
+						value={settings.issuer.institution}
+						onChange={(event) =>
+							updateIssuer("institution", event.target.value)
+						}
+						placeholder="Instituto de Computação da Universidade Federal de Alagoas (UFAL)"
+					/>
+				</Field>
+				<div className="grid gap-4 sm:grid-cols-3">
+					<Field
+						label="Artigo"
+						hint="O, A ou vazio (texto editável)."
+					>
+						<select
+							className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+							value={settings.issuer.institutionArticle}
+							onChange={(event) =>
+								updateIssuer(
+									"institutionArticle",
+									event.target.value as "O" | "A" | "",
+								)
+							}
+						>
+							<option value="O">O</option>
+							<option value="A">A</option>
+							<option value="">—</option>
+						</select>
+					</Field>
+					<Field label="Edição">
+						<Input
+							value={settings.issuer.edition ?? ""}
+							onChange={(event) =>
+								updateIssuer(
+									"edition",
+									event.target.value || null,
+								)
+							}
+							placeholder="8ª"
+						/>
+					</Field>
+					<Field label="Sigla">
+						<Input
+							value={settings.issuer.acronym ?? ""}
+							onChange={(event) =>
+								updateIssuer(
+									"acronym",
+									event.target.value || null,
+								)
+							}
+							placeholder="Secomp"
+						/>
+					</Field>
+				</div>
+				<Field label="Modalidade">
+					<select
+						className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+						value={settings.issuer.modality}
+						onChange={(event) =>
+							updateIssuer(
+								"modality",
+								event.target
+									.value as CertificateSettings["issuer"]["modality"],
+							)
+						}
+					>
+						{Object.entries(CERTIFICATE_MODALITY_LABELS).map(
+							([value, label]) => (
+								<option key={value} value={value}>
+									{label}
+								</option>
+							),
+						)}
+					</select>
+				</Field>
+			</Section>
+
+			<Section
+				title="Crédito de recepção"
+				description="Somado à carga das atividades assistidas. No modo fixo, cada dia vale X minutos com check-in ou presença em atividade."
+			>
+				<Field label="Modo">
+					<select
+						className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+						value={settings.reception.mode}
+						onChange={(event) =>
+							updateReception(
+								"mode",
+								event.target.value as "fixed" | "periods",
+							)
+						}
+					>
+						<option value="fixed">Fixo por dia</option>
+						<option value="periods">Por período</option>
+					</select>
+				</Field>
+
+				{settings.reception.mode === "fixed" ? (
+					<Field
+						label="Minutos por dia"
+						hint="0 desativa o crédito de recepção."
+					>
+						<Input
+							type="number"
+							min={0}
+							value={settings.reception.fixedMinutesPerDay}
+							onChange={(event) =>
+								updateReception(
+									"fixedMinutesPerDay",
+									Number(event.target.value),
+								)
+							}
+						/>
+					</Field>
+				) : (
+					<div className="flex flex-col gap-3">
+						{settings.reception.periods.map((period, index) => (
+							<div
+								key={period.id}
+								className="grid gap-2 rounded-md border p-3 sm:grid-cols-5"
+							>
+								<Field label="Rótulo">
+									<Input
+										value={period.label}
+										onChange={(event) => {
+											const periods = [
+												...settings.reception.periods,
+											];
+											periods[index] = {
+												...period,
+												label: event.target.value,
+											};
+											updateReception("periods", periods);
+										}}
+									/>
+								</Field>
+								<Field label="Início">
+									<Input
+										type="time"
+										value={period.start}
+										onChange={(event) => {
+											const periods = [
+												...settings.reception.periods,
+											];
+											periods[index] = {
+												...period,
+												start: event.target.value,
+											};
+											updateReception("periods", periods);
+										}}
+									/>
+								</Field>
+								<Field label="Fim">
+									<Input
+										type="time"
+										value={period.end}
+										onChange={(event) => {
+											const periods = [
+												...settings.reception.periods,
+											];
+											periods[index] = {
+												...period,
+												end: event.target.value,
+											};
+											updateReception("periods", periods);
+										}}
+									/>
+								</Field>
+								<Field label="Minutos">
+									<Input
+										type="number"
+										min={0}
+										value={period.minutes}
+										onChange={(event) => {
+											const periods = [
+												...settings.reception.periods,
+											];
+											periods[index] = {
+												...period,
+												minutes: Number(
+													event.target.value,
+												),
+											};
+											updateReception("periods", periods);
+										}}
+									/>
+								</Field>
+								<Button
+									type="button"
+									variant="outline"
+									className="self-end"
+									onClick={() =>
+										updateReception(
+											"periods",
+											settings.reception.periods.filter(
+												(item) => item.id !== period.id,
+											),
+										)
+									}
+								>
+									Remover
+								</Button>
+							</div>
+						))}
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() =>
+								updateReception("periods", [
+									...settings.reception.periods,
+									{
+										id: crypto.randomUUID(),
+										label: `Período ${settings.reception.periods.length + 1}`,
+										start: "08:00",
+										end: "12:00",
+										minutes: 30,
+									},
+								])
+							}
+						>
+							Adicionar período
+						</Button>
+					</div>
+				)}
+			</Section>
+
+			<Section
+				title="Carga mínima"
+				description="Aplicada apenas ao certificado de participação do evento inteiro."
+			>
+				<div className="flex items-center gap-3">
+					<Switch
+						checked={settings.minimumWorkload.enabled}
+						onCheckedChange={(checked) =>
+							updateMinimum("enabled", checked)
+						}
+					/>
+					<div>
+						<p className="text-sm font-medium">
+							Exigir carga mínima para emitir
+						</p>
+						<p className="text-muted-foreground text-xs">
+							Desativado por padrão.
+						</p>
+					</div>
+				</div>
+				{settings.minimumWorkload.enabled ? (
+					<>
+						<Field label="Carga mínima (minutos)">
+							<Input
+								type="number"
+								min={1}
+								value={settings.minimumWorkload.minutes}
+								onChange={(event) =>
+									updateMinimum(
+										"minutes",
+										Number(event.target.value),
+									)
+								}
+							/>
+						</Field>
+						<div className="flex items-center gap-3">
+							<Switch
+								checked={settings.minimumWorkload.notify}
+								onCheckedChange={(checked) =>
+									updateMinimum("notify", checked)
+								}
+							/>
+							<p className="text-sm">
+								Enviar e-mail neutro para quem não atingir o
+								mínimo
+							</p>
+						</div>
+					</>
+				) : null}
+			</Section>
+
+			<Section
+				title="Verificação pública"
+				description="A página de verificação mostra apenas os campos permitidos."
+			>
+				<Field label="Nome do titular">
+					<select
+						className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+						value={settings.publicPage.nameMode}
+						onChange={(event) =>
+							setSettings((current) => ({
+								...current,
+								publicPage: {
+									...current.publicPage,
+									nameMode: event.target.value as
+										| "full"
+										| "masked",
+								},
+							}))
+						}
+					>
+						<option value="full">Nome completo</option>
+						<option value="masked">Nome mascarado</option>
+					</select>
+				</Field>
+			</Section>
+
+			<Section
+				title="Certificados por atividade"
+				description="Monitores e palestrantes podem receber um certificado por atividade ou um agregado."
+			>
+				<div className="grid gap-4 sm:grid-cols-2">
+					<Field label="Palestrantes">
+						<select
+							className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+							value={settings.speakerMode}
+							onChange={(event) =>
+								update(
+									"speakerMode",
+									event.target.value as
+										| "aggregate"
+										| "per_activity",
+								)
+							}
+						>
+							<option value="aggregate">Agregado</option>
+							<option value="per_activity">Por atividade</option>
+						</select>
+					</Field>
+					<Field label="Monitores">
+						<select
+							className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+							value={settings.monitorMode}
+							onChange={(event) =>
+								update(
+									"monitorMode",
+									event.target.value as
+										| "aggregate"
+										| "per_activity",
+								)
+							}
+						>
+							<option value="aggregate">Agregado</option>
+							<option value="per_activity">Por atividade</option>
+						</select>
+					</Field>
+				</div>
+			</Section>
+
+			<div className="flex justify-end">
+				<Button
+					disabled={save.isPending}
+					onClick={() => save.mutate({ projectId, settings })}
+				>
+					{save.isPending ? "Salvando…" : "Salvar configurações"}
+				</Button>
+			</div>
+		</div>
+	);
+}
