@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
@@ -7,6 +8,7 @@ import {
 	formatDateRange,
 	formatWorkloadMinutes,
 } from "@verific/api/certificates/format";
+import { checkVerificationRateLimit } from "@verific/api/certificates/rate-limit";
 import { DEFAULT_TIME_ZONE, formatInstant } from "@verific/drizzle/time";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +37,36 @@ export default async function ValidateResultPage({
 	params: Promise<{ code: string }>;
 }) {
 	const { code } = await params;
+	const headerList = await headers();
+	const ip =
+		headerList.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+	const rate = await checkVerificationRateLimit(`verify:${ip}`);
+	if (!rate.success) {
+		return (
+			<main className="container-p flex min-h-dvh w-full items-center justify-center py-16">
+				<Card className="w-full max-w-xl">
+					<CardHeader>
+						<CardTitle className="flex items-center gap-2">
+							<AlertTriangle className="h-5 w-5 text-amber-600" />
+							Muitas tentativas
+						</CardTitle>
+					</CardHeader>
+					<CardContent className="text-muted-foreground flex flex-col gap-4 text-sm">
+						<p>
+							Aguarde alguns instantes antes de verificar outro
+							código.
+						</p>
+						<Link
+							className="text-primary underline"
+							href="/validar"
+						>
+							Voltar
+						</Link>
+					</CardContent>
+				</Card>
+			</main>
+		);
+	}
 	const result = await getPublicCertificate(code);
 
 	if (result.status === "invalid") {

@@ -18,6 +18,7 @@
 		"./project-access": "./lib/project-access.ts",
 		"./certificates/format": "./certificates/format.ts",
 		"./certificates/certificate-pdf": "./certificates/certificate-pdf.ts",
+		"./certificates/rate-limit": "./certificates/rate-limit.ts",
 		"./utils": "./utils.ts"
 	},
 	"scripts": {
@@ -41,6 +42,8 @@
 		"@libpdf/core": "0.5.2",
 		"@smithy/node-http-handler": "^4.12.1",
 		"@trpc/server": "^11.6.0",
+		"@upstash/ratelimit": "^2.2.0",
+		"@upstash/redis": "^1.41.0",
 		"@verific/auth": "workspace:*",
 		"@verific/badges": "workspace:*",
 		"@verific/drizzle": "workspace:*",
