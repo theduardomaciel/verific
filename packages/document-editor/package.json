@@ -1,5 +1,5 @@
 {
-	"name": "@verific/badges",
+	"name": "@verific/document-editor",
 	"version": "0.0.0",
 	"private": true,
 	"type": "module",
@@ -17,7 +17,8 @@
 		"./display-list": "./display-list.ts",
 		"./fonts": "./fonts.ts",
 		"./pdf-writer": "./pdf-writer.ts",
-		"./package.json": "./package.json"
+		"./package.json": "./package.json",
+		"./editor-geometry": "./editor-geometry.ts"
 	},
 	"scripts": {
 		"lint": "oxlint --type-aware",

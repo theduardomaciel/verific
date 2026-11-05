@@ -21,6 +21,12 @@ export interface PlaceholderOption {
 	label: string;
 }
 
+interface SuggestionState {
+	query: string;
+	trigger: "/" | "{{";
+	index: number;
+}
+
 interface RichTextEditorProps {
 	value: string;
 	onChange: (value: string) => void;
@@ -181,13 +187,14 @@ function RichPreview({
 	value: string;
 	labels: Map<string, string>;
 }) {
+	const lines = value.split("\n");
 	return (
 		<div className="bg-muted/30 min-h-24 rounded-md border p-3 text-sm whitespace-pre-wrap">
 			{value.trim() ? (
-				value.split("\n").map((line, index) => (
+				lines.map((line, index) => (
 					<span key={index}>
 						<PreviewInline text={line} labels={labels} />
-						{index < value.split("\n").length - 1 ? "\n" : null}
+						{index < lines.length - 1 ? "\n" : null}
 					</span>
 				))
 			) : (
@@ -217,6 +224,9 @@ export function RichTextEditor({
 	const savedRangeRef = useRef<Range | null>(null);
 	const [mode, setMode] = useState<"edit" | "preview">("edit");
 	const [placeholderPick, setPlaceholderPick] = useState("");
+	const [suggestions, setSuggestions] = useState<SuggestionState | null>(
+		null,
+	);
 	const labels = useMemo(
 		() =>
 			new Map(
@@ -282,39 +292,29 @@ export function RichTextEditor({
 		}
 	}, []);
 
+	const focusEditorEnd = useCallback(() => {
+		const editor = editorRef.current;
+		if (!editor) return;
+		editor.focus();
+		const selection = window.getSelection();
+		const range = document.createRange();
+		range.selectNodeContents(editor);
+		range.collapse(false);
+		selection?.removeAllRanges();
+		selection?.addRange(range);
+	}, []);
+
 	const insertText = (text: string) => {
 		const editor = editorRef.current;
 		if (!editor) return;
 		editor.focus();
-		if (!restoreRange()) {
-			const selection = window.getSelection();
-			const range = document.createRange();
-			range.selectNodeContents(editor);
-			range.collapse(false);
-			selection?.removeAllRanges();
-			selection?.addRange(range);
-		}
+		if (!restoreRange()) focusEditorEnd();
 		document.execCommand("insertText", false, text);
 		emitChange();
 		saveRange();
 	};
 
-	const insertPlaceholder = (key: string) => {
-		const editor = editorRef.current;
-		if (!editor) return;
-		editor.focus();
-		if (!restoreRange()) {
-			const selection = window.getSelection();
-			const range = document.createRange();
-			range.selectNodeContents(editor);
-			range.collapse(false);
-			selection?.removeAllRanges();
-			selection?.addRange(range);
-		}
-		const selection = window.getSelection();
-		if (!selection || selection.rangeCount === 0) return;
-		const range = selection.getRangeAt(0);
-		range.deleteContents();
+	const createChip = (key: string): HTMLSpanElement => {
 		const label = labels.get(key.toLowerCase()) ?? key;
 		const style = CHIP_STYLE(key);
 		const chip = document.createElement("span");
@@ -326,6 +326,19 @@ export function RichTextEditor({
 			"style",
 			`display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-weight:600;font-size:0.95em;background:${style.background};color:${style.color};border:${style.border};`,
 		);
+		return chip;
+	};
+
+	const insertPlaceholder = (key: string) => {
+		const editor = editorRef.current;
+		if (!editor) return;
+		editor.focus();
+		if (!restoreRange()) focusEditorEnd();
+		const selection = window.getSelection();
+		if (!selection || selection.rangeCount === 0) return;
+		const range = selection.getRangeAt(0);
+		range.deleteContents();
+		const chip = createChip(key);
 		const tail = document.createTextNode("\u200B");
 		range.insertNode(chip);
 		chip.after(tail);
@@ -338,23 +351,103 @@ export function RichTextEditor({
 		emitChange();
 	};
 
-	const wrapBold = () => {
+	const toggleBold = () => {
+		const editor = editorRef.current;
+		if (!editor) return;
+		editor.focus();
+		if (!restoreRange()) focusEditorEnd();
+		// `styleWithCSS=false` produz <b>/<strong> (o serializador entende os
+		// dois) em vez de styles inline, que não sobreviveriam ao snapshot.
+		document.execCommand("styleWithCSS", false, "false");
+		document.execCommand("bold", false);
+		emitChange();
+		saveRange();
+	};
+
+	const detectSuggestions = useCallback(() => {
 		const selection = window.getSelection();
-		const selected = selection?.toString() ?? "";
-		insertText(selected ? `**${selected}**` : "****");
-		if (!selected) {
-			const current = window.getSelection();
-			if (current && current.rangeCount > 0) {
-				const range = current.getRangeAt(0);
-				if (range.startContainer.nodeType === Node.TEXT_NODE) {
-					const offset = Math.max(0, range.startOffset - 2);
-					range.setStart(range.startContainer, offset);
-					range.collapse(true);
-					current.removeAllRanges();
-					current.addRange(range);
+		if (
+			!selection ||
+			!selection.isCollapsed ||
+			selection.rangeCount === 0
+		) {
+			setSuggestions(null);
+			return;
+		}
+		const range = selection.getRangeAt(0);
+		if (range.startContainer.nodeType !== Node.TEXT_NODE) {
+			setSuggestions(null);
+			return;
+		}
+		const before = (range.startContainer.textContent ?? "").slice(
+			0,
+			range.startOffset,
+		);
+		const braces = /\{\{([a-z0-9_:]*)$/i.exec(before);
+		const slash = /(?:^|\s)\/([a-z0-9_:]*)$/i.exec(before);
+		const match = braces ?? slash;
+		if (!match) {
+			setSuggestions(null);
+			return;
+		}
+		const query = (match[1] ?? "").toLowerCase();
+		setSuggestions((current) => ({
+			query,
+			trigger: braces ? "{{" : "/",
+			index: current?.query === query ? current.index : 0,
+		}));
+	}, []);
+
+	const filteredSuggestions = useMemo(() => {
+		if (!suggestions) return [] as PlaceholderOption[];
+		const query = suggestions.query;
+		return placeholders
+			.filter(
+				(item) =>
+					!query ||
+					item.key.toLowerCase().includes(query) ||
+					item.label.toLowerCase().includes(query),
+			)
+			.slice(0, 8);
+	}, [placeholders, suggestions]);
+
+	useEffect(() => {
+		if (!suggestions || filteredSuggestions.length === 0) return;
+		const panel = document.querySelector<HTMLElement>(
+			"[data-field-suggestions]",
+		);
+		panel
+			?.querySelector<HTMLElement>(
+				`[data-suggestion-index="${suggestions.index}"]`,
+			)
+			?.scrollIntoView({ block: "nearest" });
+	}, [suggestions, filteredSuggestions.length]);
+
+	const chooseSuggestion = (key: string) => {
+		const selection = window.getSelection();
+		const current = suggestions;
+		if (selection && selection.rangeCount > 0 && current) {
+			const range = selection.getRangeAt(0);
+			if (
+				range.startContainer.nodeType === Node.TEXT_NODE &&
+				range.collapsed
+			) {
+				const offset = range.startOffset;
+				const length = current.trigger.length + current.query.length;
+				const start = offset - length;
+				if (start >= 0) {
+					const del = document.createRange();
+					del.setStart(range.startContainer, start);
+					del.setEnd(range.startContainer, offset);
+					selection.removeAllRanges();
+					selection.addRange(del);
+					document.execCommand("delete");
+					saveRange();
 				}
 			}
 		}
+		setSuggestions(null);
+		insertPlaceholder(key);
 	};
 
 	const removeAdjacentChip = (direction: "back" | "forward"): boolean => {
@@ -372,7 +465,7 @@ export function RichTextEditor({
 		let candidate: Node | null = null;
 		if (container.nodeType === Node.TEXT_NODE) {
 			const text = container.textContent ?? "";
-			const onlyInvisible = /^​*$/.test(text);
+			const onlyInvisible = /^\u200B*$/.test(text);
 			if (
 				direction === "back" &&
 				(offset === 0 || (offset === text.length && onlyInvisible))
@@ -407,8 +500,38 @@ export function RichTextEditor({
 		const mod = event.metaKey || event.ctrlKey;
 		if (mod && event.key.toLowerCase() === "b") {
 			event.preventDefault();
-			wrapBold();
+			toggleBold();
 			return;
+		}
+		if (suggestions && filteredSuggestions.length > 0) {
+			if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+				event.preventDefault();
+				const direction = event.key === "ArrowDown" ? 1 : -1;
+				setSuggestions((current) =>
+					current
+						? {
+								...current,
+								index:
+									(current.index +
+										direction +
+										filteredSuggestions.length) %
+									filteredSuggestions.length,
+							}
+						: current,
+				);
+				return;
+			}
+			if (event.key === "Enter" || event.key === "Tab") {
+				event.preventDefault();
+				const item = filteredSuggestions[suggestions.index];
+				if (item) chooseSuggestion(item.key);
+				return;
+			}
+			if (event.key === "Escape") {
+				event.preventDefault();
+				setSuggestions(null);
+				return;
+			}
 		}
 		if (event.key === "Enter") {
 			event.preventDefault();
@@ -432,7 +555,12 @@ export function RichTextEditor({
 	};
 
 	const editorArea = (
-		<div className="relative">
+		<div
+			className={cn(
+				"relative",
+				previewMode === "tabs" && mode === "preview" && "hidden",
+			)}
+		>
 			<div
 				ref={editorRef}
 				contentEditable
@@ -446,17 +574,66 @@ export function RichTextEditor({
 					minHeightClassName,
 					className,
 				)}
-				onInput={emitChange}
+				onInput={() => {
+					emitChange();
+					detectSuggestions();
+				}}
 				onKeyDown={onKeyDown}
-				onKeyUp={saveRange}
-				onMouseUp={saveRange}
+				onKeyUp={() => {
+					saveRange();
+					detectSuggestions();
+				}}
+				onMouseUp={() => {
+					saveRange();
+					detectSuggestions();
+				}}
 				onFocus={saveRange}
+				onBlur={() => {
+					window.setTimeout(() => setSuggestions(null), 120);
+				}}
 				onPaste={onPaste}
 			/>
 			{!value ? (
 				<span className="text-muted-foreground pointer-events-none absolute top-2 left-3 text-sm">
 					{placeholder ?? "Digite o texto do certificado…"}
 				</span>
+			) : null}
+			{suggestions && filteredSuggestions.length > 0 ? (
+				<div
+					data-field-suggestions
+					className="bg-popover mt-1 max-h-60 overflow-auto rounded-md border shadow-md"
+					role="listbox"
+					aria-label="Campos disponíveis"
+				>
+					<div className="text-muted-foreground border-b px-3 py-1.5 text-xs">
+						Campos — digite para filtrar
+					</div>
+					{filteredSuggestions.map((item, index) => (
+						<button
+							key={item.key}
+							type="button"
+							data-suggestion-index={index}
+							role="option"
+							aria-selected={index === suggestions.index}
+							className={cn(
+								"flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-sm",
+								index === suggestions.index &&
+									"bg-accent text-accent-foreground",
+							)}
+							onMouseDown={(event) => event.preventDefault()}
+							onClick={() => chooseSuggestion(item.key)}
+						>
+							<span className="font-mono text-xs">
+								{"{{"}
+								{item.key}
+								{"}}"}
+							</span>
+							<span className="text-muted-foreground truncate text-xs">
+								{item.label}
+							</span>
+						</button>
+					))}
+				</div>
 			) : null}
 		</div>
 	);
@@ -470,7 +647,7 @@ export function RichTextEditor({
 					variant="ghost"
 					className="h-8 px-2"
 					onMouseDown={(event) => event.preventDefault()}
-					onClick={wrapBold}
+					onClick={toggleBold}
 					title="Negrito (Ctrl+B)"
 				>
 					<Bold className="size-4" />
@@ -505,7 +682,7 @@ export function RichTextEditor({
 					</SelectContent>
 				</Select>
 				<span className="text-muted-foreground hidden text-xs sm:inline">
-					Use negrito e campos; o restante é texto livre.
+					Digite / ou {"{{"} para campos
 				</span>
 				{previewMode === "tabs" ? (
 					<div className="ml-auto flex items-center gap-1">
@@ -531,26 +708,24 @@ export function RichTextEditor({
 				) : null}
 			</div>
 
+			{editorArea}
 			{previewMode === "tabs" && mode === "preview" ? (
 				<RichPreview value={value} labels={labels} />
-			) : (
-				<>
-					{editorArea}
-					{previewMode === "inline" ? (
-						<div className="flex flex-col gap-1">
-							<span className="text-muted-foreground text-xs font-medium">
-								Prévia
-							</span>
-							<RichPreview value={value} labels={labels} />
-						</div>
-					) : null}
-				</>
-			)}
+			) : null}
+			{previewMode === "inline" ? (
+				<div className="flex flex-col gap-1">
+					<span className="text-muted-foreground text-xs font-medium">
+						Prévia
+					</span>
+					<RichPreview value={value} labels={labels} />
+				</div>
+			) : null}
 
 			<p className="text-muted-foreground text-xs">
-				Campos aparecem como chips coloridos e são apagados por inteiro.
-				Use <code className="bg-muted rounded px-1">**texto**</code>{" "}
-				para negrito.
+				Digite <code className="bg-muted rounded px-1">/</code> ou{" "}
+				<code className="bg-muted rounded px-1">{"{{"}</code> para
+				inserir campos. Chips são apagados por inteiro. Negrito: botão
+				ou Ctrl+B.
 			</p>
 		</div>
 	);

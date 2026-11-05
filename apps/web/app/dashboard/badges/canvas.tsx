@@ -9,7 +9,7 @@ import {
 	type BadgeLayout,
 	type DisplayPrimitive,
 	type Guide,
-} from "@verific/badges";
+} from "@verific/document-editor";
 
 import { PrimitiveLayer } from "./preview";
 
@@ -31,8 +31,9 @@ interface Props {
 	/** Mesma display list da prévia/PDF (null enquanto as fontes carregam). */
 	primitives: DisplayPrimitive[] | null;
 	fieldLabels: Map<string, string>;
-	selectedId: string | null;
-	onSelect: (id: string | null) => void;
+	selectedIds: string[];
+	onSelect: (id: string | null, additive?: boolean) => void;
+	onContextMenu?: (event: React.MouseEvent, itemId: string | null) => void;
 	/** pushHistory=true snapshots undo before applying. */
 	onPatch: (fn: (draft: BadgeLayout) => void, pushHistory?: boolean) => void;
 	snap: SnapSettings;
@@ -259,8 +260,9 @@ export function BadgeCanvas({
 	sample,
 	primitives,
 	fieldLabels,
-	selectedId,
+	selectedIds,
 	onSelect,
+	onContextMenu,
 	onPatch,
 	snap,
 	showGrid,
@@ -311,6 +313,13 @@ export function BadgeCanvas({
 		handle: HandleKey | null = null,
 	) => {
 		if (e.button !== 0) return;
+		const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+		if (additive && id) {
+			e.preventDefault();
+			e.stopPropagation();
+			onSelect(id, true);
+			return;
+		}
 		e.stopPropagation();
 		const svg = svgRef.current;
 		svg?.setPointerCapture(e.pointerId);
@@ -334,7 +343,7 @@ export function BadgeCanvas({
 			startRect,
 			pushed: false,
 		};
-		onSelect(id);
+		onSelect(id, false);
 	};
 
 	const move = (e: React.PointerEvent) => {
@@ -493,7 +502,7 @@ export function BadgeCanvas({
 			onSelect(null);
 			return;
 		}
-		if (!selectedId) return;
+		if (selectedIds.length !== 1) return;
 		const step = e.shiftKey ? 5 : 1;
 		let dx = 0;
 		let dy = 0;
@@ -503,7 +512,7 @@ export function BadgeCanvas({
 		else if (e.key === "ArrowDown") dy = step;
 		else return;
 		e.preventDefault();
-		const id = selectedId;
+		const id = selectedIds[0]!;
 		onPatch((draft) => {
 			const item = draft.items.find((i) => i.id === id);
 			if (!item) return;
@@ -558,7 +567,10 @@ export function BadgeCanvas({
 	}
 
 	const enabledItems = layout.items.filter((i) => i.enabled);
-	const selectedItem = enabledItems.find((i) => i.id === selectedId) ?? null;
+	const selectedItem =
+		enabledItems.find(
+			(i) => selectedIds.length === 1 && i.id === selectedIds[0],
+		) ?? null;
 	// For QR codes, compute square rect (same logic as display-list)
 	const selectedAbs = selectedItem
 		? selectedItem.kind === "qr"
@@ -647,7 +659,11 @@ export function BadgeCanvas({
 			onPointerMove={move}
 			onPointerUp={end}
 			onPointerCancel={end}
-			onPointerDown={() => onSelect(null)}
+			onPointerDown={(event) => {
+				if (event.button !== 0) return;
+				onSelect(null);
+			}}
+			onContextMenu={(event) => onContextMenu?.(event, null)}
 			onKeyDown={onKeyDown}
 			// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- svg tem role="application" e trata setas do teclado; foco é funcional.
 			tabIndex={0}
@@ -781,7 +797,7 @@ export function BadgeCanvas({
 								};
 							})()
 						: absBase;
-				const selected = item.id === selectedId;
+				const selected = selectedIds.includes(item.id);
 				const hovered = item.id === hoverId && !selected;
 				const showLabel =
 					!primitives ||
@@ -792,6 +808,9 @@ export function BadgeCanvas({
 						key={item.id}
 						style={{ cursor: "move" }}
 						onPointerDown={(e) => begin(e, item.id, "move-item")}
+						onContextMenu={(event) =>
+							onContextMenu?.(event, item.id)
+						}
 						onPointerEnter={() => setHoverId(item.id)}
 						onPointerLeave={() =>
 							setHoverId((h) => (h === item.id ? null : h))
