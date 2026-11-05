@@ -22,6 +22,8 @@ export const PROJECT_PERMISSIONS = [
 	"participants.view",
 	/** Remover participantes do evento. */
 	"participants.manage",
+	/** Configurar modelos, emitir, reemitir e revogar certificados. */
+	"certificates.manage",
 	/** Credenciar na recepção e nas sessões (check-in/check-out). */
 	"reception.manage",
 	/** Operar a fila de espera (promover, remover, processar). */
@@ -63,6 +65,7 @@ export const PROJECT_ROLE_DEFAULTS: Record<
 		"activities.manage",
 		"participants.view",
 		"participants.manage",
+		"certificates.manage",
 		"reception.manage",
 		"waitlist.manage",
 		"ranking.manage",
@@ -97,6 +100,11 @@ export const PROJECT_PERMISSION_LABELS: Record<
 	"participants.manage": {
 		label: "Gerenciar participantes",
 		description: "Remover inscrições do evento.",
+	},
+	"certificates.manage": {
+		label: "Gerenciar certificados",
+		description:
+			"Configurar modelos, emitir, reemitir, revogar e exportar certificados.",
 	},
 	"reception.manage": {
 		label: "Recepção e credenciamento",
