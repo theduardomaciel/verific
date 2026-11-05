@@ -120,6 +120,7 @@ function CertificateSettingsForm({
 			toast.error(error.message || "Não foi possível salvar.");
 		},
 	});
+	const activities = trpc.listCertificateActivities.useQuery({ projectId });
 
 	const update = <K extends keyof CertificateSettings>(
 		key: K,
@@ -511,6 +512,46 @@ function CertificateSettingsForm({
 							<option value="per_activity">Por atividade</option>
 						</select>
 					</Field>
+				</div>
+
+				<div className="flex flex-col gap-2">
+					<Label>
+						Atividades que emitem certificado de participação
+					</Label>
+					<p className="text-muted-foreground text-xs">
+						Nenhuma por padrão. As horas continuam contando no
+						certificado geral do evento.
+					</p>
+					<div className="grid gap-2 sm:grid-cols-2">
+						{(activities.data ?? []).map((activity) => (
+							<label
+								key={activity.id}
+								className="flex items-center gap-2 text-sm"
+							>
+								<input
+									type="checkbox"
+									checked={settings.perActivityParticipantActivityIds.includes(
+										activity.id,
+									)}
+									onChange={(event) =>
+										update(
+											"perActivityParticipantActivityIds",
+											event.target.checked
+												? [
+														...settings.perActivityParticipantActivityIds,
+														activity.id,
+													]
+												: settings.perActivityParticipantActivityIds.filter(
+														(id) =>
+															id !== activity.id,
+													),
+										)
+									}
+								/>
+								{activity.name}
+							</label>
+						))}
+					</div>
 				</div>
 			</Section>
 
