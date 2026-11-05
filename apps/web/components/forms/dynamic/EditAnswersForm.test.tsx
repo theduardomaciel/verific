@@ -112,6 +112,15 @@ vi.mock("@/lib/trpc/react", () => ({
 		updateMyAnswers: {
 			useMutation: () => ({ mutate, isPending: false }),
 		},
+		getMyDisplayNameSettings: {
+			useQuery: () => ({ data: null, isPending: false }),
+		},
+		updateMyDisplayName: {
+			useMutation: () => ({
+				mutate: vi.fn(),
+				isPending: false,
+			}),
+		},
 	},
 }));
 
