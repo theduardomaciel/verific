@@ -2,6 +2,7 @@ import "server-only";
 import { TRPCError } from "@trpc/server";
 
 import { db } from "@verific/drizzle";
+import { normalizeDisplayName } from "@verific/drizzle/normalize-name";
 import { and, eq, ne } from "@verific/drizzle/orm";
 import { user } from "@verific/drizzle/schema";
 import { z } from "@verific/zod";
@@ -27,10 +28,11 @@ export const usersRouter = createTRPCRouter({
 			}
 
 			// UPDATE condicional atômico: nome igual não escreve nem invalida.
+			const displayName = normalizeDisplayName(input.name);
 			const renamed = await db
 				.update(user)
-				.set({ name: input.name })
-				.where(and(eq(user.id, userId), ne(user.name, input.name)))
+				.set({ name: displayName })
+				.where(and(eq(user.id, userId), ne(user.name, displayName)))
 				.returning({ id: user.id });
 			const nameChanged = renamed.length > 0;
 

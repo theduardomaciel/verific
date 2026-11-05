@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 
 import { db } from "@verific/drizzle";
+import { normalizeDisplayName } from "@verific/drizzle/normalize-name";
 import {
 	and,
 	asc,
@@ -1714,12 +1715,13 @@ export const formsRouter = createTRPCRouter({
 				subscriberEmail,
 				claimedSpeakerActivityIds,
 			} = await db.transaction(async (tx) => {
+				const displayName = normalizeDisplayName(input.name);
 				// Um único UPDATE condicional compara e grava na mesma instrução:
 				// nome igual não escreve, não acorda o WAL e não invalida perfil.
 				const renamed = await tx
 					.update(user)
-					.set({ name: input.name })
-					.where(and(eq(user.id, userId), ne(user.name, input.name)))
+					.set({ name: displayName })
+					.where(and(eq(user.id, userId), ne(user.name, displayName)))
 					.returning({ id: user.id });
 				const nameChanged = renamed.length > 0;
 
