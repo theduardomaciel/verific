@@ -64,3 +64,30 @@ export function formatDateRangePhrase(
 	}
 	return `de ${first.day} de ${first.month} a ${last.day} de ${last.month} de ${last.year}`;
 }
+
+function slug(value: string): string {
+	return value
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		.slice(0, 80);
+}
+
+/** Nome previsível do download. */
+export function certificateFileName(input: {
+	eventName: string;
+	kind: string;
+	holderName: string;
+	activityTitle?: string | null;
+}): string {
+	const parts = [
+		"certificado",
+		slug(input.eventName),
+		slug(input.kind),
+		input.activityTitle ? slug(input.activityTitle) : null,
+		slug(input.holderName),
+	].filter(Boolean);
+	return `${parts.join("-")}.pdf`;
+}

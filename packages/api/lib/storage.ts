@@ -1,4 +1,8 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+	GetObjectCommand,
+	PutObjectCommand,
+	S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomUUID } from "node:crypto";
 
@@ -11,7 +15,8 @@ export type ImagePurpose =
 	| "event-thumbnail"
 	| "speaker"
 	| "activity-banner"
-	| "badge-artwork";
+	| "badge-artwork"
+	| "certificate-pdf";
 
 /** Tipos que o otimizador client-side entrega ao upload. */
 export type UploadContentType = "image/png" | "image/webp";
@@ -111,6 +116,13 @@ export const IMAGE_PURPOSES: Record<
 		cacheControl: OPTIMIZED_CACHE_CONTROL,
 		passthrough: true,
 	},
+	// PDF privado gerado pelo servidor; não é servido por URL pública.
+	"certificate-pdf": {
+		maxBytes: 20 * 1024 * 1024,
+		allowedMime: ["application/pdf"],
+		cacheControl: "private, max-age=0, no-store",
+		passthrough: true,
+	},
 };
 
 export interface StorageAdapter {
@@ -127,6 +139,13 @@ export interface StorageAdapter {
 		contentType: string;
 		contentLength: number;
 	}): Promise<{ uploadUrl: string; publicUrl: string }>;
+	putObject(input: {
+		key: string;
+		bytes: Uint8Array;
+		contentType: string;
+	}): Promise<void>;
+	getObjectBytes(key: string): Promise<Uint8Array>;
+	createPresignedGet(key: string, expiresIn?: number): Promise<string>;
 	deleteObject(key: string): Promise<void>;
 }
 
@@ -257,6 +276,64 @@ export const storage: StorageAdapter = {
 			expiresIn: 300,
 		});
 		return { uploadUrl, publicUrl: this.getPublicUrl(key) };
+	},
+
+	async putObject({ key, bytes, contentType }) {
+		const { bucket } = getConfig();
+		if (!this.isConfigured() || !bucket) {
+			throw new Error(
+				"Armazenamento S3 não configurado. Defina as variáveis S3_*.",
+			);
+		}
+		const purpose = key.split("/")[0] as ImagePurpose;
+		const config = IMAGE_PURPOSES[purpose];
+		if (!config) throw new Error("Finalidade de arquivo inválida.");
+		if (bytes.byteLength > config.maxBytes) {
+			throw new Error("Arquivo excede o tamanho máximo permitido.");
+		}
+		const client = createS3Client();
+		await client.send(
+			new PutObjectCommand({
+				Bucket: bucket,
+				Key: key,
+				ContentType: contentType,
+				CacheControl: config.cacheControl,
+				Body: bytes,
+			}),
+		);
+	},
+
+	async getObjectBytes(key) {
+		const { bucket } = getConfig();
+		if (!this.isConfigured() || !bucket) {
+			throw new Error("Armazenamento S3 não configurado.");
+		}
+		const client = createS3Client();
+		const response = await client.send(
+			new GetObjectCommand({ Bucket: bucket, Key: key }),
+		);
+		if (!response.Body) throw new Error("Objeto vazio no armazenamento.");
+		const body = response.Body as {
+			transformToByteArray?: () => Promise<Uint8Array>;
+		};
+		if (body.transformToByteArray) {
+			return body.transformToByteArray();
+		}
+		const chunks: Uint8Array[] = [];
+		for await (const chunk of response.Body as AsyncIterable<Uint8Array>) {
+			chunks.push(new Uint8Array(chunk));
+		}
+		return new Uint8Array(Buffer.concat(chunks));
+	},
+
+	async createPresignedGet(key, expiresIn = 3600) {
+		const { bucket } = getConfig();
+		if (!this.isConfigured() || !bucket) {
+			throw new Error("Armazenamento S3 não configurado.");
+		}
+		const client = createS3Client();
+		const command = new GetObjectCommand({ Bucket: bucket, Key: key });
+		return getSignedUrl(client, command, { expiresIn });
 	},
 
 	async deleteObject(key) {
