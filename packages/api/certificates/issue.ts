@@ -167,6 +167,138 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 	return result;
 }
 
+export async function reissueCertificate(input: {
+	projectId: string;
+	certificateId: string;
+	actorUserId: string;
+	overrides?: Omit<IssueCertificateRow, "userId">;
+}) {
+	const old = await db.query.eventCertificate.findFirst({
+		where: and(
+			eq(eventCertificate.id, input.certificateId),
+			eq(eventCertificate.projectId, input.projectId),
+		),
+	});
+	if (!old) {
+		throw new TRPCError({
+			code: "NOT_FOUND",
+			message: "Certificado não encontrado.",
+		});
+	}
+	if (old.revokedAt) {
+		throw new TRPCError({
+			code: "PRECONDITION_FAILED",
+			message: "Este certificado já foi revogado.",
+		});
+	}
+
+	const kind = old.kind as CertificateKind;
+	const scope = old.scope as CertificateScope;
+	const preview = await buildCertificateCandidates({
+		eventId: input.projectId,
+		kind,
+		scope,
+		activityId: old.activityId,
+	});
+	assertCertificateArchiveGate(preview.project);
+	const candidate = preview.candidates.find(
+		(row) => row.userId === old.userId && row.activityId === old.activityId,
+	);
+	if (!candidate) {
+		throw new TRPCError({
+			code: "NOT_FOUND",
+			message: "Pessoa não encontrada para reemissão.",
+		});
+	}
+
+	const batchId = randomUUID();
+	const result = await db.transaction(async (tx) => {
+		const template = await ensureCertificateTemplate(tx, {
+			projectId: input.projectId,
+			kind,
+			scope,
+			settings: preview.settings,
+			createdByUserId: input.actorUserId,
+		});
+		const revoked = await tx
+			.update(eventCertificate)
+			.set({
+				revokedAt: new Date(),
+				revokedReason: "re-issued",
+			})
+			.where(
+				and(
+					eq(eventCertificate.id, old.id),
+					isNull(eventCertificate.revokedAt),
+				),
+			)
+			.returning({ id: eventCertificate.id });
+		if (revoked.length === 0) {
+			throw new TRPCError({
+				code: "CONFLICT",
+				message: "O certificado mudou; recarregue e tente novamente.",
+			});
+		}
+
+		const [created] = await tx
+			.insert(eventCertificate)
+			.values({
+				projectId: input.projectId,
+				userId: candidate.userId,
+				participantId: candidate.participantId,
+				kind,
+				scope,
+				activityId: candidate.activityId,
+				activityKey: candidate.activityId ?? "",
+				templateId: template.id,
+				templateVersion: template.version,
+				snapshot: snapshotFor({
+					candidate,
+					project: preview.project,
+					settings: preview.settings,
+					override: {
+						userId: candidate.userId,
+						...input.overrides,
+					},
+				}),
+				code: generateCertificateCode(),
+				issuedByUserId: input.actorUserId,
+				issuanceBatchId: batchId,
+			})
+			.returning({
+				id: eventCertificate.id,
+				code: eventCertificate.code,
+			});
+		if (!created) {
+			throw new TRPCError({
+				code: "INTERNAL_SERVER_ERROR",
+				message: "Não foi possível reemitir o certificado.",
+			});
+		}
+
+		await tx
+			.update(eventCertificate)
+			.set({ supersededByCertificateId: created.id })
+			.where(eq(eventCertificate.id, old.id));
+
+		await tx.insert(eventLog).values({
+			projectId: input.projectId,
+			actorUserId: input.actorUserId,
+			type: "certificate.reissued",
+			metadata: {
+				oldCertificateId: old.id,
+				newCertificateId: created.id,
+				batchId,
+				overrides: input.overrides ?? {},
+			},
+		});
+
+		return { certificateId: created.id, code: created.code, batchId };
+	});
+
+	return result;
+}
+
 export async function revokeCertificate(input: {
 	projectId: string;
 	certificateId: string;

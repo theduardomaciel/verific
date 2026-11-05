@@ -26,6 +26,7 @@ import {
 } from "../certificates/codes";
 import {
 	issueCertificates as issueCertificatesImpl,
+	reissueCertificate as reissueCertificateImpl,
 	revokeCertificate as revokeCertificateImpl,
 } from "../certificates/issue";
 import { maskCertificateName } from "../certificates/public";
@@ -381,6 +382,36 @@ export const certificatesRouter = createTRPCRouter({
 			orderBy: desc(eventCertificate.issuedAt),
 		});
 	}),
+
+	reissueCertificate: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				certificateId: z.uuid(),
+				holderName: z.string().trim().min(1).max(240).optional(),
+				workloadMinutes: z.number().int().min(0).optional(),
+				roleLabel: z.string().trim().max(80).optional(),
+				activityTitle: z.string().trim().max(240).optional(),
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			return reissueCertificateImpl({
+				projectId: input.projectId,
+				certificateId: input.certificateId,
+				actorUserId: ctx.session.user.id,
+				overrides: {
+					holderName: input.holderName,
+					workloadMinutes: input.workloadMinutes,
+					roleLabel: input.roleLabel,
+					activityTitle: input.activityTitle,
+				},
+			});
+		}),
 
 	revokeCertificate: protectedProcedure
 		.input(
