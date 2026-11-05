@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 
 import { SettingsCard } from "@/components/settings/settings-card";
 
+import { trpc } from "@/lib/trpc/react";
 import CertificatePlaceholder from "@/public/images/certificate-placeholder.png";
 
 import { ProjectSettingsSubscriptionsForm } from "./subscriptions-form";
@@ -19,12 +20,38 @@ interface Props {
 }
 
 export function ProjectSettingsPreferencesForm({ project }: Props) {
-	const onArchiveProject = () => {
+	const utils = trpc.useUtils();
+	const archiveMutation = trpc.setProjectArchived.useMutation({
+		onSuccess: async (result) => {
+			await utils.getProject.invalidate();
+			toast.success(
+				result.archived
+					? "Evento arquivado com sucesso!"
+					: "Arquivamento revertido!",
+			);
+		},
+		onError: (error) => {
+			toast.error(error.message || "Erro ao alterar o arquivamento.");
+		},
+	});
+
+	const archived = Boolean(project.isArchived);
+
+	const onToggleArchive = async () => {
+		const next = !archived;
+		if (next) {
+			const confirmed = window.confirm(
+				"Arquivar o evento? Os dados dos participantes serão congelados e o evento ficará apto à emissão de certificados. Você poderá desarquivar para corrigir informações.",
+			);
+			if (!confirmed) return;
+		}
 		try {
-			toast.success("Projeto arquivado com sucesso!");
-		} catch (error) {
-			toast.error("Erro ao arquivar o projeto.");
-			console.error("Error archiving project:", error);
+			await archiveMutation.mutateAsync({
+				id: project.id,
+				archived: next,
+			});
+		} catch {
+			// O toast de erro já é exibido pelo onError.
 		}
 	};
 
@@ -52,8 +79,12 @@ export function ProjectSettingsPreferencesForm({ project }: Props) {
 
 			{/* Archive event */}
 			<SettingsCard
-				title="Arquivar Evento"
-				description="Arquive o evento atual, declarando-o como concluído e apto a realizar o envio de certificados. Após o arquivamento, o evento não poderá sofrer alterações. Você ainda poderá reverter o arquivamento."
+				title={archived ? "Evento arquivado" : "Arquivar Evento"}
+				description={
+					archived
+						? "O evento está arquivado e os dados dos participantes estão congelados para a emissão de certificados. Desarquive para corrigir informações; depois arquive novamente."
+						: "Arquive o evento para congelar os dados dos participantes e liberar a emissão de certificados. Você poderá reverter o arquivamento para fazer correções."
+				}
 				footer={{
 					text: (
 						<span className="flex flex-row gap-1.5">
@@ -70,8 +101,16 @@ export function ProjectSettingsPreferencesForm({ project }: Props) {
 						</span>
 					),
 					action: (
-						<Button disabled onClick={onArchiveProject}>
-							Arquivar
+						<Button
+							disabled={archiveMutation.isPending}
+							onClick={onToggleArchive}
+							variant={archived ? "outline" : "default"}
+						>
+							{archiveMutation.isPending
+								? "Salvando…"
+								: archived
+									? "Desarquivar"
+									: "Arquivar"}
 						</Button>
 					),
 				}}

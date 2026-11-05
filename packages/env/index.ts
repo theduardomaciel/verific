@@ -38,6 +38,9 @@ export const env = createEnv({
 		SCHEDULER_PROVIDER: z.enum(["console", "qstash"]).optional(),
 		// IPs/faixas IPv4 (CIDR) separados por vírgula, com limites maiores
 		RATE_LIMIT_RELAXED_CIDRS: z.string().optional(),
+		// Bypass do gate de arquivamento APENAS em dev/teste. Em produção o
+		// gate é sempre exigido, mesmo que a variável esteja "off".
+		CERTIFICATES_ARCHIVE_GATE: z.enum(["on", "off"]).optional(),
 	},
 	client: {
 		NEXT_PUBLIC_APP_URL: z.url(),
@@ -76,6 +79,7 @@ export const env = createEnv({
 		CRON_SECRET: process.env.CRON_SECRET,
 		SCHEDULER_PROVIDER: process.env.SCHEDULER_PROVIDER,
 		RATE_LIMIT_RELAXED_CIDRS: process.env.RATE_LIMIT_RELAXED_CIDRS,
+		CERTIFICATES_ARCHIVE_GATE: process.env.CERTIFICATES_ARCHIVE_GATE,
 	},
 	emptyStringAsUndefined: true,
 });
