@@ -8,6 +8,7 @@ import {
 	certificateExportItem,
 	eventCertificate,
 } from "@verific/drizzle/schema";
+import { env } from "@verific/env";
 
 import { storage } from "../lib/storage";
 import { getCertificateJobScheduler } from "../scheduler";
@@ -103,6 +104,18 @@ export async function startCertificateExport(input: {
 	);
 
 	const scheduler = await getCertificateJobScheduler();
+	if (!env.QSTASH_TOKEN) {
+		// Sem QStash (dev/local), processa inline para a exportação não ficar
+		// presa em "queued".
+		for (const row of rows) {
+			await processCertificateExportItem({
+				exportId: created.id,
+				certificateId: row.id,
+			});
+		}
+		await bundleCertificateExport(created.id);
+		return { exportId: created.id, total: rows.length };
+	}
 	await Promise.all(
 		rows.map((row) =>
 			scheduler.scheduleCertificateRender({
