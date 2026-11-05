@@ -41,6 +41,10 @@ export const env = createEnv({
 		// Bypass do gate de arquivamento APENAS em dev/teste. Em produção o
 		// gate é sempre exigido, mesmo que a variável esteja "off".
 		CERTIFICATES_ARCHIVE_GATE: z.enum(["on", "off"]).optional(),
+		// Upstash Redis para rate limit da verificação pública. Opcional:
+		// sem as duas variáveis o limitador é desativado (fail-open).
+		UPSTASH_REDIS_REST_URL: z.string().url().optional(),
+		UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
 	},
 	client: {
 		NEXT_PUBLIC_APP_URL: z.url(),
@@ -80,6 +84,8 @@ export const env = createEnv({
 		SCHEDULER_PROVIDER: process.env.SCHEDULER_PROVIDER,
 		RATE_LIMIT_RELAXED_CIDRS: process.env.RATE_LIMIT_RELAXED_CIDRS,
 		CERTIFICATES_ARCHIVE_GATE: process.env.CERTIFICATES_ARCHIVE_GATE,
+		UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
+		UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
 	},
 	emptyStringAsUndefined: true,
 });
