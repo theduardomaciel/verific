@@ -1,6 +1,6 @@
-# Deferred design note — per-event participant name
+# Per-event participant name — implemented (v1.5)
 
-Status: **deferred for v1, revisit before the next event's registration opens.**
+Status: **implemented**. `participants.display_name` is the event-scoped name; `users.name` remains the account name.
 Owner: Edu.
 Related: certificates plan; v1 uses `users.name` directly (no schema change).
 
