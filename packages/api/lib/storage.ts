@@ -16,6 +16,7 @@ export type ImagePurpose =
 	| "speaker"
 	| "activity-banner"
 	| "badge-artwork"
+	| "certificate-artwork"
 	| "certificate-pdf";
 
 /** Tipos que o otimizador client-side entrega ao upload. */
@@ -121,6 +122,13 @@ export const IMAGE_PURPOSES: Record<
 		maxBytes: 20 * 1024 * 1024,
 		allowedMime: ["application/pdf"],
 		cacheControl: "private, max-age=0, no-store",
+		passthrough: true,
+	},
+	// Derivada otimizada da arte do certificado (JPEG), pública.
+	"certificate-artwork": {
+		maxBytes: 10 * 1024 * 1024,
+		allowedMime: ["image/jpeg", "image/png"],
+		cacheControl: OPTIMIZED_CACHE_CONTROL,
 		passthrough: true,
 	},
 };

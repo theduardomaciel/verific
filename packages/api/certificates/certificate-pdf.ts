@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 
 import { db } from "@verific/drizzle";
-import { and, eq } from "@verific/drizzle/orm";
+import { and, eq, sql } from "@verific/drizzle/orm";
 import {
 	documentTemplate,
 	documentTemplateVersion,
@@ -83,47 +83,83 @@ export async function getCertificatePdf(input: {
 		}
 	}
 
-	const version = await db.query.documentTemplateVersion.findFirst({
-		where: and(
-			eq(documentTemplateVersion.templateId, certificate.templateId),
-			eq(documentTemplateVersion.version, certificate.templateVersion),
-		),
-	});
-	const template = await db.query.documentTemplate.findFirst({
-		where: eq(documentTemplate.id, certificate.templateId),
-		columns: { layout: true },
-	});
-	const layout = version?.layout ?? template?.layout;
-	if (!layout) {
+	const lockKey = `certificate-pdf:${certificate.id}`;
+	const lockResult = (await db.execute(
+		sql`select pg_try_advisory_lock(hashtext(${lockKey})) as locked`,
+	)) as unknown as { rows?: Array<{ locked: boolean }> };
+	const locked = Boolean(lockResult.rows?.[0]?.locked);
+
+	if (!locked) {
+		// Outra requisição está renderizando. Espera o cache aparecer em vez
+		// de renderizar duas vezes.
+		for (let attempt = 0; attempt < 20; attempt++) {
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			const fresh = await db.query.eventCertificate.findFirst({
+				where: eq(eventCertificate.id, certificate.id),
+				columns: { pdfKey: true },
+			});
+			if (fresh?.pdfKey) {
+				return {
+					bytes: await storage.getObjectBytes(fresh.pdfKey),
+					fileName,
+				};
+			}
+		}
 		throw new TRPCError({
 			code: "PRECONDITION_FAILED",
-			message: "Modelo do certificado indisponível.",
+			message:
+				"O certificado está sendo gerado. Tente novamente em instantes.",
 		});
 	}
 
-	const verificationUrl = `${appUrl}/validar/${certificate.code}`;
-	const bytes = await renderCertificatePdf({
-		layout,
-		snapshot: certificate.snapshot,
-		code: certificate.code,
-		verificationUrl,
-		issuedAt: certificate.issuedAt,
-	});
-
-	const key = `certificate-pdf/${certificate.projectId}/${certificate.id}/v${certificate.templateVersion}.pdf`;
 	try {
-		await storage.putObject({
-			key,
-			bytes,
-			contentType: "application/pdf",
+		const version = await db.query.documentTemplateVersion.findFirst({
+			where: and(
+				eq(documentTemplateVersion.templateId, certificate.templateId),
+				eq(
+					documentTemplateVersion.version,
+					certificate.templateVersion,
+				),
+			),
 		});
-		await db
-			.update(eventCertificate)
-			.set({ pdfKey: key, pdfRenderedAt: new Date() })
-			.where(eq(eventCertificate.id, certificate.id));
-	} catch {
-		// Sem storage configurado, o download ainda funciona nesta requisição.
-	}
+		const template = await db.query.documentTemplate.findFirst({
+			where: eq(documentTemplate.id, certificate.templateId),
+			columns: { layout: true },
+		});
+		const layout = version?.layout ?? template?.layout;
+		if (!layout) {
+			throw new TRPCError({
+				code: "PRECONDITION_FAILED",
+				message: "Modelo do certificado indisponível.",
+			});
+		}
 
-	return { bytes, fileName };
+		const verificationUrl = `${appUrl}/validar/${certificate.code}`;
+		const bytes = await renderCertificatePdf({
+			layout,
+			snapshot: certificate.snapshot,
+			code: certificate.code,
+			verificationUrl,
+			issuedAt: certificate.issuedAt,
+		});
+
+		const key = `certificate-pdf/${certificate.projectId}/${certificate.id}/v${certificate.templateVersion}.pdf`;
+		try {
+			await storage.putObject({
+				key,
+				bytes,
+				contentType: "application/pdf",
+			});
+			await db
+				.update(eventCertificate)
+				.set({ pdfKey: key, pdfRenderedAt: new Date() })
+				.where(eq(eventCertificate.id, certificate.id));
+		} catch {
+			// Sem storage configurado, o download ainda funciona nesta requisição.
+		}
+
+		return { bytes, fileName };
+	} finally {
+		await db.execute(sql`select pg_advisory_unlock(hashtext(${lockKey}))`);
+	}
 }
