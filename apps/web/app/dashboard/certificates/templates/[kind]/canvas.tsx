@@ -249,7 +249,7 @@ export function CertificateCanvas({
 			onPointerCancel={end}
 			onPointerDown={() => onSelect(null)}
 			onKeyDown={onKeyDown}
-			// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- svg tem role=application e trata setas do teclado; foco é funcional
+			// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- svg tem role=application e trata setas do teclado; foco Ã© funcional
 			tabIndex={0}
 			role="application"
 			aria-label="Editor do certificado (setas movem o elemento selecionado)"
