@@ -1,0 +1,143 @@
+import { z } from "@verific/zod";
+
+/**
+ * Modelo de certificado/crachá e snapshot imutável emitido.
+ *
+ * O layout é deliberadamente tolerante nesta primeira versão: o editor e o
+ * renderer evoluem juntos, mas um layout já salvo nunca deve quebrar a
+ * leitura do banco. A validação estrita fica na camada de edição/render.
+ */
+
+export const documentTemplateKindSchema = z.enum([
+	"badge",
+	"certificate_participant",
+	"certificate_monitor",
+	"certificate_speaker",
+]);
+
+export const documentTemplateScopeSchema = z.enum(["event", "activity"]);
+
+export const certificateKindSchema = z.enum([
+	"participant",
+	"monitor",
+	"speaker",
+]);
+
+export const certificateScopeSchema = z.enum(["event", "activity"]);
+
+export const certificateSnapshotSchema = z.object({
+	holderName: z.string().min(1),
+	workloadMinutes: z.number().int().min(0),
+	roleLabel: z.string().default(""),
+	formFields: z
+		.record(
+			z.string(),
+			z.object({
+				label: z.string(),
+				value: z.string(),
+			}),
+		)
+		.default({}),
+	activities: z
+		.array(
+			z.object({
+				id: z.string(),
+				title: z.string(),
+				type: z.string(),
+				dateStart: z.string(),
+				dateEnd: z.string(),
+				durationMinutes: z.number().int().min(0),
+			}),
+		)
+		.default([]),
+	event: z.object({
+		name: z.string(),
+		startDate: z.string(),
+		endDate: z.string(),
+		institution: z.string(),
+		edition: z.string().nullable().default(null),
+		acronym: z.string().nullable().default(null),
+		modality: z.enum(["presencial", "online", "hibrido"]),
+	}),
+	overrides: z
+		.object({
+			holderName: z.string().optional(),
+			activityTitle: z.string().optional(),
+			rolePhrase: z.string().optional(),
+			workloadMinutes: z.number().int().min(0).optional(),
+		})
+		.default({}),
+});
+
+export type CertificateSnapshot = z.infer<typeof certificateSnapshotSchema>;
+
+export const certificateTemplateElementSchema = z.object({
+	id: z.string().min(1),
+	type: z.enum([
+		"text",
+		"dynamic_field",
+		"qr",
+		"verification_code",
+		"image",
+		"verification",
+	]),
+	enabled: z.boolean().default(true),
+	/** Frações da página (0..1), origem no topo-esquerdo. */
+	x: z.number().min(0).max(1),
+	y: z.number().min(0).max(1),
+	w: z.number().min(0).max(1),
+	h: z.number().min(0).max(1),
+	align: z.enum(["left", "center", "right"]).default("left"),
+	anchor: z.enum(["top", "bottom"]).default("top"),
+	fontSizePt: z.number().min(4).max(144).default(12),
+	minFontSizePt: z.number().min(4).max(144).default(8),
+	weight: z.number().int().min(100).max(900).default(400),
+	color: z
+		.string()
+		.regex(/^#[0-9A-Fa-f]{6}$/)
+		.default("#111111"),
+	maxLines: z.number().int().min(1).max(20).default(4),
+	content: z.string().max(4000).default(""),
+	field: z.string().max(120).optional(),
+	imageUrl: z.string().optional(),
+	message: z.string().max(1000).optional(),
+	showQr: z.boolean().optional(),
+	showCode: z.boolean().optional(),
+	qrSizeMm: z.number().min(10).max(80).optional(),
+});
+
+export type CertificateTemplateElement = z.infer<
+	typeof certificateTemplateElementSchema
+>;
+
+export const certificateTemplateLayoutSchema = z.object({
+	version: z.literal(1).default(1),
+	page: z
+		.object({
+			size: z.enum(["a4", "letter"]).default("a4"),
+			orientation: z.enum(["portrait", "landscape"]).default("landscape"),
+		})
+		.default({ size: "a4", orientation: "landscape" }),
+	artworkUrl: z.string().default(""),
+	artworkPixels: z
+		.object({
+			w: z.number().int().positive(),
+			h: z.number().int().positive(),
+		})
+		.nullable()
+		.default(null),
+	elements: z.array(certificateTemplateElementSchema).default([]),
+});
+
+export type CertificateTemplateLayout = z.infer<
+	typeof certificateTemplateLayoutSchema
+>;
+
+export function parseCertificateTemplateLayout(
+	input: unknown,
+): CertificateTemplateLayout {
+	const parsed = certificateTemplateLayoutSchema.safeParse(input ?? {});
+	return parsed.success
+		? parsed.data
+		: certificateTemplateLayoutSchema.parse({});
+}

@@ -155,6 +155,13 @@
 			"when": 1793890590159,
 			"tag": "0021_empty_forge",
 			"breakpoints": true
+		},
+		{
+			"idx": 22,
+			"version": "7",
+			"when": 1793890790115,
+			"tag": "0022_cheerful_warlock",
+			"breakpoints": true
 		}
 	]
 }
