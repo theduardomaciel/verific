@@ -10,6 +10,7 @@ export * from "./tag-on-activity";
 export * from "./certificate";
 export * from "./document-template";
 export * from "./event-certificate";
+export * from "./certificate-export";
 export * from "./participant-on-activity";
 export * from "./participant";
 export * from "./profile-visibility";

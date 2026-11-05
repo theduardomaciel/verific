@@ -17,7 +17,8 @@ export type ImagePurpose =
 	| "activity-banner"
 	| "badge-artwork"
 	| "certificate-artwork"
-	| "certificate-pdf";
+	| "certificate-pdf"
+	| "certificate-zip";
 
 /** Tipos que o otimizador client-side entrega ao upload. */
 export type UploadContentType = "image/png" | "image/webp";
@@ -129,6 +130,13 @@ export const IMAGE_PURPOSES: Record<
 		maxBytes: 10 * 1024 * 1024,
 		allowedMime: ["image/jpeg", "image/png"],
 		cacheControl: OPTIMIZED_CACHE_CONTROL,
+		passthrough: true,
+	},
+	// ZIP privado de exportação; o download usa URL assinada curta.
+	"certificate-zip": {
+		maxBytes: 250 * 1024 * 1024,
+		allowedMime: ["application/zip"],
+		cacheControl: "private, max-age=0, no-store",
 		passthrough: true,
 	},
 };
