@@ -4,7 +4,7 @@ import {
 	badgeLayoutSchema,
 	defaultBadgeItems,
 	type BadgeLayout,
-} from "@verific/badges";
+} from "@verific/document-editor";
 import { db } from "@verific/drizzle";
 import {
 	and,

@@ -47,7 +47,7 @@
 		"@trpc/server": "^11.6.0",
 		"@verific/api": "workspace:*",
 		"@verific/auth": "workspace:*",
-		"@verific/badges": "workspace:*",
+		"@verific/document-editor": "workspace:*",
 		"@verific/drizzle": "workspace:*",
 		"@verific/env": "workspace:*",
 		"@verific/fonts": "workspace:*",

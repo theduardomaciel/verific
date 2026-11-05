@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 
-import { defaultBadgeItems, type BadgeItem } from "@verific/badges";
+import { defaultBadgeItems, type BadgeItem } from "@verific/document-editor";
 
 import {
 	allowedWeightsForItem,
@@ -104,7 +104,7 @@ describe("badge font resolution", () => {
 	it("registers preview faces with weight descriptors (no cross-item bleed)", async () => {
 		const bytes = await readFile(
 			new URL(
-				"../../../../packages/badges/fixtures/HankenGrotesk-400.ttf",
+				"../../../../packages/document-editor/fixtures/HankenGrotesk-400.ttf",
 				import.meta.url,
 			),
 		);

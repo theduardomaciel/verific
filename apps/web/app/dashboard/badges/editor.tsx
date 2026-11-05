@@ -17,15 +17,17 @@ import {
 import { toast } from "sonner";
 
 import {
+	alignRects,
 	badgeLayoutSchema,
 	computeImposition,
 	defaultBadgeItems,
 	isLowResolution,
 	qrSizeWarnings,
 	relativeToBadge,
+	type AlignAxis,
 	type BadgeItem,
 	type BadgeLayout,
-} from "@verific/badges";
+} from "@verific/document-editor";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +46,13 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+
+import { KeybindingsDialog } from "@/components/template-editor/keybindings-dialog";
+import { MultiSelectionPanel } from "@/components/template-editor/multi-selection-panel";
+import { SelectionContextMenu } from "@/components/template-editor/selection-context-menu";
+import { useEditorClipboard } from "@/components/template-editor/use-editor-clipboard";
+import { useEditorSelection } from "@/components/template-editor/use-editor-selection";
+import { useEditorShortcuts } from "@/components/template-editor/use-editor-shortcuts";
 
 import {
 	allowedWeightsForItem,
@@ -157,7 +166,8 @@ export function BadgeEditor({
 	const future = useRef<BadgeLayout[]>([]);
 	const [undoDepth, setUndoDepth] = useState(0);
 	const [redoDepth, setRedoDepth] = useState(0);
-	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const selection = useEditorSelection();
+	const selectedId = selection.selectedId;
 	const [snap, setSnap] = useState<SnapSettings>({
 		gridOn: true,
 		gridSizeMm: 2,
@@ -246,7 +256,7 @@ export function BadgeEditor({
 		past.current.push(clone(draft));
 		future.current = [];
 		commit(defaultLayout());
-		setSelectedId(null);
+		selection.clear();
 		setUndoDepth(past.current.length);
 		setRedoDepth(0);
 	};
@@ -355,6 +365,79 @@ export function BadgeEditor({
 	}, [ctx, draft, samples, sampleKey]);
 
 	const selected = draft.items.find((i) => i.id === selectedId) ?? null;
+	const selectedItems = draft.items.filter((item) =>
+		selection.selectedIds.includes(item.id),
+	);
+
+	const insertItems = (items: BadgeItem[]) => {
+		if (items.length === 0) return;
+		patch((draftLayout) => {
+			draftLayout.items.push(...items);
+		}, true);
+		selection.set(items.map((item) => item.id));
+	};
+
+	const clipboard = useEditorClipboard<BadgeItem>({
+		clone: (item, index) => ({
+			...structuredClone(item),
+			id: `${item.kind}-${Date.now()}-${index}`,
+			rect: {
+				...item.rect,
+				x: Math.max(0, Math.min(1 - item.rect.w, item.rect.x + 0.02)),
+				y: Math.max(0, Math.min(1 - item.rect.h, item.rect.y + 0.02)),
+			},
+		}),
+		onInsert: insertItems,
+		onCopy: (count) =>
+			toast.success(
+				`${count} elemento${count === 1 ? "" : "s"} copiado${count === 1 ? "" : "s"}.`,
+			),
+	});
+
+	const copySelection = () => clipboard.copy(selectedItems);
+	const pasteClipboard = () => clipboard.paste();
+	const duplicateSelection = () => clipboard.duplicate(selectedItems);
+	const deleteSelection = () => {
+		if (selection.selectedIds.length === 0) return;
+		const ids = new Set(selection.selectedIds);
+		patch((draftLayout) => {
+			draftLayout.items = draftLayout.items.filter(
+				(item) =>
+					!ids.has(item.id) ||
+					(item.kind === "text" && item.source === "name"),
+			);
+		}, true);
+		selection.clear();
+	};
+
+	const alignSelected = (axis: AlignAxis) => {
+		if (selection.selectedIds.length < 2) return;
+		patch((draftLayout) => {
+			const targets = draftLayout.items.filter((item) =>
+				selection.selectedIds.includes(item.id),
+			);
+			const aligned = alignRects(
+				targets.map((item) => item.rect),
+				axis,
+			);
+			targets.forEach((item, index) => {
+				const next = aligned[index];
+				if (next) item.rect = next;
+			});
+		}, true);
+	};
+
+	useEditorShortcuts({
+		undo,
+		redo,
+		copy: copySelection,
+		paste: pasteClipboard,
+		duplicate: duplicateSelection,
+		remove: deleteSelection,
+		selectAll: () =>
+			selection.selectAll(draft.items.map((item) => item.id)),
+		escape: () => selection.clear(),
+	});
 
 	const [fontWarnings, setFontWarnings] = useState<string[]>([]);
 	useEffect(() => {
@@ -735,6 +818,13 @@ export function BadgeEditor({
 					<Save className="size-4" />{" "}
 					{saveMutation.isPending ? "Salvando…" : "Salvar"}
 				</Button>
+				<KeybindingsDialog
+					trigger={
+						<Button size="sm" variant="ghost">
+							Atalhos
+						</Button>
+					}
+				/>
 				<div className="ml-auto flex items-center gap-2 text-xs">
 					<Label>Grade</Label>
 					<Switch checked={showGrid} onCheckedChange={setShowGrid} />
@@ -758,18 +848,38 @@ export function BadgeEditor({
 								</CardTitle>
 							</CardHeader>
 							<CardContent>
-								<BadgeCanvas
-									layout={draft}
-									roles={roles}
-									sample={samples[sampleKey]}
-									primitives={canvasPrimitives}
-									fieldLabels={fieldLabels}
-									selectedId={selectedId}
-									onSelect={setSelectedId}
-									onPatch={patch}
-									snap={snap}
-									showGrid={showGrid}
-								/>
+								<SelectionContextMenu
+									selectedCount={selection.selectedIds.length}
+									onAlign={alignSelected}
+									onCopy={copySelection}
+									onDuplicate={duplicateSelection}
+									onRemove={deleteSelection}
+								>
+									<div>
+										<BadgeCanvas
+											layout={draft}
+											roles={roles}
+											sample={samples[sampleKey]}
+											primitives={canvasPrimitives}
+											fieldLabels={fieldLabels}
+											selectedIds={selection.selectedIds}
+											onSelect={selection.select}
+											onContextMenu={(_event, id) => {
+												if (
+													id &&
+													!selection.selectedIds.includes(
+														id,
+													)
+												) {
+													selection.set([id]);
+												}
+											}}
+											onPatch={patch}
+											snap={snap}
+											showGrid={showGrid}
+										/>
+									</div>
+								</SelectionContextMenu>
 								<p className="text-muted-foreground mt-2 text-xs">
 									Arraste para mover/redimensionar. Setas
 									movem 1mm (Shift: 5mm). Clique fora para
@@ -1004,6 +1114,24 @@ export function BadgeEditor({
 				</div>
 
 				<aside className="flex flex-col gap-4 lg:sticky lg:top-14 lg:max-h-[calc(100svh-4.5rem)] lg:overflow-y-auto lg:pr-1">
+					{selection.selectedIds.length > 1 ? (
+						<Card>
+							<CardHeader>
+								<CardTitle className="text-base">
+									Seleção
+								</CardTitle>
+							</CardHeader>
+							<CardContent>
+								<MultiSelectionPanel
+									count={selection.selectedIds.length}
+									onAlign={alignSelected}
+									onCopy={copySelection}
+									onDuplicate={duplicateSelection}
+									onRemove={deleteSelection}
+								/>
+							</CardContent>
+						</Card>
+					) : null}
 					{selected?.kind === "text" ? (
 						<TextPanel
 							item={selected}
@@ -1062,7 +1190,7 @@ export function BadgeEditor({
 							{draft.items.map((item) => (
 								<div
 									key={item.id}
-									className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs ${selectedId === item.id ? "border-blue-500" : ""}`}
+									className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs ${selection.selectedIds.includes(item.id) ? "border-blue-500" : ""}`}
 								>
 									<button
 										aria-label={
@@ -1086,7 +1214,14 @@ export function BadgeEditor({
 									</button>
 									<button
 										className="flex-1 text-left"
-										onClick={() => setSelectedId(item.id)}
+										onClick={(event) =>
+											selection.select(
+												item.id,
+												event.shiftKey ||
+													event.metaKey ||
+													event.ctrlKey,
+											)
+										}
 									>
 										{item.kind === "text"
 											? item.source === "name"
@@ -1106,13 +1241,14 @@ export function BadgeEditor({
 									item.source !== "name" ? (
 										<button
 											aria-label="Remover linha"
-											onClick={() =>
+											onClick={() => {
 												patch((d) => {
 													d.items = d.items.filter(
 														(i) => i.id !== item.id,
 													);
-												}, true)
-											}
+												}, true);
+												selection.remove(item.id);
+											}}
 										>
 											<Trash2 className="size-4" />
 										</button>

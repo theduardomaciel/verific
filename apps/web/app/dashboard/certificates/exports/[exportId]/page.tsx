@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 
 import { trpc } from "@/lib/trpc/react";
 
@@ -70,12 +71,7 @@ export default function CertificateExportPage() {
 					<CardTitle>Progresso</CardTitle>
 				</CardHeader>
 				<CardContent className="flex flex-col gap-4">
-					<div className="bg-muted h-3 overflow-hidden rounded-full">
-						<div
-							className="bg-primary h-full transition-all"
-							style={{ width: `${percent}%` }}
-						/>
-					</div>
+					<Progress value={percent} className="h-3" />
 					<p className="text-sm">
 						{done} de {data.total} certificados · {data.failed}{" "}
 						falha(s)

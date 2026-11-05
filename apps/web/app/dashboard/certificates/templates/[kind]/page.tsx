@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { toast } from "sonner";
 
+import { alignRects, type AlignAxis } from "@verific/document-editor";
 import {
 	parseCertificateTemplateLayout,
 	type CertificateTemplateElement,
@@ -21,9 +22,15 @@ import { CertificateGuideDialog } from "@/components/certificates/certificate-gu
 import { useDashboard } from "@/components/dashboard/dashboard-context";
 import { ColorPicker } from "@/components/pickers/color-picker";
 import { certificateWarnings } from "@/components/template-editor/certificate-warnings";
+import { KeybindingsDialog } from "@/components/template-editor/keybindings-dialog";
+import { MultiSelectionPanel } from "@/components/template-editor/multi-selection-panel";
 import { RichTextEditor } from "@/components/template-editor/rich-text-editor";
+import { SelectionContextMenu } from "@/components/template-editor/selection-context-menu";
 import { EditorToolbar } from "@/components/template-editor/toolbar";
 import { useAutosave } from "@/components/template-editor/use-autosave";
+import { useEditorClipboard } from "@/components/template-editor/use-editor-clipboard";
+import { useEditorSelection } from "@/components/template-editor/use-editor-selection";
+import { useEditorShortcuts } from "@/components/template-editor/use-editor-shortcuts";
 import { useHistoryDraft } from "@/components/template-editor/use-history-draft";
 
 import { trpc } from "@/lib/trpc/react";
@@ -162,9 +169,10 @@ function TemplateForm({
 	const utils = trpc.useUtils();
 	const history = useHistoryDraft<CertificateTemplateLayout>(initial);
 	const { draft: layout, patch } = history;
-	const [selectedId, setSelectedId] = useState<string | null>(
-		layout.elements[0]?.id ?? null,
+	const selection = useEditorSelection(
+		layout.elements[0] ? [layout.elements[0].id] : [],
 	);
+	const { selectedIds, selectedId } = selection;
 	const [dirty, setDirty] = useState(false);
 	const [revision, setRevision] = useState(0);
 	const [showGrid, setShowGrid] = useState(true);
@@ -246,72 +254,6 @@ function TemplateForm({
 		};
 	}, [layout.artworkUrl]);
 
-	const selectedRef = useRef(selectedId);
-	const historyRef = useRef(history);
-	const touchRef = useRef(touch);
-	useEffect(() => {
-		selectedRef.current = selectedId;
-	}, [selectedId]);
-	useEffect(() => {
-		historyRef.current = history;
-		touchRef.current = touch;
-	});
-
-	// Atalhos globais do editor: Delete/Backspace removem o selecionado,
-	// Ctrl/Cmd+Z desfaz, Ctrl/Cmd+Shift+Z e Ctrl+Y refazem. Nunca interferem
-	// enquanto o foco está em um campo de texto.
-	useEffect(() => {
-		const onKeyDown = (event: KeyboardEvent) => {
-			const target = event.target as HTMLElement | null;
-			const typing = target?.closest(
-				"input, textarea, select, [contenteditable='true'], [role='textbox']",
-			);
-			const mod = event.metaKey || event.ctrlKey;
-			if (mod && event.key.toLowerCase() === "z") {
-				if (typing) return;
-				event.preventDefault();
-				if (event.shiftKey) {
-					if (!historyRef.current.canRedo) return;
-					historyRef.current.redo();
-				} else {
-					if (!historyRef.current.canUndo) return;
-					historyRef.current.undo();
-				}
-				touchRef.current();
-				return;
-			}
-			if (mod && event.key.toLowerCase() === "y") {
-				if (typing) return;
-				event.preventDefault();
-				if (!historyRef.current.canRedo) return;
-				historyRef.current.redo();
-				touchRef.current();
-				return;
-			}
-			if (
-				(event.key === "Delete" || event.key === "Backspace") &&
-				!typing &&
-				selectedRef.current
-			) {
-				event.preventDefault();
-				const id = selectedRef.current;
-				historyRef.current.patch((draft) => {
-					draft.elements = draft.elements.filter(
-						(element) => element.id !== id,
-					);
-				}, true);
-				touchRef.current();
-				setSelectedId(null);
-				return;
-			}
-			if (event.key === "Escape" && !typing) {
-				setSelectedId(null);
-			}
-		};
-		window.addEventListener("keydown", onKeyDown);
-		return () => window.removeEventListener("keydown", onKeyDown);
-	}, []);
-
 	const sample = trpc.renderCertificateSample.useMutation({
 		onSuccess: downloadSample,
 		onError: (error) =>
@@ -368,7 +310,14 @@ function TemplateForm({
 		touch();
 	};
 
-	const lastTextHistoryRef = useRef<{ id: string; at: number } | null>(null);
+	const lastTextHistoryRef = useRef<string | null>(null);
+	const lastColorHistoryRef = useRef<string | null>(null);
+	const textHistoryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+		null,
+	);
+	const colorHistoryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+		null,
+	);
 
 	const updateElement = (
 		id: string,
@@ -382,10 +331,24 @@ function TemplateForm({
 			pushHistory &&
 			("content" in elementPatch || "message" in elementPatch)
 		) {
-			const now = Date.now();
-			const last = lastTextHistoryRef.current;
-			shouldPush = !last || last.id !== id || now - last.at > 1500;
-			lastTextHistoryRef.current = { id, at: now };
+			shouldPush = lastTextHistoryRef.current !== id;
+			lastTextHistoryRef.current = id;
+			if (textHistoryTimerRef.current) {
+				clearTimeout(textHistoryTimerRef.current);
+			}
+			textHistoryTimerRef.current = setTimeout(() => {
+				lastTextHistoryRef.current = null;
+			}, 1500);
+		}
+		if (pushHistory && "color" in elementPatch) {
+			shouldPush = lastColorHistoryRef.current !== id;
+			lastColorHistoryRef.current = id;
+			if (colorHistoryTimerRef.current) {
+				clearTimeout(colorHistoryTimerRef.current);
+			}
+			colorHistoryTimerRef.current = setTimeout(() => {
+				lastColorHistoryRef.current = null;
+			}, 1000);
 		}
 		markDirty((draft) => {
 			const target = draft.elements.find((item) => item.id === id);
@@ -436,7 +399,7 @@ function TemplateForm({
 		markDirty((draft) => {
 			draft.elements.push(base);
 		});
-		setSelectedId(id);
+		selection.set([id]);
 	};
 
 	const addSignatureElement = (signature: {
@@ -467,7 +430,7 @@ function TemplateForm({
 				signatureId: signature.id,
 			});
 		});
-		setSelectedId(id);
+		selection.set([id]);
 		toast.success(`Assinatura de ${signature.name} inserida.`);
 	};
 
@@ -475,7 +438,7 @@ function TemplateForm({
 		markDirty((draft) => {
 			draft.elements = draft.elements.filter((item) => item.id !== id);
 		});
-		if (selectedId === id) setSelectedId(null);
+		selection.remove(id);
 	};
 
 	const duplicateElement = (id: string) => {
@@ -484,13 +447,103 @@ function TemplateForm({
 		const copy: CertificateTemplateElement = {
 			...structuredClone(source),
 			id: crypto.randomUUID(),
-			x: Math.min(0.9, source.x + 0.02),
-			y: Math.min(0.9, source.y + 0.02),
+			x: Math.max(0, Math.min(1 - source.w, source.x + 0.02)),
+			y: Math.max(0, Math.min(1 - source.h, source.y + 0.02)),
 		};
 		markDirty((draft) => {
 			draft.elements.push(copy);
 		});
-		setSelectedId(copy.id);
+		selection.set([copy.id]);
+	};
+
+	const clipboard = useEditorClipboard<CertificateTemplateElement>({
+		clone: (item) => ({
+			...structuredClone(item),
+			id: crypto.randomUUID(),
+			x: Math.max(0, Math.min(1 - item.w, item.x + 0.02)),
+			y: Math.max(0, Math.min(1 - item.h, item.y + 0.02)),
+		}),
+		onInsert: (items) => {
+			if (items.length === 0) return;
+			markDirty((draft) => {
+				draft.elements.push(...items);
+			});
+			selection.set(items.map((item) => item.id));
+		},
+		onCopy: (count) =>
+			toast.success(
+				`${count} elemento${count === 1 ? "" : "s"} copiado${count === 1 ? "" : "s"}.`,
+			),
+	});
+
+	const selectedElements = layout.elements.filter((item) =>
+		selectedIds.includes(item.id),
+	);
+
+	const copySelection = () => clipboard.copy(selectedElements);
+	const pasteClipboard = () => clipboard.paste();
+	const duplicateSelection = () => clipboard.duplicate(selectedElements);
+
+	const deleteSelection = () => {
+		if (selectedIds.length === 0) return;
+		const ids = new Set(selectedIds);
+		markDirty((draft) => {
+			draft.elements = draft.elements.filter((item) => !ids.has(item.id));
+		});
+		selection.clear();
+	};
+
+	const alignSelected = (axis: AlignAxis) => {
+		if (selectedIds.length < 2) return;
+		markDirty((draft) => {
+			const targets = draft.elements.filter((item) =>
+				selectedIds.includes(item.id),
+			);
+			const aligned = alignRects(
+				targets.map((item) => ({
+					x: item.x,
+					y: item.y,
+					w: item.w,
+					h: item.h,
+				})),
+				axis,
+			);
+			targets.forEach((item, index) => {
+				const next = aligned[index];
+				if (!next) return;
+				item.x = next.x;
+				item.y = next.y;
+			});
+		});
+	};
+
+	useEditorShortcuts({
+		undo: () => {
+			if (!history.canUndo) return;
+			history.undo();
+			touch();
+		},
+		redo: () => {
+			if (!history.canRedo) return;
+			history.redo();
+			touch();
+		},
+		copy: copySelection,
+		paste: pasteClipboard,
+		duplicate: duplicateSelection,
+		remove: deleteSelection,
+		selectAll: () =>
+			selection.selectAll(layout.elements.map((item) => item.id)),
+		escape: () => selection.clear(),
+	});
+
+	const selectForContextMenu = (
+		_event: React.MouseEvent,
+		elementId: string | null,
+	) => {
+		if (elementId && !selectedIds.includes(elementId)) {
+			selection.set([elementId]);
+		}
 	};
 
 	async function uploadArtwork(file: File | undefined) {
@@ -648,6 +701,23 @@ function TemplateForm({
 					</p>
 				</div>
 				<div className="flex items-center gap-3">
+					<KeybindingsDialog
+						extraShortcuts={[
+							{
+								keys: "Ctrl/Cmd + B",
+								action: "Negrito no editor de texto",
+							},
+							{
+								keys: "/ ou {{",
+								action: "Sugerir campos no editor de texto",
+							},
+						]}
+						trigger={
+							<Button variant="ghost" size="sm">
+								Atalhos
+							</Button>
+						}
+					/>
 					<CertificateGuideDialog
 						trigger={
 							<Button variant="ghost" size="sm">
@@ -843,16 +913,27 @@ function TemplateForm({
 							</CardTitle>
 						</CardHeader>
 						<CardContent className="flex flex-col gap-3">
-							<CertificateCanvas
-								layout={layout}
-								selectedId={selectedId}
-								onSelect={setSelectedId}
-								onPatch={(fn, pushHistory) => {
-									patch(fn, pushHistory ?? false);
-									touch();
-								}}
-								showGrid={showGrid}
-							/>
+							<SelectionContextMenu
+								selectedCount={selectedIds.length}
+								onAlign={alignSelected}
+								onCopy={copySelection}
+								onDuplicate={duplicateSelection}
+								onRemove={deleteSelection}
+							>
+								<div>
+									<CertificateCanvas
+										layout={layout}
+										selectedIds={selectedIds}
+										onSelect={selection.select}
+										onContextMenu={selectForContextMenu}
+										onPatch={(fn, pushHistory) => {
+											patch(fn, pushHistory ?? false);
+											touch();
+										}}
+										showGrid={showGrid}
+									/>
+								</div>
+							</SelectionContextMenu>
 							<div className="flex flex-wrap gap-2">
 								<Button
 									type="button"
@@ -887,10 +968,10 @@ function TemplateForm({
 									+ Verificação
 								</Button>
 								<span className="text-muted-foreground self-center text-xs">
-									Arraste para mover · alças para
-									redimensionar · setas movem (Shift = passo
-									maior) · Delete remove · Ctrl+Z desfaz ·
-									Ctrl+Shift+Z refaz
+									Shift+clique seleciona vários · guias
+									encaixam bordas/centros · botão direito
+									alinha · Ctrl+C/V/D copia/cola/duplica ·
+									Delete remove
 								</span>
 							</div>
 						</CardContent>
@@ -1018,15 +1099,20 @@ function TemplateForm({
 									<div
 										key={item.id}
 										className={
-											item.id === selectedId
+											selectedIds.includes(item.id)
 												? "flex items-center gap-1 rounded-md border border-blue-500 bg-blue-500/10 px-2 py-1 text-sm"
 												: "flex items-center gap-1 rounded-md border px-2 py-1 text-sm"
 										}
 									>
 										<button
 											type="button"
-											onClick={() =>
-												setSelectedId(item.id)
+											onClick={(event) =>
+												selection.select(
+													item.id,
+													event.shiftKey ||
+														event.metaKey ||
+														event.ctrlKey,
+												)
 											}
 										>
 											{elementDisplayName(
@@ -1048,7 +1134,15 @@ function TemplateForm({
 								))}
 							</div>
 
-							{selected ? (
+							{selectedIds.length > 1 ? (
+								<MultiSelectionPanel
+									count={selectedIds.length}
+									onAlign={alignSelected}
+									onCopy={copySelection}
+									onDuplicate={duplicateSelection}
+									onRemove={deleteSelection}
+								/>
+							) : selected ? (
 								<ElementPanel
 									element={selected}
 									allFields={allFields}
@@ -1187,7 +1281,7 @@ function ElementPanel({
 						value={element.content}
 						onChange={(content) => onChange({ content })}
 						placeholders={allFields}
-						previewMode="tabs"
+						previewMode="none"
 						placeholder="Digite o texto do certificado e insira campos quando precisar…"
 					/>
 				</div>
@@ -1230,7 +1324,7 @@ function ElementPanel({
 							value={element.message ?? ""}
 							onChange={(message) => onChange({ message })}
 							placeholders={allFields}
-							previewMode="tabs"
+							previewMode="none"
 							minHeightClassName="min-h-20"
 							placeholder="Explique como verificar o certificado…"
 						/>
@@ -1332,17 +1426,34 @@ function ElementPanel({
 						/>
 					</label>
 					<div className="flex flex-col gap-1 text-sm">
-						<Label>Cor</Label>
-						<ColorPicker
-							key={`${element.id}-${element.color}`}
-							color={element.color}
-							onChange={(color) =>
-								onChange({ color: color ?? "#111111" })
-							}
-						/>
+						<Label>Cor do texto</Label>
+						<div className="flex flex-wrap items-center gap-2">
+							<ColorPicker
+								key={`${element.id}-${element.color}`}
+								color={element.color}
+								live
+								onChange={(color) =>
+									onChange({ color: color ?? "#111111" })
+								}
+							/>
+							{["#111111", "#ffffff", "#6b7280"].map((swatch) => (
+								<button
+									key={swatch}
+									type="button"
+									className="h-7 w-7 rounded-full border shadow-sm"
+									style={{ background: swatch }}
+									aria-label={`Usar cor ${swatch}`}
+									title={swatch}
+									onClick={() => onChange({ color: swatch })}
+								/>
+							))}
+						</div>
 						<p className="text-muted-foreground text-xs">
 							Escolha uma cor com contraste suficiente sobre a
 							arte.
+							{element.type === "verification"
+								? " O QR permanece preto por legibilidade; a cor vale para a mensagem e o código."
+								: ""}
 						</p>
 					</div>
 					<label className="flex flex-col gap-1 text-sm">

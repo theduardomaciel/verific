@@ -48,7 +48,7 @@
 		"@upstash/ratelimit": "^2.2.0",
 		"@upstash/redis": "^1.41.0",
 		"@verific/auth": "workspace:*",
-		"@verific/badges": "workspace:*",
+		"@verific/document-editor": "workspace:*",
 		"@verific/drizzle": "workspace:*",
 		"@verific/env": "workspace:*",
 		"@verific/fonts": "workspace:*",

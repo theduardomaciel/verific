@@ -3,18 +3,20 @@
 import { useMemo, useRef, useState } from "react";
 
 import { layoutCertificateText } from "@verific/api/certificates/text-layout";
-import { encodeQrModules } from "@verific/badges";
+import {
+	encodeQrModules,
+	moveRelRect,
+	resizeRelRect,
+	snapRelRect,
+	unionRects,
+	type Guide,
+	type RelRect,
+	type ResizeHandle,
+} from "@verific/document-editor";
 import type {
 	CertificateTemplateElement,
 	CertificateTemplateLayout,
 } from "@verific/drizzle/certificate-template";
-
-import {
-	moveRelRect,
-	resizeRelRect,
-	snapToGrid,
-	type ResizeHandle,
-} from "@/components/template-editor/geometry";
 
 import {
 	fontRequirementsForWeights,
@@ -42,12 +44,13 @@ const MM_TO_PT = 72 / 25.4;
 const SAMPLE_URL = "https://verific.app.br/validar/ABCDEFGHJKLM";
 
 interface DragState {
-	id: string;
+	ids: string[];
 	mode: "move" | "resize";
 	handle: ResizeHandle | null;
 	startX: number;
 	startY: number;
-	origin: { x: number; y: number; w: number; h: number };
+	group: RelRect;
+	origins: Map<string, RelRect>;
 	pushed: boolean;
 }
 
@@ -65,7 +68,7 @@ const SAMPLE_VALUES: Record<string, string> = {
 	issue_date: "01 de novembro de 2026",
 	date_range: "dos dias 26 a 30 de outubro de 2026",
 	activity_title: "Mesa Redonda “A Cena”",
-	activity_type: "Mesa redonda",
+	activity_type: "Mesa Redonda",
 	activity_date: "no dia 26 de outubro de 2026",
 	role: "integrante",
 	role_label: "integrante",
@@ -138,6 +141,7 @@ function TextBlock({
 }) {
 	const weight = element.weight;
 	const boldWeight = Math.max(700, Math.min(900, weight + 300));
+	const family = element.family.trim() || "Poppins";
 	const fitted = layoutCertificateText({
 		text,
 		size: Math.max(element.minFontSizePt, element.fontSizePt),
@@ -146,12 +150,7 @@ function TextBlock({
 		maxHeight: maxHeightPt,
 		maxLines: element.maxLines,
 		measure: (value, bold, size) =>
-			measure(
-				value,
-				element.family.trim() || "Poppins",
-				bold ? boldWeight : weight,
-				size,
-			),
+			measure(value, family, bold ? boldWeight : weight, size),
 	});
 	const fontSize = fitted.size / PAGE_WIDTH_PT;
 	const lineHeight = (fitted.size * fitted.lineHeight) / PAGE_WIDTH_PT;
@@ -183,7 +182,7 @@ function TextBlock({
 						key={lineIndex}
 						x={x}
 						y={y}
-						fontFamily={element.family || "Poppins"}
+						fontFamily={family}
 						fontSize={fontSize}
 						fill={element.color}
 						xmlSpace="preserve"
@@ -253,25 +252,28 @@ function QrPattern({
 
 export function CertificateCanvas({
 	layout,
-	selectedId,
+	selectedIds,
 	onSelect,
 	onPatch,
+	onContextMenu,
 	showGrid = true,
 	gridStep = 0.02,
 }: {
 	layout: CertificateTemplateLayout;
-	selectedId: string | null;
-	onSelect: (id: string | null) => void;
+	selectedIds: string[];
+	onSelect: (id: string | null, additive?: boolean) => void;
 	onPatch: (
 		fn: (draft: CertificateTemplateLayout) => void,
 		pushHistory?: boolean,
 	) => void;
+	onContextMenu?: (event: React.MouseEvent, elementId: string | null) => void;
 	showGrid?: boolean;
 	gridStep?: number;
 }) {
 	const svgRef = useRef<SVGSVGElement | null>(null);
 	const dragRef = useRef<DragState | null>(null);
 	const [hoverId, setHoverId] = useState<string | null>(null);
+	const [guides, setGuides] = useState<Guide[]>([]);
 
 	const requirements = useMemo(
 		() =>
@@ -294,6 +296,13 @@ export function CertificateCanvas({
 	const { measure, error: measureError } =
 		useCertificateMeasure(requirements);
 
+	const rectOf = (element: CertificateTemplateElement): RelRect => ({
+		x: element.x,
+		y: element.y,
+		w: element.w,
+		h: element.h,
+	});
+
 	const toRel = (clientX: number, clientY: number) => {
 		const el = svgRef.current;
 		if (!el) return { x: 0, y: 0 };
@@ -313,68 +322,113 @@ export function CertificateCanvas({
 	) => {
 		if (event.button !== 0) return;
 		event.stopPropagation();
+		const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+		if (additive) {
+			event.preventDefault();
+			onSelect(id, true);
+			return;
+		}
 		svgRef.current?.setPointerCapture(event.pointerId);
 		const element = layout.elements.find((item) => item.id === id);
 		if (!element) return;
+		const ids =
+			mode === "resize"
+				? [id]
+				: selectedIds.includes(id)
+					? selectedIds
+					: [id];
+		if (!selectedIds.includes(id)) onSelect(id, false);
+		const origins = new Map<string, RelRect>();
+		for (const item of layout.elements) {
+			if (ids.includes(item.id)) origins.set(item.id, rectOf(item));
+		}
+		const group = unionRects([...origins.values()]);
+		if (!group) return;
 		const point = toRel(event.clientX, event.clientY);
 		dragRef.current = {
-			id,
+			ids,
 			mode,
 			handle,
 			startX: point.x,
 			startY: point.y,
-			origin: { x: element.x, y: element.y, w: element.w, h: element.h },
+			group,
+			origins,
 			pushed: false,
 		};
-		onSelect(id);
 	};
 
 	const move = (event: React.PointerEvent) => {
 		const drag = dragRef.current;
 		if (!drag) return;
 		const point = toRel(event.clientX, event.clientY);
-		const dx = point.x - drag.startX;
-		const dy = point.y - drag.startY;
-		if (Math.abs(dx) < 0.002 && Math.abs(dy) < 0.002 && !drag.pushed)
+		const rawDx = point.x - drag.startX;
+		const rawDy = point.y - drag.startY;
+		if (Math.abs(rawDx) < 0.002 && Math.abs(rawDy) < 0.002 && !drag.pushed)
 			return;
 
 		const pushHistory = !drag.pushed;
 		drag.pushed = true;
-		const apply = (fn: (draft: CertificateTemplateLayout) => void) => {
-			onPatch(fn, pushHistory);
-		};
 
 		if (drag.mode === "move") {
-			const snapped = {
-				x: snapToGrid(drag.origin.x + dx, gridStep, 0.005),
-				y: snapToGrid(drag.origin.y + dy, gridStep, 0.005),
+			const moved = {
+				...drag.group,
+				x: Math.max(
+					0,
+					Math.min(1 - drag.group.w, drag.group.x + rawDx),
+				),
+				y: Math.max(
+					0,
+					Math.min(1 - drag.group.h, drag.group.y + rawDy),
+				),
 			};
-			const next = moveRelRect(
-				{ ...drag.origin },
-				snapped.x - drag.origin.x,
-				snapped.y - drag.origin.y,
-			);
-			apply((draft) => {
-				const target = draft.elements.find(
-					(item) => item.id === drag.id,
-				);
-				if (!target) return;
-				target.x = next.x;
-				target.y = next.y;
+			const others = layout.elements
+				.filter(
+					(element) =>
+						element.enabled && !drag.ids.includes(element.id),
+				)
+				.map(rectOf);
+			const snap = snapRelRect(moved, {
+				others,
+				tolerance: 0.006,
+				gridStep: showGrid ? gridStep : undefined,
+				gridTolerance: 0.004,
 			});
+			setGuides(snap.guides);
+			const dx = moved.x - drag.group.x + snap.dx;
+			const dy = moved.y - drag.group.y + snap.dy;
+			onPatch((draft) => {
+				for (const id of drag.ids) {
+					const origin = drag.origins.get(id);
+					const target = draft.elements.find(
+						(element) => element.id === id,
+					);
+					if (!origin || !target) continue;
+					target.x = Math.max(
+						0,
+						Math.min(1 - origin.w, origin.x + dx),
+					);
+					target.y = Math.max(
+						0,
+						Math.min(1 - origin.h, origin.y + dy),
+					);
+				}
+			}, pushHistory);
 			return;
 		}
 
-		if (!drag.handle) return;
-		const next = resizeRelRect(drag.origin, drag.handle, dx, dy, 0.02);
-		apply((draft) => {
-			const target = draft.elements.find((item) => item.id === drag.id);
+		const id = drag.ids[0];
+		const origin = id ? drag.origins.get(id) : undefined;
+		if (!id || !origin || !drag.handle) return;
+		const next = resizeRelRect(origin, drag.handle, rawDx, rawDy, 0.02);
+		setGuides([]);
+		onPatch((draft) => {
+			const target = draft.elements.find((item) => item.id === id);
 			if (!target) return;
 			target.x = next.x;
 			target.y = next.y;
 			target.w = next.w;
 			target.h = next.h;
-		});
+		}, pushHistory);
 	};
 
 	const end = (event: React.PointerEvent) => {
@@ -382,6 +436,7 @@ export function CertificateCanvas({
 			svgRef.current.releasePointerCapture(event.pointerId);
 		}
 		dragRef.current = null;
+		setGuides([]);
 	};
 
 	const onKeyDown = (event: React.KeyboardEvent) => {
@@ -389,7 +444,7 @@ export function CertificateCanvas({
 			onSelect(null);
 			return;
 		}
-		if (!selectedId) return;
+		if (selectedIds.length === 0) return;
 		const step = event.shiftKey ? 0.02 : 0.005;
 		let dx = 0;
 		let dy = 0;
@@ -399,17 +454,15 @@ export function CertificateCanvas({
 		else if (event.key === "ArrowDown") dy = step;
 		else return;
 		event.preventDefault();
-		const id = selectedId;
+		const ids = selectedIds;
 		onPatch((draft) => {
-			const target = draft.elements.find((item) => item.id === id);
-			if (!target) return;
-			const next = moveRelRect(
-				{ x: target.x, y: target.y, w: target.w, h: target.h },
-				dx,
-				dy,
-			);
-			target.x = next.x;
-			target.y = next.y;
+			for (const id of ids) {
+				const target = draft.elements.find((item) => item.id === id);
+				if (!target) continue;
+				const next = moveRelRect(rectOf(target), dx, dy);
+				target.x = next.x;
+				target.y = next.y;
+			}
 		}, true);
 	};
 
@@ -446,6 +499,14 @@ export function CertificateCanvas({
 		}
 	}
 
+	const selectedElements = layout.elements.filter((element) =>
+		selectedIds.includes(element.id),
+	);
+	const selectionGroup =
+		selectedElements.length > 1
+			? unionRects(selectedElements.map(rectOf))
+			: null;
+
 	return (
 		<svg
 			ref={svgRef}
@@ -455,12 +516,18 @@ export function CertificateCanvas({
 			onPointerMove={move}
 			onPointerUp={end}
 			onPointerCancel={end}
-			onPointerDown={() => onSelect(null)}
+			onPointerDown={(event) => {
+				if (event.button !== 0) return;
+				onSelect(null);
+			}}
+			onContextMenu={(event) => {
+				onContextMenu?.(event, null);
+			}}
 			onKeyDown={onKeyDown}
 			// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- svg tem role=application e trata setas do teclado; foco é funcional
 			tabIndex={0}
 			role="application"
-			aria-label="Editor do certificado (setas movem o elemento selecionado)"
+			aria-label="Editor do certificado (setas movem, Shift+clique seleciona vários)"
 		>
 			<defs>
 				{layout.elements.map((element, index) => (
@@ -519,7 +586,8 @@ export function CertificateCanvas({
 			<g>{gridLines}</g>
 
 			{layout.elements.map((element, index) => {
-				const selected = element.id === selectedId;
+				const selected = selectedIds.includes(element.id);
+				const single = selectedIds.length === 1 && selected;
 				const hovered = element.id === hoverId && !selected;
 				const box = {
 					x: element.x,
@@ -535,6 +603,9 @@ export function CertificateCanvas({
 						onPointerDown={(event) =>
 							begin(event, element.id, "move")
 						}
+						onContextMenu={(event) => {
+							onContextMenu?.(event, element.id);
+						}}
 						onPointerEnter={() => setHoverId(element.id)}
 						onPointerLeave={() =>
 							setHoverId((current) =>
@@ -656,7 +727,8 @@ export function CertificateCanvas({
 														w: codeWidth,
 														h: Math.max(
 															0,
-															element.h * 1,
+															messageHeightPt /
+																PAGE_HEIGHT_PT,
 														),
 													}}
 													maxWidthPt={messageWidthPt}
@@ -734,7 +806,7 @@ export function CertificateCanvas({
 							</g>
 						) : null}
 
-						{selected
+						{single
 							? HANDLES.map((handle) => {
 									const cx = box.x + box.w * handle.fx;
 									const cy = box.y + box.h * handle.fy;
@@ -774,6 +846,48 @@ export function CertificateCanvas({
 					</g>
 				);
 			})}
+
+			{selectionGroup ? (
+				<rect
+					x={selectionGroup.x}
+					y={toViewY(selectionGroup.y)}
+					width={selectionGroup.w}
+					height={toViewHeight(selectionGroup.h)}
+					fill="none"
+					stroke="#2563eb"
+					strokeWidth={0.002}
+					strokeDasharray="0.012 0.008"
+					pointerEvents="none"
+				/>
+			) : null}
+
+			<g pointerEvents="none">
+				{guides.map((guide, index) =>
+					guide.axis === "v" ? (
+						<line
+							key={`v-${index}`}
+							x1={guide.position}
+							y1={-PAD}
+							x2={guide.position}
+							y2={1 / ASPECT + PAD}
+							stroke="#f43f5e"
+							strokeWidth={0.0015}
+							strokeDasharray="0.012 0.008"
+						/>
+					) : (
+						<line
+							key={`h-${index}`}
+							x1={-PAD}
+							y1={toViewY(guide.position)}
+							x2={1 + PAD}
+							y2={toViewY(guide.position)}
+							stroke="#f43f5e"
+							strokeWidth={0.0015}
+							strokeDasharray="0.012 0.008"
+						/>
+					),
+				)}
+			</g>
 
 			{measureError ? (
 				<text

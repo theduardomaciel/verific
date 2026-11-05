@@ -6,7 +6,7 @@ import { project } from "./project";
 
 /**
  * Layout do crachá por evento (uma linha por evento). O conteúdo é um
- * JSON versionado validado por `badgeLayoutSchema` (`@verific/badges`):
+ * JSON versionado validado por `badgeLayoutSchema` (`@verific/document-editor`):
  * unidade canônica mm, posições relativas à área livre.
  */
 export const badgeLayout = pgTable(

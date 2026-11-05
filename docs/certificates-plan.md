@@ -16,11 +16,11 @@ decided before implementation starts.
 
 | Area                     | Current implementation                                                                                                                                                                                    | Consequence for certificates                                                                                                                                                                                      |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Badge engine             | `packages/badges/` (`schema.ts`, `display-list.ts`, `pdf-writer.ts`, `text-fit.ts`, `sheet.ts`, `imposition.ts`, `fonts.ts`, `qr-payload.ts`)                                                             | Strong base: one display list feeds preview and PDF, text fitting already exists. It is badge-shaped (free area, sheets, print calibration), so it must be split into reusable document core + badge print layer. |
+| Badge engine             | `packages/document-editor/` (`schema.ts`, `display-list.ts`, `pdf-writer.ts`, `text-fit.ts`, `sheet.ts`, `imposition.ts`, `fonts.ts`, `qr-payload.ts`)                                                    | Strong base: one display list feeds preview and PDF, text fitting already exists. It is badge-shaped (free area, sheets, print calibration), so it must be split into reusable document core + badge print layer. |
 | Badge editor             | `apps/web/app/dashboard/badges/` (`editor.tsx` 1.7k lines, `canvas.tsx`, `preview.tsx`, `content.tsx`)                                                                                                    | UI works but is badge-only and saves manually. Needs generic template vocabulary, autosave, ready flag, text/verification elements.                                                                               |
 | Badge API                | `packages/api/routers/badges.ts`, table `badge_layouts` (one row per project, JSON layout)                                                                                                                | One layout per event is not enough. Needs template identity (`kind` + `scope`) and versions.                                                                                                                      |
 | PDF rendering            | Client-side: `apps/web/lib/badges/client.ts` calls `renderBadgeSheets` in the browser                                                                                                                     | There is **no server render path** today. Certificates require a pure server renderer and server-side font loading.                                                                                               |
-| Fonts                    | `packages/fonts/` has the Google Fonts catalog + CSS helpers. The actual TTF loader lives in `packages/badges/fonts.ts` and is wired to a browser proxy (`/api/badge-fonts/file`).                        | Server renderer cannot reuse the browser loader as-is. Loader must move to a shared package with a Node fetcher.                                                                                                  |
+| Fonts                    | `packages/fonts/` has the Google Fonts catalog + CSS helpers. The actual TTF loader lives in `packages/document-editor/fonts.ts` and is wired to a browser proxy (`/api/badge-fonts/file`).               | Server renderer cannot reuse the browser loader as-is. Loader must move to a shared package with a Node fetcher.                                                                                                  |
 | Legacy certificate model | `packages/drizzle/schema/certificate.ts` (`certificates`: uuid token PK, `participant_id`, `activity_id NOT NULL`, `project_id`, `template_id`) and `template.ts` (`templates`: title, logos, signatures) | No runtime references were found outside the schema index/migration. Incompatible with the brief (user-based, nullable activity, kind, revocation, code). Must be replaced, not extended.                         |
 | Attendance               | `participant_activities.role` (`participant` \| `monitor`), `session_attendances` (per activity session, check-in/out), `participant_checkins` (reception, one per participant/day)                       | There is no single “attended this activity” predicate yet. Reception check-in is currently gated by gamification.                                                                                                 |
 | Activities               | `activities.workload` (`doublePrecision`, **hours**, total for the activity), `activity_sessions` (start/end), `activities.category` (palette of types, non-null default `other`)                         | Workload is hours, not minutes; activity date comes from sessions. Activities without sessions have no date and no attendance.                                                                                    |
@@ -160,7 +160,7 @@ the server.
 
 ### 2.11 Font loading is browser-centric — blocking
 
-`packages/badges/fonts.ts` resolves TTF files from gwfh/fonts.gstatic.com and is used with a
+`packages/document-editor/fonts.ts` resolves TTF files from gwfh/fonts.gstatic.com and is used with a
 same-origin proxy. The server renderer needs the same bytes, including `latin-ext` for
 Portuguese accents and Poppins weights. `packages/fonts` only has catalog metadata.
 
@@ -210,7 +210,7 @@ must not be public, and the server must write them.
 
 ### 2.15 The QR payload guard rejects verification URLs — blocking
 
-`packages/badges/qr-payload.ts` asserts the payload matches `/profile/<id>` and rejects UUIDs and
+`packages/document-editor/qr-payload.ts` asserts the payload matches `/profile/<id>` and rejects UUIDs and
 emails. A certificate QR encodes `/validar/<code>`, so it will throw.
 
 **Recommendation:** generalize the guard to allow exactly two public shapes: the existing profile
@@ -528,13 +528,13 @@ The public verification data function uses `"use cache"`, `cacheTag(...)`, and a
 
 ### 4.1 Package layout
 
-Create `packages/templates/` (or rename `packages/badges` and keep a compatibility re-export).
+Create `packages/templates/` (or rename `packages/document-editor` and keep a compatibility re-export).
 Recommended incremental approach:
 
 - `packages/templates/schema.ts` — generic template/element schemas, field catalog, defaults.
 - `packages/templates/units.ts` — mm/pt/page-relative conversions.
 - `packages/templates/geometry.ts` — rect helpers, anchoring, overlap/clamp.
-- `packages/templates/text-fit.ts` — reuse/adapt `packages/badges/text-fit.ts`; add `anchor`.
+- `packages/templates/text-fit.ts` — reuse/adapt `packages/document-editor/text-fit.ts`; add `anchor`.
 - `packages/templates/rich-text.ts` — `**bold**` parser, whitespace collapse, placeholder
   tokenization (`{{name}}`), and run splitting.
 - `packages/templates/pt-br.ts` — date range, workload, activity list, gender helpers.
@@ -545,7 +545,7 @@ Recommended incremental approach:
 - `packages/templates/display-list.ts` — template + data + fonts → primitives.
 - `packages/templates/pdf-writer.ts` — primitives → PDF bytes; page size, title, links, fonts.
 - `packages/templates/fonts.ts` — re-export or move to `@verific/fonts/loader`.
-- `packages/badges/` — keep badge-specific `sheet.ts`, `imposition.ts`, print calibration,
+- `packages/document-editor/` — keep badge-specific `sheet.ts`, `imposition.ts`, print calibration,
   and re-export the shared modules during the transition. Remove after badges are rewired.
 
 `@verific/fonts/loader.ts` gets `FontLoader`, `createMemoryFontStore`,
@@ -738,7 +738,7 @@ Goal: de-risk the renderer before writing product code.
 
 Files:
 
-- `packages/badges/spike/certificate-spike.ts` (new; not shipped).
+- `packages/document-editor/spike/certificate-spike.ts` (new; not shipped).
 - `packages/templates/fixtures/secomp26/` (Edu adds the two PNGs).
 
 Verify:
@@ -952,8 +952,8 @@ Files:
 
 - `packages/templates/` — move/rename `schema.ts`, `units.ts`, `coords.ts`, `text-fit.ts`,
   `display-list.ts`, `pdf-writer.ts`, `qr-payload.ts`, `fonts.ts`; keep `sheet.ts`,
-  `imposition.ts`, `snapping.ts`, `batch.ts` badge-only in `packages/badges/`.
-- `packages/badges/index.ts` — re-export shared modules for compatibility.
+  `imposition.ts`, `snapping.ts`, `batch.ts` badge-only in `packages/document-editor/`.
+- `packages/document-editor/index.ts` — re-export shared modules for compatibility.
 - `packages/api/routers/badges.ts` — import from the new paths; no behavior change.
 - `apps/web/lib/badges/client.ts` — import from the new paths; no behavior change.
 - `apps/web/app/dashboard/badges/*` — move shared editor files to
@@ -962,11 +962,11 @@ Files:
 
 Tests:
 
-- Move the existing `packages/badges/*.test.ts` to the new package or keep them importing the
+- Move the existing `packages/document-editor/*.test.ts` to the new package or keep them importing the
   compatibility layer.
 - Add a golden test that a known badge layout + fixture fonts produces the same display list and
   same page count/bytes as before (byte equality if deterministic; otherwise primitive equality).
-- Run the full `@verific/badges` and `apps/web` test suites.
+- Run the full `@verific/document-editor` and `apps/web` test suites.
 
 Done when: badges render identically; no user-visible change; all imports compile.
 
@@ -1409,4 +1409,4 @@ Changed:
 - `apps/web/app/dashboard/layout.tsx`, `settings/layout.tsx`, `settings/preferences/form.tsx`.
 - `apps/web/lib/data.ts`, `apps/web/lib/badges/client.ts`.
 - `packages/env/index.ts`, `turbo.json`, `next.config.ts`.
-- `packages/badges/*` (compatibility/re-exports; badge print layer stays).
+- `packages/document-editor/*` (compatibility/re-exports; badge print layer stays).

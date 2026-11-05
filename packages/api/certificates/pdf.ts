@@ -6,7 +6,7 @@ import {
 	createStaticTtfFetcher,
 	encodeQrModules,
 	mmToPt,
-} from "@verific/badges";
+} from "@verific/document-editor";
 import { DEFAULT_CERTIFICATE_ROLE_MAP } from "@verific/drizzle/certificate-settings";
 import {
 	parseCertificateTemplateLayout,
