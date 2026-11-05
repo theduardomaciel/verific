@@ -7,6 +7,7 @@ import {
 	certificateExport,
 	certificateExportItem,
 	eventCertificate,
+	project,
 } from "@verific/drizzle/schema";
 import { env } from "@verific/env";
 
@@ -304,25 +305,31 @@ export async function exportCertificatesCsv(input: {
 	projectId: string;
 	filter: CertificateExportFilter;
 }): Promise<{ csv: string; fileName: string }> {
-	const rows = await db.query.eventCertificate.findMany({
-		where: and(
-			eq(eventCertificate.projectId, input.projectId),
-			input.filter.kind
-				? eq(eventCertificate.kind, input.filter.kind)
-				: undefined,
-			input.filter.scope
-				? eq(eventCertificate.scope, input.filter.scope)
-				: undefined,
-			input.filter.activityId
-				? eq(eventCertificate.activityId, input.filter.activityId)
-				: undefined,
-		),
-		with: {
-			user: { columns: { name: true } },
-			activity: { columns: { name: true } },
-		},
-		orderBy: (row, { asc }) => [asc(row.issuedAt)],
-	});
+	const [projectRow, rows] = await Promise.all([
+		db.query.project.findFirst({
+			where: eq(project.id, input.projectId),
+			columns: { name: true },
+		}),
+		db.query.eventCertificate.findMany({
+			where: and(
+				eq(eventCertificate.projectId, input.projectId),
+				input.filter.kind
+					? eq(eventCertificate.kind, input.filter.kind)
+					: undefined,
+				input.filter.scope
+					? eq(eventCertificate.scope, input.filter.scope)
+					: undefined,
+				input.filter.activityId
+					? eq(eventCertificate.activityId, input.filter.activityId)
+					: undefined,
+			),
+			with: {
+				user: { columns: { name: true } },
+				activity: { columns: { name: true } },
+			},
+			orderBy: (row, { asc }) => [asc(row.issuedAt)],
+		}),
+	]);
 
 	const header = [
 		"codigo",
@@ -354,6 +361,16 @@ export async function exportCertificatesCsv(input: {
 	);
 	return {
 		csv: `\uFEFF${[header.join(","), ...lines].join("\r\n")}`,
-		fileName: `certificados-${input.projectId}.csv`,
+		fileName: `certificados-${slug(projectRow?.name ?? input.projectId)}.csv`,
 	};
+}
+
+function slug(value: string): string {
+	return value
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		.slice(0, 80);
 }

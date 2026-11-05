@@ -1,21 +1,41 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
+
+import {
+	moveRelRect,
+	resizeRelRect,
+	snapToGrid,
+	type ResizeHandle,
+} from "@/components/template-editor/geometry";
 
 import type {
 	CertificateTemplateElement,
 	CertificateTemplateLayout,
 } from "@verific/drizzle/certificate-template";
 
+const HANDLES: { key: ResizeHandle; fx: number; fy: number; cursor: string }[] =
+	[
+		{ key: "nw", fx: 0, fy: 0, cursor: "nwse-resize" },
+		{ key: "n", fx: 0.5, fy: 0, cursor: "ns-resize" },
+		{ key: "ne", fx: 1, fy: 0, cursor: "nesw-resize" },
+		{ key: "e", fx: 1, fy: 0.5, cursor: "ew-resize" },
+		{ key: "se", fx: 1, fy: 1, cursor: "nwse-resize" },
+		{ key: "s", fx: 0.5, fy: 1, cursor: "ns-resize" },
+		{ key: "sw", fx: 0, fy: 1, cursor: "nesw-resize" },
+		{ key: "w", fx: 0, fy: 0.5, cursor: "ew-resize" },
+	];
+
+const PAD = 0.03;
+
 interface DragState {
 	id: string;
 	mode: "move" | "resize";
+	handle: ResizeHandle | null;
 	startX: number;
 	startY: number;
-	originX: number;
-	originY: number;
-	originW: number;
-	originH: number;
+	origin: { x: number; y: number; w: number; h: number };
+	pushed: boolean;
 }
 
 function previewText(element: CertificateTemplateElement): string {
@@ -24,13 +44,19 @@ function previewText(element: CertificateTemplateElement): string {
 			? (element.message ?? "")
 			: element.type === "dynamic_field"
 				? `{{${element.field ?? "participant_name"}}}`
-				: element.content;
+				: element.type === "image"
+					? element.signatureId
+						? "Assinatura"
+						: "Imagem"
+					: element.content;
 	return raw
 		.replace(/\{\{\s*participant_name\s*\}\}/gi, "Nome do Participante")
 		.replace(/\{\{\s*event_name\s*\}\}/gi, "Semana de Computação")
 		.replace(/\{\{\s*workload\s*\}\}/gi, "40 horas")
 		.replace(/\{\{\s*code\s*\}\}/gi, "ABCD-EFGH-JKLM")
 		.replace(/\{\{\s*verification_url\s*\}\}/gi, "verific.app.br/validar")
+		.replace(/\{\{\s*activity_title\s*\}\}/gi, "Mesa Redonda")
+		.replace(/\{\{\s*role\s*\}\}/gi, "palestrante")
 		.replace(/\*\*/g, "");
 }
 
@@ -38,189 +64,400 @@ export function CertificateCanvas({
 	layout,
 	selectedId,
 	onSelect,
-	onChange,
+	onPatch,
+	showGrid = true,
+	gridStep = 0.02,
 }: {
 	layout: CertificateTemplateLayout;
 	selectedId: string | null;
 	onSelect: (id: string | null) => void;
-	onChange: (layout: CertificateTemplateLayout) => void;
+	onPatch: (
+		fn: (draft: CertificateTemplateLayout) => void,
+		pushHistory?: boolean,
+	) => void;
+	showGrid?: boolean;
+	gridStep?: number;
 }) {
-	const containerRef = useRef<HTMLDivElement | null>(null);
+	const svgRef = useRef<SVGSVGElement | null>(null);
 	const dragRef = useRef<DragState | null>(null);
+	const [hoverId, setHoverId] = useState<string | null>(null);
 
-	const updateElement = (
-		id: string,
-		patch: Partial<CertificateTemplateElement>,
-	) => {
-		onChange({
-			...layout,
-			elements: layout.elements.map((element) =>
-				element.id === id ? { ...element, ...patch } : element,
-			),
-		});
+	const toRel = (clientX: number, clientY: number) => {
+		const el = svgRef.current;
+		if (!el) return { x: 0, y: 0 };
+		const rect = el.getBoundingClientRect();
+		// viewBox inclui PAD ao redor: converte para 0..1 + pad.
+		const vx = ((clientX - rect.left) / rect.width) * (1 + PAD * 2) - PAD;
+		const vy =
+			((clientY - rect.top) / rect.height) * ((210 / 297) + PAD * 2) - PAD;
+		return { x: vx, y: vy };
 	};
 
-	const onPointerDown = (
+	const begin = (
 		event: React.PointerEvent,
-		element: CertificateTemplateElement,
+		id: string,
 		mode: "move" | "resize",
+		handle: ResizeHandle | null = null,
 	) => {
+		if (event.button !== 0) return;
 		event.stopPropagation();
-		onSelect(element.id);
-		containerRef.current?.setPointerCapture(event.pointerId);
+		svgRef.current?.setPointerCapture(event.pointerId);
+		const element = layout.elements.find((item) => item.id === id);
+		if (!element) return;
+		const point = toRel(event.clientX, event.clientY);
 		dragRef.current = {
-			id: element.id,
+			id,
 			mode,
-			startX: event.clientX,
-			startY: event.clientY,
-			originX: element.x,
-			originY: element.y,
-			originW: element.w,
-			originH: element.h,
+			handle,
+			startX: point.x,
+			startY: point.y,
+			origin: { x: element.x, y: element.y, w: element.w, h: element.h },
+			pushed: false,
 		};
+		onSelect(id);
 	};
 
-	const onPointerMove = (event: React.PointerEvent) => {
+	const move = (event: React.PointerEvent) => {
 		const drag = dragRef.current;
-		const container = containerRef.current;
-		if (!drag || !container) return;
-		const rect = container.getBoundingClientRect();
-		if (rect.width === 0 || rect.height === 0) return;
-		const dx = (event.clientX - drag.startX) / rect.width;
-		const dy = (event.clientY - drag.startY) / rect.height;
+		if (!drag) return;
+		const point = toRel(event.clientX, event.clientY);
+		const dx = point.x - drag.startX;
+		const dy = point.y - drag.startY;
+		if (Math.abs(dx) < 0.002 && Math.abs(dy) < 0.002 && !drag.pushed)
+			return;
+
+		const pushHistory = !drag.pushed;
+		drag.pushed = true;
+		const apply = (fn: (draft: CertificateTemplateLayout) => void) => {
+			onPatch(fn, pushHistory);
+		};
+
 		if (drag.mode === "move") {
-			updateElement(drag.id, {
-				x: Math.min(1 - 0.02, Math.max(0, drag.originX + dx)),
-				y: Math.min(1 - 0.02, Math.max(0, drag.originY + dy)),
+			const snapped = {
+				x: snapToGrid(drag.origin.x + dx, gridStep, 0.005),
+				y: snapToGrid(drag.origin.y + dy, gridStep, 0.005),
+			};
+			const next = moveRelRect(
+				{ ...drag.origin },
+				snapped.x - drag.origin.x,
+				snapped.y - drag.origin.y,
+			);
+			apply((draft) => {
+				const target = draft.elements.find(
+					(item) => item.id === drag.id,
+				);
+				if (!target) return;
+				target.x = next.x;
+				target.y = next.y;
 			});
 			return;
 		}
-		updateElement(drag.id, {
-			w: Math.min(1 - drag.originX, Math.max(0.02, drag.originW + dx)),
-			h: Math.min(1 - drag.originY, Math.max(0.02, drag.originH + dy)),
+
+		if (!drag.handle) return;
+		const next = resizeRelRect(drag.origin, drag.handle, dx, dy, 0.02);
+		apply((draft) => {
+			const target = draft.elements.find((item) => item.id === drag.id);
+			if (!target) return;
+			target.x = next.x;
+			target.y = next.y;
+			target.w = next.w;
+			target.h = next.h;
 		});
 	};
 
-	const onPointerUp = (event: React.PointerEvent) => {
+	const end = (event: React.PointerEvent) => {
+		if (svgRef.current?.hasPointerCapture(event.pointerId)) {
+			svgRef.current.releasePointerCapture(event.pointerId);
+		}
 		dragRef.current = null;
-		containerRef.current?.releasePointerCapture(event.pointerId);
 	};
 
+	const onKeyDown = (event: React.KeyboardEvent) => {
+		if (event.key === "Escape") {
+			onSelect(null);
+			return;
+		}
+		if (!selectedId) return;
+		const step = event.shiftKey ? 0.02 : 0.005;
+		let dx = 0;
+		let dy = 0;
+		if (event.key === "ArrowLeft") dx = -step;
+		else if (event.key === "ArrowRight") dx = step;
+		else if (event.key === "ArrowUp") dy = -step;
+		else if (event.key === "ArrowDown") dy = step;
+		else return;
+		event.preventDefault();
+		const id = selectedId;
+		onPatch(
+			(draft) => {
+				const target = draft.elements.find((item) => item.id === id);
+				if (!target) return;
+				const next = moveRelRect(
+					{ x: target.x, y: target.y, w: target.w, h: target.h },
+				dx,
+				dy,
+			);
+			target.x = next.x;
+			target.y = next.y;
+		},
+		true,
+	);
+	};
+
+	const aspect = 297 / 210;
+	const gridLines: React.ReactNode[] = [];
+	if (showGrid && gridStep > 0) {
+		for (let x = gridStep; x < 1; x += gridStep) {
+			gridLines.push(
+				<line
+					key={`v${x.toFixed(3)}`}
+					x1={x}
+					y1={0}
+					x2={x}
+					y2={1 / aspect}
+					stroke="#64748b"
+					strokeOpacity={0.18}
+					strokeWidth={0.0015}
+				/>,
+			);
+		}
+		const h = 1 / aspect;
+		for (let y = gridStep / aspect; y < h; y += gridStep / aspect) {
+			gridLines.push(
+				<line
+					key={`h${y.toFixed(3)}`}
+					x1={0}
+					y1={y}
+					x2={1}
+					y2={y}
+					stroke="#64748b"
+					strokeOpacity={0.18}
+					strokeWidth={0.0015}
+				/>,
+			);
+		}
+	}
+
 	return (
-		<div
-			ref={containerRef}
-			className="bg-muted relative w-full touch-none overflow-hidden rounded-md border shadow-sm select-none"
-			style={{
-				aspectRatio: "297 / 210",
-				containerType: "inline-size",
-				backgroundImage: layout.artworkUrl
-					? `url("${layout.artworkUrl}")`
-					: undefined,
-				backgroundSize: "cover",
-				backgroundPosition: "center",
-			}}
-			onPointerMove={onPointerMove}
-			onPointerUp={onPointerUp}
-			onPointerCancel={onPointerUp}
+		<svg
+			ref={svgRef}
+			viewBox={`${-PAD} ${-PAD} ${1 + PAD * 2} ${1 / aspect + PAD * 2}`}
+			className="h-auto w-full touch-none rounded-md outline-none select-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+			style={{ background: "#e2e8f0", aspectRatio: "297 / 210" }}
+			onPointerMove={move}
+			onPointerUp={end}
+			onPointerCancel={end}
 			onPointerDown={() => onSelect(null)}
+			onKeyDown={onKeyDown}
+			// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- svg tem role=application e trata setas do teclado; foco � funcional
+			tabIndex={0}
+			role="application"
+			aria-label="Editor do certificado (setas movem o elemento selecionado)"
 		>
-			{!layout.artworkUrl ? (
-				<div className="text-muted-foreground absolute inset-0 flex items-center justify-center text-sm">
+			<rect x={0} y={0} width={1} height={1 / aspect} fill="#fff" />
+			{layout.artworkUrl ? (
+				<image
+					href={layout.artworkUrl}
+					x={0}
+					y={0}
+					width={1}
+					height={1 / aspect}
+					preserveAspectRatio="xMidYMid slice"
+				/>
+			) : (
+				<text
+					x={0.5}
+					y={0.5 / aspect}
+					textAnchor="middle"
+					fontSize={0.025}
+					fill="#64748b"
+				>
 					Envie a arte de fundo para começar
-				</div>
-			) : null}
+				</text>
+			)}
+			<g>{gridLines}</g>
 
 			{layout.elements.map((element) => {
 				const selected = element.id === selectedId;
-				const isVerification = element.type === "verification";
-				const fontCqw = element.fontSizePt / 8.42;
+				const hovered = element.id === hoverId && !selected;
+				const fontSize = element.fontSizePt / 842;
 				return (
-					<div
+					<g
 						key={element.id}
-						className={
-							selected
-								? "absolute cursor-move outline-2 outline-blue-500"
-								: "absolute cursor-move outline-1 outline-blue-500/20 hover:outline-blue-500/50"
-						}
-						style={{
-							left: `${element.x * 100}%`,
-							top: `${element.y * 100}%`,
-							width: `${element.w * 100}%`,
-							height: `${element.h * 100}%`,
-						}}
+						style={{ cursor: "move" }}
 						onPointerDown={(event) =>
-							onPointerDown(event, element, "move")
+							begin(event, element.id, "move")
+						}
+						onPointerEnter={() => setHoverId(element.id)}
+						onPointerLeave={() =>
+							setHoverId((current) =>
+								current === element.id ? null : current,
+							)
 						}
 					>
-						{isVerification ? (
-							<div
-								className="flex h-full w-full flex-col items-end gap-1 text-right"
-								style={{
-									color: element.color,
-									fontSize: `${Math.max(fontCqw, 1.1)}cqw`,
-									lineHeight: 1.3,
-								}}
-							>
-								<div className="max-h-[70%] overflow-hidden">
-									{previewText(element)}
-								</div>
-								<div className="flex items-end gap-1">
-									{(element.showCode ?? true) ? (
-										<span
-											className="font-mono"
-											style={{ fontSize: "1.1cqw" }}
-										>
-											ABCD-EFGH-JKLM
-										</span>
-									) : null}
-									{(element.showQr ?? true) ? (
-										<div
-											className="flex items-center justify-center border border-black/30 bg-white text-[0.8cqw] text-black"
-											style={{
-												width: `${(element.qrSizeMm ?? 15) / 2.97}cqw`,
-												aspectRatio: "1",
-											}}
-										>
-											QR
-										</div>
-									) : null}
-								</div>
-							</div>
-						) : (
-							<div
-								className="flex h-full w-full overflow-hidden whitespace-pre-wrap"
-								style={{
-									color: element.color,
-									fontSize: `${fontCqw}cqw`,
-									fontWeight: element.weight,
-									lineHeight: 1.3,
-									textAlign: element.align,
-									alignItems:
-										element.anchor === "bottom"
-											? "flex-end"
-											: "flex-start",
-									justifyContent:
+						<rect
+							x={element.x}
+							y={element.y}
+							width={element.w}
+							height={element.h}
+							fill={
+								selected
+									? "#2563eb"
+									: hovered
+										? "#2563eb"
+										: "transparent"
+							}
+							fillOpacity={selected ? 0.08 : hovered ? 0.06 : 0}
+						/>
+						<rect
+							x={element.x}
+							y={element.y}
+							width={element.w}
+							height={element.h}
+							fill="none"
+							stroke={selected ? "#2563eb" : "#475569"}
+							strokeOpacity={selected ? 1 : 0.5}
+							strokeWidth={selected ? 0.003 : 0.0015}
+							strokeDasharray={selected ? undefined : "0.008 0.006"}
+						/>
+						{element.type === "image" ? (
+							element.imageUrl ? (
+								<image
+									href={element.imageUrl}
+									x={element.x}
+									y={element.y}
+									width={element.w}
+									height={element.h}
+									preserveAspectRatio="xMidYMid meet"
+								/>
+							) : (
+								<text
+									x={element.x + element.w / 2}
+									y={element.y + element.h / 2}
+									textAnchor="middle"
+									fontSize={0.018}
+									fill="#475569"
+								>
+									Imagem
+								</text>
+							)
+						) : element.type === "verification" ? (
+							<g pointerEvents="none">
+								<text
+									x={
 										element.align === "center"
-											? "center"
+											? element.x + element.w / 2
 											: element.align === "right"
-												? "flex-end"
-												: "flex-start",
-								}}
-							>
-								{previewText(element)}
-							</div>
-						)}
-						{selected ? (
-							<div
-								className="absolute -right-1.5 -bottom-1.5 h-3 w-3 cursor-nwse-resize rounded-sm border border-white bg-blue-600"
-								onPointerDown={(event) =>
-									onPointerDown(event, element, "resize")
+												? element.x + element.w
+												: element.x
+									}
+									y={element.y + fontSize}
+									textAnchor={
+										element.align === "center"
+											? "middle"
+											: element.align === "right"
+												? "end"
+												: "start"
+									}
+									fontSize={fontSize}
+									fill={element.color}
+								>
+									{previewText(element).slice(0, 80)}
+								</text>
+								{(element.showQr ?? true) ? (
+									<rect
+										x={
+											element.x +
+											element.w -
+											(element.qrSizeMm ?? 15) / 297
+										}
+										y={element.y + element.h - 0.06}
+										width={(element.qrSizeMm ?? 15) / 297}
+										height={(element.qrSizeMm ?? 15) / 297}
+										fill="#fff"
+										stroke="#0f172a"
+										strokeWidth={0.001}
+									/>
+								) : null}
+								{(element.showCode ?? true) ? (
+									<text
+										x={element.x}
+										y={element.y + element.h - 0.005}
+										fontSize={0.012}
+										fontFamily="monospace"
+										fill={element.color}
+									>
+										ABCD-EFGH-JKLM
+									</text>
+								) : null}
+							</g>
+						) : (
+							<text
+								x={
+									element.align === "center"
+										? element.x + element.w / 2
+										: element.align === "right"
+											? element.x + element.w
+											: element.x
 								}
-							/>
-						) : null}
-					</div>
+								y={element.y + fontSize}
+								textAnchor={
+									element.align === "center"
+										? "middle"
+										: element.align === "right"
+											? "end"
+											: "start"
+								}
+								fontSize={fontSize}
+								fontWeight={element.weight}
+								fill={element.color}
+								pointerEvents="none"
+							>
+								{previewText(element).slice(0, 120)}
+							</text>
+						)}
+						{selected
+							? HANDLES.map((handle) => {
+									const cx =
+										element.x + element.w * handle.fx;
+									const cy =
+										element.y + element.h * handle.fy;
+									return (
+										<g
+											key={handle.key}
+											style={{ cursor: handle.cursor }}
+											onPointerDown={(event) =>
+												begin(
+													event,
+													element.id,
+													"resize",
+													handle.key,
+												)
+											}
+										>
+											<rect
+												x={cx - 0.012}
+												y={cy - 0.012}
+												width={0.024}
+												height={0.024}
+												fill="transparent"
+											/>
+											<rect
+												x={cx - 0.006}
+												y={cy - 0.006}
+												width={0.012}
+												height={0.012}
+												fill="#fff"
+												stroke="#2563eb"
+												strokeWidth={0.002}
+											/>
+										</g>
+									);
+								})
+							: null}
+					</g>
 				);
 			})}
-		</div>
+		</svg>
 	);
 }

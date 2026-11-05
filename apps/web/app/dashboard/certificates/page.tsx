@@ -10,6 +10,7 @@ import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 
 import { useDashboard } from "@/components/dashboard/dashboard-context";
 
@@ -26,6 +27,13 @@ const SCOPE_LABELS = {
 	activity: "Por atividade",
 } as const;
 
+interface RowOverride {
+	holderName?: string;
+	workloadMinutes?: number;
+	roleLabel?: string;
+	activityTitle?: string;
+}
+
 export default function CertificatesPage() {
 	const { projectId } = useDashboard();
 	const utils = trpc.useUtils();
@@ -37,6 +45,9 @@ export default function CertificatesPage() {
 	const [scope, setScope] = useState<"event" | "activity">("event");
 	const [activityId, setActivityId] = useState<string>("");
 	const [selected, setSelected] = useState<Set<string>>(new Set());
+	const [search, setSearch] = useState("");
+	const [overrides, setOverrides] = useState<Record<string, RowOverride>>({});
+	const [showOnlyOverflow, setShowOnlyOverflow] = useState(false);
 
 	const activities = trpc.listCertificateActivities.useQuery({ projectId });
 	const settings = trpc.getCertificateSettings.useQuery({ projectId });
@@ -62,6 +73,7 @@ export default function CertificatesPage() {
 	const issue = trpc.issueCertificates.useMutation({
 		onSuccess: async (result) => {
 			setSelected(new Set());
+			setOverrides({});
 			await Promise.all([
 				utils.getCertificateIssuancePreview.invalidate(),
 				utils.listCertificates.invalidate(),
@@ -97,6 +109,13 @@ export default function CertificatesPage() {
 			toast.error(error.message || "Não foi possível reemitir.");
 		},
 	});
+	const updateDisplayName = trpc.updateParticipantDisplayName.useMutation({
+		onSuccess: async () => {
+			await utils.getCertificateIssuancePreview.invalidate();
+			toast.success("Nome por evento atualizado.");
+		},
+		onError: (error) => toast.error(error.message),
+	});
 	const startExport = trpc.startCertificateExport.useMutation();
 
 	async function downloadCsv() {
@@ -119,9 +138,7 @@ export default function CertificatesPage() {
 			URL.revokeObjectURL(url);
 		} catch (error) {
 			toast.error(
-				error instanceof Error
-					? error.message
-					: "Falha ao exportar CSV.",
+				error instanceof Error ? error.message : "Falha ao exportar CSV.",
 			);
 		}
 	}
@@ -136,24 +153,42 @@ export default function CertificatesPage() {
 				activityId:
 					scope === "activity" ? activityId || undefined : undefined,
 			});
-			toast.success(
-				`Exportação iniciada (${result.total} certificados).`,
-			);
+			toast.success(`Exportação iniciada (${result.total} certificados).`);
 			router.push(`/dashboard/certificates/exports/${result.exportId}`);
 		} catch (error) {
 			toast.error(
-				error instanceof Error
-					? error.message
-					: "Falha ao exportar ZIP.",
+				error instanceof Error ? error.message : "Falha ao exportar ZIP.",
 			);
 		} finally {
 			setExporting(false);
 		}
 	}
 
-	const candidates = preview.data?.candidates ?? [];
+	const candidates = useMemo(() => {
+		const all = preview.data?.candidates ?? [];
+		const query = search.trim().toLowerCase();
+		return all.filter((candidate) => {
+			if (showOnlyOverflow && !(candidate as { hasOverflow?: boolean }).hasOverflow) {
+				return false;
+			}
+			if (!query) return true;
+			return (
+				candidate.holderName.toLowerCase().includes(query) ||
+				(candidate.activityTitle ?? "").toLowerCase().includes(query) ||
+				candidate.roleLabel.toLowerCase().includes(query)
+			);
+		});
+	}, [preview.data, search, showOnlyOverflow]);
+
 	const eligible = useMemo(
 		() => candidates.filter((candidate) => candidate.eligible),
+		[candidates],
+	);
+	const overflowCount = useMemo(
+		() =>
+			candidates.filter(
+				(candidate) => (candidate as { hasOverflow?: boolean }).hasOverflow,
+			).length,
 		[candidates],
 	);
 	const selectedEligible = useMemo(
@@ -162,6 +197,9 @@ export default function CertificatesPage() {
 				.length,
 		[eligible, selected],
 	);
+
+	const keyFor = (userId: string, activityId: string | null) =>
+		`${userId}::${activityId ?? "event"}`;
 
 	const allowedActivityIds =
 		settings.data?.settings.perActivityParticipantActivityIds ?? [];
@@ -174,9 +212,21 @@ export default function CertificatesPage() {
 					<p className="text-muted-foreground text-sm">
 						Confira a carga horária calculada, selecione as pessoas
 						e emita. Os dados são gravados no momento da emissão.
+						{overflowCount > 0 ? (
+							<span className="text-amber-600">
+								{" "}
+								{overflowCount} com texto estourando — ajuste no
+								modelo ou nos overrides.
+							</span>
+						) : null}
 					</p>
 				</div>
 				<div className="flex flex-wrap gap-2">
+					<Button asChild variant="outline">
+						<Link href="/dashboard/certificates/signatures">
+							Assinaturas
+						</Link>
+					</Button>
 					<Button
 						variant="outline"
 						disabled={exporting}
@@ -206,7 +256,7 @@ export default function CertificatesPage() {
 					<CardTitle>Emissão</CardTitle>
 				</CardHeader>
 				<CardContent className="flex flex-col gap-4">
-					<div className="grid gap-3 sm:grid-cols-3">
+					<div className="grid gap-3 sm:grid-cols-4">
 						<label className="flex flex-col gap-1 text-sm">
 							Tipo
 							<select
@@ -220,6 +270,7 @@ export default function CertificatesPage() {
 											| "speaker",
 									);
 									setSelected(new Set());
+									setOverrides({});
 								}}
 							>
 								{Object.entries(KIND_LABELS).map(
@@ -243,6 +294,7 @@ export default function CertificatesPage() {
 											| "activity",
 									);
 									setSelected(new Set());
+									setOverrides({});
 								}}
 							>
 								{Object.entries(SCOPE_LABELS).map(
@@ -263,6 +315,7 @@ export default function CertificatesPage() {
 								onChange={(event) => {
 									setActivityId(event.target.value);
 									setSelected(new Set());
+									setOverrides({});
 								}}
 							>
 								<option value="">Selecione…</option>
@@ -282,7 +335,27 @@ export default function CertificatesPage() {
 								))}
 							</select>
 						</label>
+						<label className="flex flex-col gap-1 text-sm">
+							Buscar
+							<Input
+								value={search}
+								onChange={(event) =>
+									setSearch(event.target.value)
+								}
+								placeholder="Nome, atividade, função…"
+							/>
+						</label>
 					</div>
+					<label className="flex items-center gap-2 text-sm">
+						<input
+							type="checkbox"
+							checked={showOnlyOverflow}
+							onChange={(event) =>
+								setShowOnlyOverflow(event.target.checked)
+							}
+						/>
+						Somente com estouro de texto ({overflowCount})
+					</label>
 
 					{scope === "activity" && !activityId ? (
 						<p className="text-muted-foreground text-sm">
@@ -294,7 +367,8 @@ export default function CertificatesPage() {
 						</p>
 					) : preview.isError ? (
 						<p className="text-destructive text-sm">
-							Não foi possível carregar a prévia.
+							Não foi possível carregar a prévia. Verifique se o
+							modelo está pronto (bloco de verificação).
 						</p>
 					) : (
 						<>
@@ -342,9 +416,43 @@ export default function CertificatesPage() {
 														candidate.userId,
 													),
 												)
-												.map((candidate) => ({
-													userId: candidate.userId,
-												})),
+												.map((candidate) => {
+													const override =
+														overrides[
+															keyFor(
+																candidate.userId,
+																candidate.activityId,
+															)
+														];
+													return {
+														userId: candidate.userId,
+														...(override?.holderName
+															? {
+																	holderName:
+																		override.holderName,
+																}
+															: {}),
+														...(override?.workloadMinutes !==
+														undefined
+															? {
+																	workloadMinutes:
+																		override.workloadMinutes,
+																}
+															: {}),
+														...(override?.roleLabel
+															? {
+																	roleLabel:
+																		override.roleLabel,
+																}
+															: {}),
+														...(override?.activityTitle
+															? {
+																	activityTitle:
+																		override.activityTitle,
+																}
+															: {}),
+													};
+												}),
 										})
 									}
 								>
@@ -361,68 +469,259 @@ export default function CertificatesPage() {
 											<th className="w-10 p-3" />
 											<th className="p-3">Nome</th>
 											<th className="p-3">Carga</th>
-											<th className="p-3">Atividades</th>
+											<th className="p-3">Função</th>
 											<th className="p-3">Situação</th>
 										</tr>
 									</thead>
 									<tbody>
-										{candidates.map((candidate) => (
-											<tr
-												key={`${candidate.userId}-${candidate.activityId ?? "event"}`}
-												className="border-t"
-											>
-												<td className="p-3">
-													<input
-														type="checkbox"
-														disabled={
-															!candidate.eligible
-														}
-														checked={selected.has(
-															candidate.userId,
-														)}
-														onChange={(event) => {
-															const next =
-																new Set(
-																	selected,
-																);
-															if (
-																event.target
-																	.checked
-															) {
-																next.add(
-																	candidate.userId,
-																);
-															} else {
-																next.delete(
-																	candidate.userId,
-																);
-															}
-															setSelected(next);
-														}}
-													/>
-												</td>
-												<td className="p-3 font-medium">
-													{candidate.holderName}
-												</td>
-												<td className="p-3">
-													{formatWorkloadMinutes(
-														candidate.workloadMinutes,
-													)}
-												</td>
-												<td className="text-muted-foreground p-3">
-													{
-														candidate.activities
-															.length
+										{candidates.map((candidate) => {
+											const key = keyFor(
+												candidate.userId,
+												candidate.activityId,
+											);
+											const override =
+												overrides[key] ?? {};
+											const hasOverflow = Boolean(
+												(
+													candidate as {
+														hasOverflow?: boolean;
 													}
-												</td>
-												<td className="p-3">
-													{candidate.eligible
-														? "Elegível"
-														: (candidate.reason ??
-															"Inelegível")}
-												</td>
-											</tr>
-										))}
+												).hasOverflow,
+											);
+											return (
+												<tr
+													key={key}
+													className="border-t align-top"
+												>
+													<td className="p-3">
+														<input
+															type="checkbox"
+															disabled={
+																!candidate.eligible
+															}
+															checked={selected.has(
+																candidate.userId,
+															)}
+															onChange={(event) => {
+																const next =
+																	new Set(
+																		selected,
+																	);
+																if (
+																	event.target
+																		.checked
+																) {
+																	next.add(
+																		candidate.userId,
+																	);
+																} else {
+																	next.delete(
+																		candidate.userId,
+																	);
+																}
+																setSelected(next);
+															}}
+														/>
+													</td>
+													<td className="p-3">
+														<p className="font-medium">
+															{override.holderName ||
+																candidate.holderName}
+															{hasOverflow ? (
+																<span
+																	className="ml-2 rounded bg-amber-100 px-1 text-xs text-amber-800"
+																	title="Texto estoura mesmo no tamanho mínimo"
+																>
+																	estouro
+																</span>
+															) : null}
+														</p>
+														{candidate.activityTitle ? (
+															<p className="text-muted-foreground text-xs">
+																{
+																	candidate.activityTitle
+																}
+															</p>
+														) : null}
+														<details className="mt-1">
+															<summary className="text-primary cursor-pointer text-xs">
+																Corrigir
+																nesta
+																emissão
+															</summary>
+															<div className="mt-2 grid gap-1">
+																<Input
+																	placeholder="Nome corrigido"
+																	defaultValue={
+																		candidate.holderName
+																	}
+																	onBlur={(
+																		event,
+																	) =>
+																		setOverrides(
+																			(
+																				current,
+																			) => ({
+																				...current,
+																				[key]: {
+																					...current[
+																						key
+																					],
+																					holderName:
+																						event
+																							.target
+																							.value.trim() ||
+																						undefined,
+																				},
+																			}),
+																		)
+																	}
+																/>
+																<div className="flex gap-1">
+																	<Input
+																		type="number"
+																		placeholder="Carga (min)"
+																		defaultValue={
+																			candidate.workloadMinutes
+																		}
+																		onBlur={(
+																			event,
+																		) => {
+																			const value =
+																				Number(
+																					event
+																						.target
+																						.value,
+																				);
+																			setOverrides(
+																				(
+																					current,
+																				) => ({
+																					...current,
+																					[key]: {
+																						...current[
+																							key
+																						],
+																						workloadMinutes:
+																							Number.isFinite(
+																								value,
+																							)
+																								? value
+																								: undefined,
+																					},
+																				}),
+																			);
+																		}}
+																	/>
+																	<Input
+																		placeholder="Função"
+																		defaultValue={
+																			candidate.roleLabel
+																		}
+																		onBlur={(
+																			event,
+																		) =>
+																			setOverrides(
+																				(
+																					current,
+																				) => ({
+																					...current,
+																					[key]: {
+																						...current[
+																							key
+																						],
+																						roleLabel:
+																							event
+																								.target
+																								.value.trim() ||
+																							undefined,
+																					},
+																				}),
+																			)
+																		}
+																	/>
+																</div>
+																{scope ===
+																"activity" ? (
+																	<Input
+																		placeholder="Título da atividade"
+																		defaultValue={
+																			candidate.activityTitle ??
+																			""
+																		}
+																		onBlur={(
+																			event,
+																		) =>
+																			setOverrides(
+																				(
+																					current,
+																				) => ({
+																					...current,
+																					[key]: {
+																						...current[
+																							key
+																						],
+																						activityTitle:
+																							event
+																								.target
+																								.value.trim() ||
+																							undefined,
+																					},
+																				}),
+																			)
+																		}
+																	/>
+																) : null}
+																<button
+																	type="button"
+																	className="text-primary text-left text-xs underline"
+																	onClick={() =>
+																		updateDisplayName.mutate(
+																			{
+																				participantId:
+																					candidate.participantId,
+																				displayName:
+																					override.holderName ||
+																					candidate.holderName,
+																			},
+																		)
+																	}
+																>
+																	Salvar
+																	nome
+																	por
+																	evento
+																</button>
+															</div>
+														</details>
+													</td>
+													<td className="p-3">
+														{formatWorkloadMinutes(
+															override.workloadMinutes ??
+																candidate.workloadMinutes,
+														)}
+														<p className="text-muted-foreground text-xs">
+															{
+																candidate
+																	.activities
+																	.length
+															}{" "}
+															ativ.
+														</p>
+													</td>
+													<td className="p-3 text-xs">
+														{override.roleLabel ||
+															candidate.roleLabel}
+													</td>
+													<td className="p-3">
+														{candidate.eligible
+															? "Elegível"
+															: (candidate.reason ??
+																"Inelegível")}
+													</td>
+												</tr>
+											);
+										})}
 										{candidates.length === 0 ? (
 											<tr>
 												<td
@@ -559,17 +858,6 @@ export default function CertificatesPage() {
 									</td>
 								</tr>
 							))}
-							{(issued.data ?? []).length === 0 ? (
-								<tr>
-									<td
-										colSpan={5}
-										className="text-muted-foreground p-4 text-center"
-									>
-										Nenhum certificado emitido com estes
-										filtros.
-									</td>
-								</tr>
-							) : null}
 						</tbody>
 					</table>
 				</CardContent>

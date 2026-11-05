@@ -172,6 +172,7 @@ export const certificatesRouter = createTRPCRouter({
 						kind: input.kind,
 						scope: input.scope,
 						settings,
+						eventName: row.name,
 					}),
 			};
 		}),
@@ -216,6 +217,9 @@ export const certificatesRouter = createTRPCRouter({
 					artworkPixels: optimized.pixels ?? layout.artworkPixels,
 				};
 			}
+			const ready = layout.elements.some(
+				(element) => element.type === "verification" && element.enabled,
+			);
 
 			const result = await db.transaction(async (tx) => {
 				const existing = existingTemplate;
@@ -226,7 +230,7 @@ export const certificatesRouter = createTRPCRouter({
 						.set({
 							layout,
 							version,
-							ready: true,
+							ready,
 							name: input.name ?? existing.name,
 						})
 						.where(eq(documentTemplate.id, existing.id));
@@ -254,7 +258,7 @@ export const certificatesRouter = createTRPCRouter({
 									: "Certificado de palestrante"),
 						layout,
 						version: 1,
-						ready: true,
+						ready,
 						createdByUserId: ctx.session.user.id,
 					})
 					.returning({
@@ -399,7 +403,7 @@ export const certificatesRouter = createTRPCRouter({
 			}),
 		)
 		.query(async ({ input, ctx }) => {
-			await requireProjectPermission(
+			const projectRow = await requireProjectPermission(
 				input.projectId,
 				ctx.session.user.id,
 				"certificates.manage",
@@ -410,7 +414,87 @@ export const certificatesRouter = createTRPCRouter({
 				scope: input.scope,
 				activityId: input.activityId,
 			});
-			return preview;
+			const settings = parseCertificateSettings(
+				projectRow.certificateSettings,
+			);
+			const templateRow = await db.query.documentTemplate.findFirst({
+				where: and(
+					eq(documentTemplate.projectId, input.projectId),
+					eq(documentTemplate.kind, `certificate_${input.kind}`),
+					eq(documentTemplate.scope, input.scope),
+				),
+			});
+			const layout =
+				templateRow?.layout ??
+				buildStarterCertificateLayout({
+					kind: input.kind,
+					scope: input.scope,
+					settings,
+					eventName: projectRow.name,
+				});
+			const { preflightCertificateLayout } = await import(
+				"../certificates/pdf"
+			);
+			const sampleCode = "ABCDEFGHJKLM";
+			const enriched = await Promise.all(
+				preview.candidates.slice(0, 500).map(async (candidate) => {
+					try {
+						const checks = await preflightCertificateLayout({
+							layout,
+							snapshot: {
+								holderName: candidate.holderName,
+								workloadMinutes: candidate.workloadMinutes,
+								roleLabel: candidate.roleLabel,
+								formFields: {},
+								activities: candidate.activities,
+								event: {
+									name: preview.project.name,
+									startDate:
+										preview.project.startDate.toISOString(),
+									endDate:
+										preview.project.endDate.toISOString(),
+									institution:
+										preview.settings.issuer.institution,
+									edition:
+										preview.settings.issuer.edition,
+									acronym:
+										preview.settings.issuer.acronym,
+									modality:
+										preview.settings.issuer.modality,
+								},
+								overrides: {},
+							},
+							code: sampleCode,
+							verificationUrl: `${appUrl}/validar/${sampleCode}`,
+							issuedAt: new Date(),
+						});
+						return {
+							...candidate,
+							hasOverflow: checks.some(
+								(check) => check.truncated,
+							),
+							overflowElements: checks
+								.filter((check) => check.truncated)
+								.map((check) => check.elementId),
+						};
+					} catch {
+						return {
+							...candidate,
+							hasOverflow: false,
+							overflowElements: [] as string[],
+						};
+					}
+				}),
+			);
+			const remaining = preview.candidates.slice(500).map((candidate) => ({
+				...candidate,
+				hasOverflow: false,
+				overflowElements: [] as string[],
+			}));
+			return {
+				...preview,
+				candidates: [...enriched, ...remaining],
+			};
 		}),
 
 	issueCertificates: protectedProcedure
@@ -522,7 +606,7 @@ export const certificatesRouter = createTRPCRouter({
 				"certificates.manage",
 			);
 			return db.query.activity.findMany({
-				where: eq(project.id, input.projectId),
+				where: eq(activity.projectId, input.projectId),
 				columns: {
 					id: true,
 					name: true,

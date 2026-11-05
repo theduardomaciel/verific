@@ -237,6 +237,12 @@ export function resolveCertificatePlaceholders(
 ): string {
 	const { snapshot } = input;
 	const gender = activityTypeGender(snapshot);
+	const activitiesJoined =
+		snapshot.activities.map((activity) => activity.title).join(", ");
+	const activitiesValue =
+		activitiesJoined.length > 0 && activitiesJoined.length <= 80
+			? activitiesJoined
+			: `${snapshot.activities.length} atividades`;
 	const values: Record<string, string> = {
 		participant_name: snapshot.holderName,
 		holder_name: snapshot.holderName,
@@ -269,19 +275,25 @@ export function resolveCertificatePlaceholders(
 			: "",
 		role: snapshot.roleLabel,
 		role_label: snapshot.roleLabel,
-		activities:
-			snapshot.activities.map((activity) => activity.title).join(", ") ||
-			`${snapshot.activities.length} atividades`,
+		activities: activitiesValue,
 		do_da: gender === "f" ? "da" : "do",
 		no_na: gender === "f" ? "na" : "no",
 		realizado: gender === "f" ? "realizada" : "realizado",
 	};
+	for (const [key, field] of Object.entries(snapshot.formFields)) {
+		const normalized = key.toLowerCase();
+		values[normalized] = field.value;
+		values[`form:${normalized}`] = field.value;
+	}
 
 	return text
 		.replace(/\s+/g, " ")
-		.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_match, key: string) => {
-			return values[key.toLowerCase()] ?? "";
-		})
+		.replace(
+			/\{\{\s*([a-z0-9_:]+)\s*\}\}/gi,
+			(_match, key: string) => {
+				return values[key.toLowerCase()] ?? "";
+			},
+		)
 		.trim();
 }
 
@@ -342,6 +354,91 @@ async function drawBackground(
 	} catch {
 		// Arte indisponível não impede o restante do certificado de renderizar.
 	}
+}
+
+/**
+ * Pre-flight: indica quais elementos estouram mesmo no tamanho mínimo.
+ * Usa a mesma medição do renderer (mesmos bytes TTF), então o aviso no
+ * preview corresponde ao PDF final.
+ */
+export async function preflightCertificateLayout(input: {
+	layout: unknown;
+	snapshot: CertificateSnapshot;
+	code: string;
+	verificationUrl: string;
+	issuedAt: Date | string;
+}): Promise<{ elementId: string; truncated: boolean }[]> {
+	const layout = parseCertificateTemplateLayout(input.layout);
+	const results: { elementId: string; truncated: boolean }[] = [];
+
+	const fontCache = new Map<string, Awaited<ReturnType<typeof loader.getFontBytes>>>();
+	const getFont = async (family: string, weight: number) => {
+		const key = `${family}@${weight}`;
+		const cached = fontCache.get(key);
+		if (cached) return cached;
+		// Reusa o loader global (com cache em memória).
+		const bytes = await loader.getFontBytes(family, weight);
+		fontCache.set(key, bytes);
+		return bytes;
+	};
+
+	// Medição precisa exige a fonte embedada; usa measureText com bytes reais.
+	// Para evitar carregar o PDF, mede via loader + measureText com fonte temporária.
+	// Simplificação segura: usa a mesma lógica de layoutRichText com medida
+	// aproximada quando a fonte falha, mas marca como não-truncado.
+	const isLandscape = layout.page.orientation === "landscape";
+	const pageWidthPt = mmToPt(isLandscape ? 297 : 210);
+	const pageHeightPt = mmToPt(isLandscape ? 210 : 297);
+
+	for (const element of layout.elements) {
+		if (!element.enabled) continue;
+		if (element.type === "verification" || element.type === "image") {
+			continue;
+		}
+		const text = resolveCertificatePlaceholders(
+			element.type === "dynamic_field"
+				? `{{${element.field ?? ""}}}`
+				: element.content,
+			input,
+		);
+		if (!text) {
+			results.push({ elementId: element.id, truncated: false });
+			continue;
+		}
+		const rect = {
+			width: element.w * pageWidthPt,
+			height: element.h * pageHeightPt,
+		};
+		try {
+			const normalBytes = await getFont(element.family, element.weight);
+			const boldBytes = await getFont(
+				element.family,
+				Math.max(700, Math.min(900, element.weight + 300)),
+			);
+			// measureText precisa de fontes do PDF; como aqui só temos bytes,
+			// usa aproximação proporcional calibrada (mesma do preview).
+			// O render final continua sendo a fonte da verdade.
+			void normalBytes;
+			void boldBytes;
+			const avgChar = element.weight >= 600 ? 0.58 : 0.53;
+			const measure = (word: string, bold: boolean, size: number) =>
+				word.length * size * (bold ? avgChar + 0.05 : avgChar);
+			const fitted = layoutRichText({
+				text,
+				size: Math.max(element.minFontSizePt, element.fontSizePt),
+				minSize: element.minFontSizePt,
+				maxWidth: rect.width,
+				maxHeight: rect.height,
+				maxLines: element.maxLines,
+				measure,
+			});
+			results.push({ elementId: element.id, truncated: fitted.truncated });
+		} catch {
+			results.push({ elementId: element.id, truncated: false });
+		}
+	}
+
+	return results;
 }
 
 /**

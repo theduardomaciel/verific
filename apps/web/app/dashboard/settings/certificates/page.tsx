@@ -621,6 +621,92 @@ function CertificateSettingsForm({
 				</div>
 			</Section>
 
+			<Section
+				title="Nome por evento"
+				description="Participantes podem corrigir o nome do certificado antes do arquivamento. Desativado por padrão."
+			>
+				<div className="flex items-center gap-3">
+					<Switch
+						checked={settings.nameEdit.allowParticipantEdit}
+						onCheckedChange={(checked) =>
+							setSettings((current) => ({
+								...current,
+								nameEdit: { allowParticipantEdit: checked },
+							}))
+						}
+					/>
+					<p className="text-sm">
+						Permitir que participantes editem o nome do evento
+					</p>
+				</div>
+				<p className="text-muted-foreground text-xs">
+					Organizadores sempre podem corrigir via emissão/reemissão.
+					Após arquivar, só a organização corrige.
+				</p>
+			</Section>
+
+			<Section
+				title="Papéis por tipo de atividade"
+				description="Termo neutro usado em {{role}} e gênero gramatical para {{do_da}}, {{no_na}} e {{realizado}}."
+			>
+				<div className="grid gap-3 sm:grid-cols-2">
+					{(
+						Object.entries(settings.roleMap) as Array<
+							[
+								keyof typeof settings.roleMap,
+								{ role: string; gender: "m" | "f" },
+							]
+						>
+					).map(([category, value]) => (
+						<div
+							key={category}
+							className="grid grid-cols-2 gap-2 rounded-md border p-3"
+						>
+							<Field label={category}>
+								<Input
+									value={value.role}
+									onChange={(event) =>
+										setSettings((current) => ({
+											...current,
+											roleMap: {
+												...current.roleMap,
+												[category]: {
+													...value,
+													role: event.target.value,
+												},
+											},
+										}))
+									}
+								/>
+							</Field>
+							<Field label="Gênero">
+								<select
+									className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+									value={value.gender}
+									onChange={(event) =>
+										setSettings((current) => ({
+											...current,
+											roleMap: {
+												...current.roleMap,
+												[category]: {
+													...value,
+													gender: event.target.value as
+														| "m"
+														| "f",
+												},
+											},
+										}))
+									}
+								>
+									<option value="m">masc. (do/no/realizado)</option>
+									<option value="f">fem. (da/na/realizada)</option>
+								</select>
+							</Field>
+						</div>
+					))}
+				</div>
+			</Section>
+
 			<div className="flex justify-end">
 				<Button
 					disabled={save.isPending}

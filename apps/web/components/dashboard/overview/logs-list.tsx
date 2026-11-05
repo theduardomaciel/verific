@@ -95,6 +95,10 @@ const TYPE_META: Record<
 		label: "Modelo de certificado publicado",
 		icon: FileBadge,
 	},
+	"certificate.signature_created": {
+		label: "Assinatura cadastrada",
+		icon: FileBadge,
+	},
 	"certificate.issued": { label: "Certificados emitidos", icon: Award },
 	"certificate.revoked": { label: "Certificado revogado", icon: Ban },
 	"certificate.reissued": {

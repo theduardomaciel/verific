@@ -1144,4 +1144,29 @@ export const participantsRouter = createTRPCRouter({
 			}
 			return { displayName: normalized };
 		}),
+
+	getMyDisplayNameSettings: protectedProcedure
+		.input(z.object({ projectId: z.string().uuid() }))
+		.query(async ({ input, ctx }) => {
+			const [projectRow, participantRow] = await Promise.all([
+				db.query.project.findFirst({
+					where: eq(project.id, input.projectId),
+					columns: { id: true, isArchived: true, certificateSettings: true },
+				}),
+				db.query.participant.findFirst({
+					where: and(
+						eq(participant.projectId, input.projectId),
+						eq(participant.userId, ctx.session.user.id),
+					),
+					columns: { id: true, displayName: true },
+				}),
+			]);
+			if (!projectRow || !participantRow) return null;
+			const settings = parseCertificateSettings(projectRow.certificateSettings);
+			return {
+				allowParticipantEdit: settings.nameEdit.allowParticipantEdit,
+				isArchived: Boolean(projectRow.isArchived),
+				displayName: participantRow.displayName,
+			};
+		}),
 });

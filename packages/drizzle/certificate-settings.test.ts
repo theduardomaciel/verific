@@ -14,6 +14,7 @@ describe("certificateSettingsSchema", () => {
 		expect(settings.minimumWorkload.enabled).toBe(false);
 		expect(settings.publicPage.allowedFormFieldKeys).toEqual([]);
 		expect(settings.roleMap.lecture.role).toBe("palestrante");
+		expect(settings.nameEdit.allowParticipantEdit).toBe(false);
 	});
 
 	it("rejeita períodos sobrepostos", () => {

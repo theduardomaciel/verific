@@ -13,6 +13,7 @@ import {
 import { assertCertificateArchiveGate } from "./archive";
 import { buildCertificateCandidates } from "./candidates";
 import { generateCertificateCode } from "./codes";
+import { loadSnapshotFormFields } from "./form-values";
 import { ensureCertificateTemplate } from "./template";
 
 import type { CertificateKind, CertificateScope } from "./candidates";
@@ -43,6 +44,7 @@ function snapshotFor(input: {
 		ReturnType<typeof buildCertificateCandidates>
 	>["settings"];
 	override: IssueCertificateRow;
+	formFields: CertificateSnapshot["formFields"];
 }): CertificateSnapshot {
 	const overrides: CertificateSnapshot["overrides"] = {};
 	if (input.override.holderName)
@@ -66,7 +68,7 @@ function snapshotFor(input: {
 		workloadMinutes:
 			input.override.workloadMinutes ?? input.candidate.workloadMinutes,
 		roleLabel: input.override.roleLabel ?? input.candidate.roleLabel,
-		formFields: {},
+		formFields: input.formFields,
 		activities,
 		event: {
 			name: input.project.name,
@@ -128,8 +130,20 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 			kind: input.kind,
 			scope: input.scope,
 			settings: preview.settings,
+			eventName: preview.project.name,
 			createdByUserId: input.actorUserId,
 		});
+		if (!template.ready) {
+			throw new TRPCError({
+				code: "PRECONDITION_FAILED",
+				message:
+					"Modelo ainda é rascunho: adicione o bloco de verificação antes de emitir.",
+			});
+		}
+
+		const formFieldsByParticipant = await loadSnapshotFormFields(
+			selected.map((item) => item.candidate.participantId),
+		);
 
 		let issued = 0;
 		const issuedUserIds: string[] = [];
@@ -139,6 +153,8 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 				project: preview.project,
 				settings: preview.settings,
 				override: row,
+				formFields:
+					formFieldsByParticipant.get(candidate.participantId) ?? {},
 			});
 			const inserted = await tx
 				.insert(eventCertificate)
@@ -234,14 +250,25 @@ export async function reissueCertificate(input: {
 	}
 
 	const batchId = randomUUID();
+	const formFieldsByParticipant = await loadSnapshotFormFields([
+		candidate.participantId,
+	]);
 	const result = await db.transaction(async (tx) => {
 		const template = await ensureCertificateTemplate(tx, {
 			projectId: input.projectId,
 			kind,
 			scope,
 			settings: preview.settings,
+			eventName: preview.project.name,
 			createdByUserId: input.actorUserId,
 		});
+		if (!template.ready) {
+			throw new TRPCError({
+				code: "PRECONDITION_FAILED",
+				message:
+					"Modelo ainda é rascunho: adicione o bloco de verificação antes de emitir.",
+			});
+		}
 		const revoked = await tx
 			.update(eventCertificate)
 			.set({
@@ -282,6 +309,10 @@ export async function reissueCertificate(input: {
 						userId: candidate.userId,
 						...input.overrides,
 					},
+					formFields:
+						formFieldsByParticipant.get(candidate.participantId) ??
+						old.snapshot.formFields ??
+						{},
 				}),
 				code: generateCertificateCode(),
 				issuedByUserId: input.actorUserId,
