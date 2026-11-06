@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	filterPlaceholders,
 	findSuggestionMatch,
+	groupPlaceholders,
 } from "./placeholder-suggestions";
 
 describe("findSuggestionMatch", () => {
@@ -58,5 +59,26 @@ describe("filterPlaceholders", () => {
 			label: `Campo ${index}`,
 		}));
 		expect(filterPlaceholders(many, "")).toHaveLength(12);
+	});
+});
+
+describe("groupPlaceholders", () => {
+	it("agrupa preservando a ordem das categorias e os índices originais", () => {
+		const groups = groupPlaceholders([
+			{ key: "participant_name", label: "Nome", group: "Participante" },
+			{ key: "event_name", label: "Evento", group: "Evento" },
+			{ key: "form:curso", label: "Curso", group: "Formulário" },
+			{ key: "role", label: "Função", group: "Participante" },
+			{ key: "sem_grupo", label: "Sem grupo" },
+		]);
+
+		expect(groups.map((group) => group.group)).toEqual([
+			"Participante",
+			"Evento",
+			"Formulário",
+			null,
+		]);
+		expect(groups[0]?.items.map((item) => item.index)).toEqual([0, 3]);
+		expect(groups[3]?.items[0]?.option.key).toBe("sem_grupo");
 	});
 });
