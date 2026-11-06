@@ -10,18 +10,9 @@ import {
 	type ImagePurpose,
 } from "../lib/storage";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
+import { CLIENT_UPLOAD_PURPOSES } from "../uploads";
 
-const purposeSchema = z.enum([
-	"event-logo",
-	"event-logo-wide",
-	"event-cover",
-	"event-thumbnail",
-	"speaker",
-	"activity-banner",
-	"badge-artwork",
-	"certificate-artwork",
-	"signature-artwork",
-]);
+const purposeSchema = z.enum(CLIENT_UPLOAD_PURPOSES);
 
 export const uploadsRouter = createTRPCRouter({
 	requestImageUpload: protectedProcedure

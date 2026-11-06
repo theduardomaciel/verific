@@ -29,6 +29,8 @@ import {
 import type { FontCatalogEntry } from "@verific/fonts";
 import { getCatalog } from "@verific/fonts/catalog";
 
+import { ArtworkUpload } from "@/components/ui/artwork-upload";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/ui/info-tip";
@@ -44,6 +46,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
+import { SignatureForm } from "@/components/certificates/signature-form";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
 import { FontFamilyPicker } from "@/components/fonts/font-family-picker";
 import { ColorPicker } from "@/components/pickers/color-picker";
@@ -224,6 +227,7 @@ function TemplateForm({
 	const [revision, setRevision] = useState(0);
 	const [showGrid, setShowGrid] = useState(true);
 	const [artworkIsDark, setArtworkIsDark] = useState(false);
+	const artworkDarkRef = useRef<boolean | null>(null);
 	const [duplicateSource, setDuplicateSource] = useState("");
 	const [editingId, setEditingId] = useState<string | null>(null);
 	const revisionRef = useRef(0);
@@ -234,8 +238,6 @@ function TemplateForm({
 	const signatures = trpc.listSignatures.useQuery({ projectId });
 
 	const saveMutation = trpc.saveCertificateTemplate.useMutation();
-	const requestUpload = trpc.requestImageUpload.useMutation();
-	const signatureUpload = trpc.requestImageUpload.useMutation();
 
 	const markSavedRef = useRef<() => void>(() => {});
 
@@ -307,19 +309,6 @@ function TemplateForm({
 		onSuccess: downloadSample,
 		onError: (error) =>
 			toast.error(error.message || "Não foi possível gerar a amostra."),
-	});
-
-	const [uploading, setUploading] = useState(false);
-	const [signatureName, setSignatureName] = useState("");
-	const [signatureTitle, setSignatureTitle] = useState("");
-	const createSignature = trpc.createSignature.useMutation({
-		onSuccess: async () => {
-			setSignatureName("");
-			setSignatureTitle("");
-			await utils.listSignatures.invalidate();
-			toast.success("Assinatura salva na biblioteca.");
-		},
-		onError: (error) => toast.error(error.message),
 	});
 
 	const warnings = useMemo(() => certificateWarnings({ layout }), [layout]);
@@ -663,88 +652,6 @@ function TemplateForm({
 		}
 	};
 
-	async function uploadArtwork(file: File | undefined) {
-		if (!file) return;
-		const contentType =
-			file.type === "image/jpeg"
-				? "image/jpeg"
-				: file.type === "image/png"
-					? "image/png"
-					: null;
-		if (!contentType) {
-			toast.error("Envie PNG ou JPG.");
-			return;
-		}
-		setUploading(true);
-		try {
-			const { uploadUrl, publicUrl } = await requestUpload.mutateAsync({
-				purpose: "certificate-artwork",
-				projectId,
-				contentType,
-				contentLength: file.size,
-			});
-			const response = await fetch(uploadUrl, {
-				method: "PUT",
-				body: file,
-				headers: { "Content-Type": contentType },
-			});
-			if (!response.ok) {
-				throw new Error(`Upload falhou (HTTP ${response.status}).`);
-			}
-			const luminance = await imageLuminance(file);
-			const dark = luminance !== null && luminance < 0.5;
-			if (luminance !== null) setArtworkIsDark(dark);
-			let pixels: { w: number; h: number } | null = null;
-			try {
-				const bitmap = await createImageBitmap(file);
-				pixels = { w: bitmap.width, h: bitmap.height };
-				bitmap.close();
-			} catch {
-				pixels = null;
-			}
-			markDirty((draft) => {
-				draft.artworkUrl = publicUrl;
-				if (pixels) draft.artworkPixels = pixels;
-				if (luminance === null) return;
-				// Textos ainda com a cor padrão acompanham o novo fundo.
-				for (const element of draft.elements) {
-					if (NEUTRAL_TEXT_COLORS.has(element.color)) {
-						element.color = dark ? "#ffffff" : "#111111";
-					}
-				}
-			});
-			toast.success("Arte enviada. Otimização aplicada ao salvar.");
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Falha no upload.",
-			);
-		} finally {
-			setUploading(false);
-		}
-	}
-
-	async function uploadSignatureImage(file: File | undefined) {
-		if (!file) return null;
-		if (file.type !== "image/png") {
-			toast.error("Assinatura deve ser PNG com fundo transparente.");
-			return null;
-		}
-		const { uploadUrl, publicUrl } = await signatureUpload.mutateAsync({
-			purpose: "signature-artwork",
-			projectId,
-			contentType: "image/png",
-			contentLength: file.size,
-		});
-		const response = await fetch(uploadUrl, {
-			method: "PUT",
-			body: file,
-			headers: { "Content-Type": "image/png" },
-		});
-		if (!response.ok)
-			throw new Error(`Upload falhou (${response.status}).`);
-		return publicUrl;
-	}
-
 	async function duplicateFrom(
 		sourceKind: Kind,
 		sourceScope: "event" | "activity",
@@ -759,6 +666,7 @@ function TemplateForm({
 			markDirty((draft) => {
 				draft.elements = source.elements;
 				if (source.artworkUrl) draft.artworkUrl = source.artworkUrl;
+				if (source.artworkName) draft.artworkName = source.artworkName;
 				if (source.artworkPixels)
 					draft.artworkPixels = source.artworkPixels;
 			});
@@ -990,42 +898,106 @@ function TemplateForm({
 									Arte de fundo
 									<InfoTip text="Ideal 3508 × 2480 px (300 dpi, A4 paisagem)" />
 								</Label>
-								<input
-									type="file"
-									accept="image/png,image/jpeg"
-									disabled={uploading}
-									onChange={(event) => {
-										void uploadArtwork(
-											event.target.files?.[0],
-										);
-										event.target.value = "";
+								<ArtworkUpload
+									projectId={projectId}
+									purpose="certificate-artwork"
+									value={layout.artworkUrl}
+									name={layout.artworkName}
+									pixels={layout.artworkPixels}
+									hint="Ideal 3508 × 2480 px (300 dpi, A4 paisagem)."
+									quality={
+										layout.artworkPixels ? (
+											layout.artworkPixels.w < 3508 ||
+											layout.artworkPixels.h < 2480 ? (
+												<Badge variant="warning">
+													Abaixo do ideal
+												</Badge>
+											) : (
+												<Badge variant="secondary">
+													A4 · 300 dpi
+												</Badge>
+											)
+										) : null
+									}
+									processFile={async (file) => {
+										if (
+											file.type !== "image/png" &&
+											file.type !== "image/jpeg"
+										) {
+											throw new Error(
+												"Envie PNG ou JPG.",
+											);
+										}
+										const luminance =
+											await imageLuminance(file);
+										const dark =
+											luminance !== null
+												? luminance < 0.5
+												: null;
+										artworkDarkRef.current = dark;
+										if (dark !== null)
+											setArtworkIsDark(dark);
+										let pixels: {
+											w: number;
+											h: number;
+										} | null = null;
+										try {
+											const bitmap =
+												await createImageBitmap(file);
+											pixels = {
+												w: bitmap.width,
+												h: bitmap.height,
+											};
+											bitmap.close();
+										} catch {
+											pixels = null;
+										}
+										return {
+											blob: file,
+											contentType: file.type,
+											kind:
+												file.type === "image/png"
+													? ("png" as const)
+													: ("jpg" as const),
+											pixels,
+										};
 									}}
-									className="text-sm"
+									onUploaded={({ url, fileName, pixels }) => {
+										markDirty((draft) => {
+											draft.artworkUrl = url;
+											draft.artworkName = fileName;
+											if (pixels)
+												draft.artworkPixels = pixels;
+											const dark = artworkDarkRef.current;
+											if (dark === null) return;
+											// Textos ainda com a cor padrão
+											// acompanham o novo fundo.
+											for (const element of draft.elements) {
+												if (
+													NEUTRAL_TEXT_COLORS.has(
+														element.color,
+													)
+												) {
+													element.color = dark
+														? "#ffffff"
+														: "#111111";
+												}
+											}
+										});
+										toast.success(
+											"Arte enviada. Otimização aplicada ao salvar.",
+										);
+									}}
+									onRemove={() => {
+										markDirty((draft) => {
+											draft.artworkUrl = "";
+											draft.artworkName = "";
+											draft.artworkPixels = null;
+										});
+										artworkDarkRef.current = null;
+										setArtworkIsDark(false);
+									}}
 								/>
-								{layout.artworkUrl ? (
-									layout.artworkUrl.endsWith(".pdf") ? (
-										<a
-											className="text-primary text-sm underline"
-											href={layout.artworkUrl}
-											target="_blank"
-											rel="noreferrer"
-										>
-											Ver arte enviada
-										</a>
-									) : (
-										// oxlint-disable-next-line next/no-img-element -- arte de impressão pode vir de host fora do next/image
-										<img
-											src={layout.artworkUrl}
-											alt="Arte do certificado"
-											className="w-full max-w-xl rounded-md border"
-										/>
-									)
-								) : null}
-								{uploading ? (
-									<p className="text-muted-foreground text-xs">
-										Enviando arte…
-									</p>
-								) : null}
 							</div>
 						</CardContent>
 					</Card>
@@ -1298,68 +1270,7 @@ function TemplateForm({
 							<CardTitle>Biblioteca de assinaturas</CardTitle>
 						</CardHeader>
 						<CardContent className="flex flex-col gap-3">
-							<div className="grid gap-2 sm:grid-cols-3">
-								<input
-									className="border-input bg-background h-9 rounded-md border px-3 text-sm"
-									placeholder="Nome (ex.: Profa. Ana)"
-									value={signatureName}
-									onChange={(event) =>
-										setSignatureName(event.target.value)
-									}
-								/>
-								<input
-									className="border-input bg-background h-9 rounded-md border px-3 text-sm"
-									placeholder="Cargo (ex.: Coordenação)"
-									value={signatureTitle}
-									onChange={(event) =>
-										setSignatureTitle(event.target.value)
-									}
-								/>
-								<label className="flex items-center gap-2 text-sm">
-									<span className="text-muted-foreground text-xs">
-										PNG
-									</span>
-									<input
-										type="file"
-										accept="image/png"
-										aria-label="Enviar assinatura em PNG"
-										className="text-xs"
-										onChange={(event) => {
-											const file =
-												event.target.files?.[0];
-											if (
-												!file ||
-												!signatureName.trim()
-											) {
-												toast.error(
-													"Informe o nome antes de enviar o PNG.",
-												);
-												return;
-											}
-											void uploadSignatureImage(file)
-												.then((publicUrl) => {
-													if (!publicUrl) return;
-													createSignature.mutate({
-														projectId,
-														name: signatureName.trim(),
-														title:
-															signatureTitle.trim() ||
-															undefined,
-														imageUrl: publicUrl,
-													});
-												})
-												.catch((error) =>
-													toast.error(
-														error instanceof Error
-															? error.message
-															: "Falha no upload.",
-													),
-												);
-											event.target.value = "";
-										}}
-									/>
-								</label>
-							</div>
+							<SignatureForm projectId={projectId} />
 							<div className="grid gap-2 sm:grid-cols-2">
 								{(signatures.data ?? []).map((signature) => (
 									<div

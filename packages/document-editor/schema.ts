@@ -74,6 +74,7 @@ export const badgeLayoutSchema = z.object({
 	version: z.literal(BADGE_LAYOUT_VERSION).default(BADGE_LAYOUT_VERSION),
 	mode: z.enum(["data-only", "full"]).default("data-only"),
 	artworkUrl: z.string().url().or(z.literal("")).default(""),
+	artworkName: z.string().max(200).default(""),
 	artworkKind: z.enum(["png", "jpg", "pdf", "svg"]).default("png"),
 	/** Intrinsic raster size (px) for dpi warning; null for vector. */
 	artworkPixels: z
