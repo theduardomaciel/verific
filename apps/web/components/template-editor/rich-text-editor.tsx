@@ -2,16 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { Bold, Braces, Eye, Pencil } from "lucide-react";
+import { Bold, Eye, Pencil, Strikethrough, Underline } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
 
 import { cn } from "@/lib/utils";
 
@@ -36,6 +29,7 @@ interface RichTextEditorProps {
 	placeholder?: string;
 	minHeightClassName?: string;
 	className?: string;
+	readOnly?: boolean;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -67,15 +61,25 @@ function escapeHtml(value: string): string {
 		.replace(/"/g, "&quot;");
 }
 
-/** Renderiza uma linha com `**negrito**` e chips de placeholder. */
+const INLINE_PATTERN =
+	/(\*\*[\s\S]*?\*\*|__[\s\S]*?__|~~[\s\S]*?~~|\{\{\s*[a-z0-9_:]+\s*\}\})/gi;
+
+/** Renderiza uma linha com marcações inline e chips de placeholder. */
 function renderInlineHtml(text: string, labels: Map<string, string>): string {
 	let html = "";
-	const pattern = /(\*\*[\s\S]*?\*\*|\{\{\s*[a-z0-9_:]+\s*\}\})/gi;
-	const parts = text.split(pattern);
+	const parts = text.split(INLINE_PATTERN);
 	for (const part of parts) {
 		if (!part) continue;
 		if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
 			html += `<strong>${renderInlineHtml(part.slice(2, -2), labels)}</strong>`;
+			continue;
+		}
+		if (part.startsWith("__") && part.endsWith("__") && part.length > 4) {
+			html += `<u>${renderInlineHtml(part.slice(2, -2), labels)}</u>`;
+			continue;
+		}
+		if (part.startsWith("~~") && part.endsWith("~~") && part.length > 4) {
+			html += `<s>${renderInlineHtml(part.slice(2, -2), labels)}</s>`;
 			continue;
 		}
 		const placeholder = /^\{\{\s*([a-z0-9_:]+)\s*\}\}$/i.exec(part);
@@ -123,6 +127,16 @@ function serializeNode(node: Node): string {
 	if (node.tagName === "STRONG" || node.tagName === "B") {
 		return `**${Array.from(node.childNodes).map(serializeNode).join("")}**`;
 	}
+	if (node.tagName === "U" || node.tagName === "INS") {
+		return `__${Array.from(node.childNodes).map(serializeNode).join("")}__`;
+	}
+	if (
+		node.tagName === "S" ||
+		node.tagName === "STRIKE" ||
+		node.tagName === "DEL"
+	) {
+		return `~~${Array.from(node.childNodes).map(serializeNode).join("")}~~`;
+	}
 	if (node.tagName === "DIV" || node.tagName === "P") {
 		return `\n${Array.from(node.childNodes).map(serializeNode).join("")}`;
 	}
@@ -150,8 +164,7 @@ function PreviewInline({
 	labels: Map<string, string>;
 }) {
 	const nodes: React.ReactNode[] = [];
-	const pattern = /(\*\*[\s\S]*?\*\*|\{\{\s*[a-z0-9_:]+\s*\}\})/gi;
-	const parts = text.split(pattern);
+	const parts = text.split(INLINE_PATTERN);
 	parts.forEach((part, index) => {
 		if (!part) return;
 		if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
@@ -159,6 +172,22 @@ function PreviewInline({
 				<strong key={index}>
 					<PreviewInline text={part.slice(2, -2)} labels={labels} />
 				</strong>,
+			);
+			return;
+		}
+		if (part.startsWith("__") && part.endsWith("__") && part.length > 4) {
+			nodes.push(
+				<u key={index}>
+					<PreviewInline text={part.slice(2, -2)} labels={labels} />
+				</u>,
+			);
+			return;
+		}
+		if (part.startsWith("~~") && part.endsWith("~~") && part.length > 4) {
+			nodes.push(
+				<s key={index}>
+					<PreviewInline text={part.slice(2, -2)} labels={labels} />
+				</s>,
 			);
 			return;
 		}
@@ -221,12 +250,12 @@ export function RichTextEditor({
 	placeholder,
 	minHeightClassName = "min-h-24",
 	className,
+	readOnly = false,
 }: RichTextEditorProps) {
 	const editorRef = useRef<HTMLDivElement | null>(null);
 	const lastValueRef = useRef(value);
 	const savedRangeRef = useRef<Range | null>(null);
 	const [mode, setMode] = useState<"edit" | "preview">("edit");
-	const [placeholderPick, setPlaceholderPick] = useState("");
 	const [suggestions, setSuggestions] = useState<SuggestionState | null>(
 		null,
 	);
@@ -354,18 +383,23 @@ export function RichTextEditor({
 		emitChange();
 	};
 
-	const toggleBold = () => {
+	const toggleStyle = (command: "bold" | "underline" | "strikeThrough") => {
 		const editor = editorRef.current;
 		if (!editor) return;
 		editor.focus();
 		if (!restoreRange()) focusEditorEnd();
-		// `styleWithCSS=false` produz <b>/<strong> (o serializador entende os
-		// dois) em vez de styles inline, que não sobreviveriam ao snapshot.
+		// `styleWithCSS=false` produz <b>/<u>/<strike> (o serializador
+		// entende essas tags) em vez de styles inline, que não sobreviveriam
+		// ao snapshot.
 		document.execCommand("styleWithCSS", false, "false");
-		document.execCommand("bold", false);
+		document.execCommand(command, false);
 		emitChange();
 		saveRange();
 	};
+
+	const toggleBold = () => toggleStyle("bold");
+	const toggleUnderline = () => toggleStyle("underline");
+	const toggleStrike = () => toggleStyle("strikeThrough");
 
 	const detectSuggestions = useCallback(() => {
 		const selection = window.getSelection();
@@ -506,6 +540,16 @@ export function RichTextEditor({
 			toggleBold();
 			return;
 		}
+		if (mod && event.key.toLowerCase() === "u") {
+			event.preventDefault();
+			toggleUnderline();
+			return;
+		}
+		if (mod && event.shiftKey && event.key.toLowerCase() === "x") {
+			event.preventDefault();
+			toggleStrike();
+			return;
+		}
 		if (suggestions && filteredSuggestions.length > 0) {
 			if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 				event.preventDefault();
@@ -566,11 +610,12 @@ export function RichTextEditor({
 		>
 			<div
 				ref={editorRef}
-				contentEditable
+				contentEditable={!readOnly}
 				suppressContentEditableWarning
 				tabIndex={0}
 				role="textbox"
 				aria-multiline
+				aria-readonly={readOnly || undefined}
 				aria-label={placeholder ?? "Texto do certificado"}
 				className={cn(
 					"border-input bg-background focus-visible:ring-ring overflow-auto rounded-md border px-3 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap outline-none focus-visible:ring-2",
@@ -578,15 +623,18 @@ export function RichTextEditor({
 					className,
 				)}
 				onInput={() => {
+					if (readOnly) return;
 					emitChange();
 					detectSuggestions();
 				}}
-				onKeyDown={onKeyDown}
+				onKeyDown={readOnly ? undefined : onKeyDown}
 				onKeyUp={() => {
+					if (readOnly) return;
 					saveRange();
 					detectSuggestions();
 				}}
 				onMouseUp={() => {
+					if (readOnly) return;
 					saveRange();
 					detectSuggestions();
 				}}
@@ -594,7 +642,7 @@ export function RichTextEditor({
 				onBlur={() => {
 					window.setTimeout(() => setSuggestions(null), 120);
 				}}
-				onPaste={onPaste}
+				onPaste={readOnly ? undefined : onPaste}
 			/>
 			{!value ? (
 				<span className="text-muted-foreground pointer-events-none absolute top-2 left-3 text-sm">
@@ -652,38 +700,34 @@ export function RichTextEditor({
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={toggleBold}
 					title="Negrito (Ctrl+B)"
+					disabled={readOnly}
 				>
 					<Bold className="size-4" />
 				</Button>
-				<Select
-					value={placeholderPick}
-					onValueChange={(key) => {
-						setPlaceholderPick("");
-						if (key) insertPlaceholder(key);
-					}}
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					className="h-8 px-2"
+					onMouseDown={(event) => event.preventDefault()}
+					onClick={toggleUnderline}
+					title="Sublinhado (Ctrl+U)"
+					disabled={readOnly}
 				>
-					<SelectTrigger
-						size="sm"
-						className="h-8 w-auto gap-1 text-xs"
-					>
-						<Braces className="size-3.5" />
-						<SelectValue placeholder="Inserir campo" />
-					</SelectTrigger>
-					<SelectContent className="max-h-72">
-						{placeholders.map((item) => (
-							<SelectItem key={item.key} value={item.key}>
-								<span className="font-mono text-xs">
-									{"{{"}
-									{item.key}
-									{"}}"}
-								</span>
-								<span className="text-muted-foreground ml-2">
-									{item.label}
-								</span>
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
+					<Underline className="size-4" />
+				</Button>
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					className="h-8 px-2"
+					onMouseDown={(event) => event.preventDefault()}
+					onClick={toggleStrike}
+					title="Riscado (Ctrl+Shift+X)"
+					disabled={readOnly}
+				>
+					<Strikethrough className="size-4" />
+				</Button>
 				{previewMode === "tabs" ? (
 					<div className="ml-auto flex items-center gap-1">
 						<Button

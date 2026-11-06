@@ -82,6 +82,8 @@ export const certificateTemplateElementSchema = z.object({
 		"verification",
 	]),
 	enabled: z.boolean().default(true),
+	/** Bloqueado: visível, mas não pode ser movido/editado. */
+	locked: z.boolean().default(false),
 	/** Frações da página (0..1), origem no topo-esquerdo. */
 	x: z.number().min(0).max(1),
 	y: z.number().min(0).max(1),

@@ -11,9 +11,11 @@ import {
 	EyeOff,
 	Hash,
 	Image as ImageIcon,
+	Lock,
 	QrCode,
 	Trash2,
 	Type,
+	Unlock,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -411,6 +413,7 @@ function TemplateForm({
 			id,
 			type,
 			enabled: true,
+			locked: false,
 			x: 0.1,
 			y: 0.1,
 			w: type === "image" ? 0.25 : type === "qr" ? 0.0505 : 0.35,
@@ -470,6 +473,7 @@ function TemplateForm({
 				id,
 				type: "text",
 				enabled: true,
+				locked: false,
 				x: 0.7,
 				y: 0.06,
 				w: 0.17,
@@ -503,6 +507,7 @@ function TemplateForm({
 				id,
 				type: "image",
 				enabled: true,
+				locked: false,
 				x: 0.1,
 				y: 0.75,
 				w: 0.25,
@@ -529,6 +534,8 @@ function TemplateForm({
 	};
 
 	const removeElement = (id: string) => {
+		const target = layout.elements.find((item) => item.id === id);
+		if (target?.locked) return;
 		markDirty((draft) => {
 			draft.elements = draft.elements.filter((item) => item.id !== id);
 		});
@@ -541,6 +548,7 @@ function TemplateForm({
 		const copy: CertificateTemplateElement = {
 			...structuredClone(source),
 			id: crypto.randomUUID(),
+			locked: false,
 			x: Math.max(0, Math.min(1 - source.w, source.x + 0.02)),
 			y: Math.max(0, Math.min(1 - source.h, source.y + 0.02)),
 		};
@@ -554,6 +562,7 @@ function TemplateForm({
 		clone: (item) => ({
 			...structuredClone(item),
 			id: crypto.randomUUID(),
+			locked: false,
 			x: Math.max(0, Math.min(1 - item.w, item.x + 0.02)),
 			y: Math.max(0, Math.min(1 - item.h, item.y + 0.02)),
 		}),
@@ -580,7 +589,13 @@ function TemplateForm({
 
 	const deleteSelection = () => {
 		if (selectedIds.length === 0) return;
-		const ids = new Set(selectedIds);
+		const lockedIds = new Set(
+			layout.elements
+				.filter((item) => item.locked)
+				.map((item) => item.id),
+		);
+		const ids = new Set(selectedIds.filter((id) => !lockedIds.has(id)));
+		if (ids.size === 0) return;
 		markDirty((draft) => {
 			draft.elements = draft.elements.filter((item) => !ids.has(item.id));
 		});
@@ -588,10 +603,16 @@ function TemplateForm({
 	};
 
 	const alignSelected = (axis: AlignAxis) => {
-		if (selectedIds.length < 2) return;
+		const lockedIds = new Set(
+			layout.elements
+				.filter((item) => item.locked)
+				.map((item) => item.id),
+		);
+		const ids = selectedIds.filter((id) => !lockedIds.has(id));
+		if (ids.length < 2) return;
 		markDirty((draft) => {
 			const targets = draft.elements.filter((item) =>
-				selectedIds.includes(item.id),
+				ids.includes(item.id),
 			);
 			const aligned = alignRects(
 				targets.map((item) => ({
@@ -761,6 +782,9 @@ function TemplateForm({
 			: null;
 	const overlayGeometry = editingElement
 		? certificateOverlayGeometry(editingElement)
+		: null;
+	const selectedGeometry = selected
+		? certificateOverlayGeometry(selected)
 		: null;
 
 	const allFields = useMemo(() => {
@@ -1049,6 +1073,7 @@ function TemplateForm({
 												);
 											if (
 												element &&
+												!element.locked &&
 												(element.type === "text" ||
 													element.type ===
 														"verification")
@@ -1064,6 +1089,92 @@ function TemplateForm({
 										}}
 										showGrid={showGrid}
 									/>
+									{selected &&
+									selectedGeometry &&
+									!editingElement ? (
+										<div
+											className="bg-background/95 absolute z-20 flex items-center gap-0.5 rounded-md border p-1 shadow-md"
+											style={{
+												left: selectedGeometry.left,
+												top: `calc(${selectedGeometry.top} - 2.5rem)`,
+											}}
+											onPointerDown={(event) =>
+												event.stopPropagation()
+											}
+										>
+											<Button
+												type="button"
+												size="icon-sm"
+												variant="ghost"
+												title={
+													selected.enabled
+														? "Ocultar elemento"
+														: "Mostrar elemento"
+												}
+												aria-label={
+													selected.enabled
+														? "Ocultar elemento"
+														: "Mostrar elemento"
+												}
+												onClick={() =>
+													updateElement(selected.id, {
+														enabled:
+															!selected.enabled,
+													})
+												}
+											>
+												{selected.enabled ? (
+													<Eye className="size-4" />
+												) : (
+													<EyeOff className="size-4" />
+												)}
+											</Button>
+											<Button
+												type="button"
+												size="icon-sm"
+												variant="ghost"
+												title={
+													selected.locked
+														? "Desbloquear elemento"
+														: "Bloquear elemento"
+												}
+												aria-label={
+													selected.locked
+														? "Desbloquear elemento"
+														: "Bloquear elemento"
+												}
+												onClick={() =>
+													updateElement(selected.id, {
+														locked: !selected.locked,
+													})
+												}
+											>
+												{selected.locked ? (
+													<Unlock className="size-4" />
+												) : (
+													<Lock className="size-4" />
+												)}
+											</Button>
+											<Button
+												type="button"
+												size="icon-sm"
+												variant="ghost"
+												className="text-destructive"
+												title={
+													selected.locked
+														? "Desbloqueie para remover"
+														: "Remover elemento"
+												}
+												aria-label="Remover elemento"
+												disabled={selected.locked}
+												onClick={() =>
+													removeElement(selected.id)
+												}
+											>
+												<Trash2 className="size-4" />
+											</Button>
+										</div>
+									) : null}
 									{editingElement && overlayGeometry ? (
 										<InlineTextEditor
 											key={editingElement.id}
@@ -1298,7 +1409,7 @@ function TemplateForm({
 											className={
 												selectedIds.includes(item.id)
 													? "flex items-center gap-1 rounded-md border border-blue-500 bg-blue-500/10 px-2 py-1 text-sm"
-													: "flex items-center gap-1 rounded-md border px-2 py-1 text-sm"
+													: `flex items-center gap-1 rounded-md border px-2 py-1 text-sm ${item.enabled ? "" : "opacity-60"}`
 											}
 										>
 											<ItemIcon className="text-muted-foreground size-3.5 shrink-0" />
@@ -1339,7 +1450,36 @@ function TemplateForm({
 											</button>
 											<button
 												type="button"
-												className="text-destructive"
+												aria-label={
+													item.locked
+														? "Desbloquear elemento"
+														: "Bloquear elemento"
+												}
+												title={
+													item.locked
+														? "Desbloquear"
+														: "Bloquear"
+												}
+												onClick={() =>
+													updateElement(item.id, {
+														locked: !item.locked,
+													})
+												}
+											>
+												{item.locked ? (
+													<Unlock className="size-3.5" />
+												) : (
+													<Lock className="size-3.5" />
+												)}
+											</button>
+											<button
+												type="button"
+												className={
+													item.locked
+														? "text-muted-foreground cursor-not-allowed"
+														: "text-destructive"
+												}
+												disabled={item.locked}
 												onClick={() =>
 													removeElement(item.id)
 												}
@@ -1513,6 +1653,7 @@ function ElementPanel({
 						size="sm"
 						variant="outline"
 						className="text-destructive"
+						disabled={element.locked}
 						onClick={onRemove}
 					>
 						<Trash2 className="size-4" />
@@ -1520,452 +1661,483 @@ function ElementPanel({
 					</Button>
 				</div>
 			</div>
-			<div className="text-muted-foreground text-xs font-medium tracking-wide uppercase sm:col-span-2">
-				Conteúdo
-			</div>
-			{element.type === "text" ? (
-				<div className="flex flex-col gap-1 text-sm sm:col-span-2">
+			{element.locked ? (
+				<p className="text-muted-foreground text-xs sm:col-span-2">
+					Elemento bloqueado. Use o cadeado no painel flutuante ou na
+					lista para liberar a edição.
+				</p>
+			) : null}
+			<fieldset className="contents" disabled={element.locked}>
+				<div className="text-muted-foreground text-xs font-medium tracking-wide uppercase sm:col-span-2">
 					Conteúdo
-					<RichTextEditor
-						value={element.content}
-						onChange={(content) => onChange({ content })}
-						placeholders={allFields}
-						previewMode="none"
-						placeholder="Digite o texto do certificado e insira campos quando precisar…"
-					/>
 				</div>
-			) : null}
-			{element.type === "dynamic_field" ? (
-				<div className="flex flex-col gap-1 text-sm">
-					<Label>Campo</Label>
-					<Select
-						value={element.field ?? "participant_name"}
-						onValueChange={(value) => onChange({ field: value })}
-					>
-						<SelectTrigger>
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							{allFields.map((field) => (
-								<SelectItem key={field.key} value={field.key}>
-									{field.label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</div>
-			) : null}
-			{element.type === "image" ? (
-				<label className="flex flex-col gap-1 text-sm sm:col-span-2">
-					URL da imagem
-					<input
-						className="border-input bg-background h-9 rounded-md border px-3"
-						value={element.imageUrl ?? ""}
-						onChange={(event) =>
-							onChange({ imageUrl: event.target.value })
-						}
-					/>
-				</label>
-			) : null}
-			{element.type === "qr" ? (
-				<p className="text-muted-foreground text-sm sm:col-span-2">
-					O QR aponta para a página de verificação do certificado.
-					Redimensione pelo canvas (mínimo 15 mm de lado).
-				</p>
-			) : null}
-			{element.type === "verification_code" ? (
-				<p className="text-muted-foreground text-sm sm:col-span-2">
-					Renderiza o código de verificação do certificado emitido.
-					Ajuste fonte, cor e alinhamento abaixo.
-				</p>
-			) : null}
-			{element.type === "verification" ? (
-				<>
-					<p className="text-muted-foreground text-sm sm:col-span-2">
-						Bloco legado: prefira QR + código + mensagem separados.
-						Ele continua funcionando nos modelos antigos.
-					</p>
+				{element.type === "text" ? (
 					<div className="flex flex-col gap-1 text-sm sm:col-span-2">
-						Mensagem de verificação
+						Conteúdo
 						<RichTextEditor
-							value={element.message ?? ""}
-							onChange={(message) => onChange({ message })}
+							value={element.content}
+							onChange={(content) => onChange({ content })}
 							placeholders={allFields}
 							previewMode="none"
-							minHeightClassName="min-h-20"
-							placeholder="Explique como verificar o certificado…"
+							readOnly={element.locked}
+							placeholder="Digite o texto do certificado e insira campos quando precisar…"
 						/>
-						{!(element.message ?? "").trim() ? (
-							<p className="text-destructive text-xs">
-								Mensagem vazia: enquanto estiver assim, o layout
-								usa a mensagem padrão de verificação.
-							</p>
-						) : null}
 					</div>
-					<label className="flex items-center gap-2 text-sm">
-						<input
-							type="checkbox"
-							checked={element.showQr ?? true}
-							onChange={(event) =>
-								onChange({ showQr: event.target.checked })
-							}
-						/>
-						QR Code
-					</label>
-					<label className="flex items-center gap-2 text-sm">
-						<input
-							type="checkbox"
-							checked={element.showCode ?? true}
-							onChange={(event) =>
-								onChange({ showCode: event.target.checked })
-							}
-						/>
-						Código impresso
-					</label>
-					<label
-						className="flex flex-col gap-1 text-sm"
-						htmlFor={`qr-size-${element.id}`}
-					>
-						QR (mm)
-						<NumberField
-							id={`qr-size-${element.id}`}
-							value={element.qrSizeMm ?? 15}
-							min={10}
-							max={80}
-							step={1}
-							suggestions={[10, 15, 20, 25, 30, 40, 50, 60]}
-							ariaLabel="tamanho do QR em milímetros"
-							onChange={(qrSizeMm) => onChange({ qrSizeMm })}
-						/>
-					</label>
+				) : null}
+				{element.type === "dynamic_field" ? (
 					<div className="flex flex-col gap-1 text-sm">
-						<Label>Canto do QR</Label>
+						<Label>Campo</Label>
 						<Select
-							value={element.qrCorner}
+							value={element.field ?? "participant_name"}
 							onValueChange={(value) =>
-								onChange({
-									qrCorner: value as
-										| "bottom-right"
-										| "top-right"
-										| "bottom-left"
-										| "top-left",
-								})
+								onChange({ field: value })
 							}
 						>
 							<SelectTrigger>
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="bottom-right">
-									Inferior direito
-								</SelectItem>
-								<SelectItem value="top-right">
-									Superior direito
-								</SelectItem>
-								<SelectItem value="bottom-left">
-									Inferior esquerdo
-								</SelectItem>
-								<SelectItem value="top-left">
-									Superior esquerdo
-								</SelectItem>
-							</SelectContent>
-						</Select>
-					</div>
-				</>
-			) : null}
-			{element.type !== "image" && element.type !== "qr" ? (
-				<>
-					<div className="text-muted-foreground text-xs font-medium tracking-wide uppercase sm:col-span-2">
-						Tipografia
-					</div>
-					<div className="flex flex-col gap-1 text-sm">
-						<Label>Peso</Label>
-						<Select
-							value={String(element.weight)}
-							onValueChange={(value) =>
-								onChange({ weight: Number(value) })
-							}
-						>
-							<SelectTrigger>
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								{weightOptions.map((weight) => (
+								{allFields.map((field) => (
 									<SelectItem
-										key={weight}
-										value={String(weight)}
+										key={field.key}
+										value={field.key}
 									>
-										{WEIGHT_LABELS[weight]
-											? `${weight} · ${WEIGHT_LABELS[weight]}`
-											: String(weight)}
+										{field.label}
 									</SelectItem>
 								))}
 							</SelectContent>
 						</Select>
 					</div>
-					<div className="flex flex-col gap-1 text-sm">
-						<Label>Fonte</Label>
-						<FontFamilyPicker
-							value={element.family}
-							onChange={(entry) => {
-								const available =
-									entry.weights.length > 0
-										? entry.weights
-										: [element.weight];
-								const nearest = available.reduce(
-									(best, weight) =>
-										Math.abs(weight - element.weight) <
-										Math.abs(best - element.weight)
-											? weight
-											: best,
-									available[0]!,
-								);
-								onChange({
-									family: entry.family,
-									weight: nearest,
-								});
-							}}
-						/>
-					</div>
-					<label
-						className="flex flex-col gap-1 text-sm"
-						htmlFor={`font-size-${element.id}`}
-					>
-						Tamanho (pt)
-						<NumberField
-							id={`font-size-${element.id}`}
-							value={element.fontSizePt}
-							min={4}
-							max={144}
-							step={4}
-							suggestions={FONT_SIZE_SUGGESTIONS}
-							ariaLabel="tamanho da fonte em pontos"
-							onChange={(fontSizePt) =>
-								onChange({
-									fontSizePt,
-									...(element.minFontSizePt > fontSizePt
-										? { minFontSizePt: fontSizePt }
-										: {}),
-								})
+				) : null}
+				{element.type === "image" ? (
+					<label className="flex flex-col gap-1 text-sm sm:col-span-2">
+						URL da imagem
+						<input
+							className="border-input bg-background h-9 rounded-md border px-3"
+							value={element.imageUrl ?? ""}
+							onChange={(event) =>
+								onChange({ imageUrl: event.target.value })
 							}
 						/>
 					</label>
-					{element.boxMode === "fit" ? (
+				) : null}
+				{element.type === "qr" ? (
+					<p className="text-muted-foreground text-sm sm:col-span-2">
+						O QR aponta para a página de verificação do certificado.
+						Redimensione pelo canvas (mínimo 15 mm de lado).
+					</p>
+				) : null}
+				{element.type === "verification_code" ? (
+					<p className="text-muted-foreground text-sm sm:col-span-2">
+						Renderiza o código de verificação do certificado
+						emitido. Ajuste fonte, cor e alinhamento abaixo.
+					</p>
+				) : null}
+				{element.type === "verification" ? (
+					<>
+						<p className="text-muted-foreground text-sm sm:col-span-2">
+							Bloco legado: prefira QR + código + mensagem
+							separados. Ele continua funcionando nos modelos
+							antigos.
+						</p>
+						<div className="flex flex-col gap-1 text-sm sm:col-span-2">
+							Mensagem de verificação
+							<RichTextEditor
+								value={element.message ?? ""}
+								onChange={(message) => onChange({ message })}
+								placeholders={allFields}
+								previewMode="none"
+								readOnly={element.locked}
+								minHeightClassName="min-h-20"
+								placeholder="Explique como verificar o certificado…"
+							/>
+							{!(element.message ?? "").trim() ? (
+								<p className="text-destructive text-xs">
+									Mensagem vazia: enquanto estiver assim, o
+									layout usa a mensagem padrão de verificação.
+								</p>
+							) : null}
+						</div>
+						<label className="flex items-center gap-2 text-sm">
+							<input
+								type="checkbox"
+								checked={element.showQr ?? true}
+								onChange={(event) =>
+									onChange({ showQr: event.target.checked })
+								}
+							/>
+							QR Code
+						</label>
+						<label className="flex items-center gap-2 text-sm">
+							<input
+								type="checkbox"
+								checked={element.showCode ?? true}
+								onChange={(event) =>
+									onChange({ showCode: event.target.checked })
+								}
+							/>
+							Código impresso
+						</label>
 						<label
 							className="flex flex-col gap-1 text-sm"
-							htmlFor={`min-font-size-${element.id}`}
+							htmlFor={`qr-size-${element.id}`}
 						>
-							Tamanho mínimo (pt)
+							QR (mm)
 							<NumberField
-								id={`min-font-size-${element.id}`}
-								value={element.minFontSizePt}
-								min={4}
-								max={element.fontSizePt}
-								step={2}
-								suggestions={FONT_SIZE_SUGGESTIONS}
-								ariaLabel="tamanho mínimo da fonte"
-								onChange={(minFontSizePt) =>
-									onChange({ minFontSizePt })
-								}
+								id={`qr-size-${element.id}`}
+								value={element.qrSizeMm ?? 15}
+								min={10}
+								max={80}
+								step={1}
+								suggestions={[10, 15, 20, 25, 30, 40, 50, 60]}
+								ariaLabel="tamanho do QR em milímetros"
+								onChange={(qrSizeMm) => onChange({ qrSizeMm })}
 							/>
-							<span className="text-muted-foreground text-xs">
-								O ajuste automático reduz até este tamanho antes
-								de aplicar reticências.
-							</span>
 						</label>
-					) : null}
-					<label
-						className="flex flex-col gap-1 text-sm"
-						htmlFor={`line-height-${element.id}`}
-					>
-						Altura da linha
-						<NumberField
-							id={`line-height-${element.id}`}
-							value={element.lineHeight}
-							min={0.8}
-							max={3}
-							step={0.1}
-							decimals={2}
-							suggestions={LINE_HEIGHT_SUGGESTIONS}
-							ariaLabel="altura da linha"
-							onChange={(lineHeight) => onChange({ lineHeight })}
-						/>
-					</label>
-					<div className="flex flex-col gap-1 text-sm">
-						<Label>Cor do texto</Label>
-						<div className="flex flex-wrap items-center gap-2">
-							<ColorPicker
-								key={`${element.id}-${element.color}`}
-								color={element.color}
-								live
-								onChange={(color) =>
-									onChange({ color: color ?? "#111111" })
+						<div className="flex flex-col gap-1 text-sm">
+							<Label>Canto do QR</Label>
+							<Select
+								value={element.qrCorner}
+								onValueChange={(value) =>
+									onChange({
+										qrCorner: value as
+											| "bottom-right"
+											| "top-right"
+											| "bottom-left"
+											| "top-left",
+									})
+								}
+							>
+								<SelectTrigger>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="bottom-right">
+										Inferior direito
+									</SelectItem>
+									<SelectItem value="top-right">
+										Superior direito
+									</SelectItem>
+									<SelectItem value="bottom-left">
+										Inferior esquerdo
+									</SelectItem>
+									<SelectItem value="top-left">
+										Superior esquerdo
+									</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
+					</>
+				) : null}
+				{element.type !== "image" && element.type !== "qr" ? (
+					<>
+						<div className="text-muted-foreground text-xs font-medium tracking-wide uppercase sm:col-span-2">
+							Tipografia
+						</div>
+						<div className="flex flex-col gap-1 text-sm">
+							<Label>Peso</Label>
+							<Select
+								value={String(element.weight)}
+								onValueChange={(value) =>
+									onChange({ weight: Number(value) })
+								}
+							>
+								<SelectTrigger>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{weightOptions.map((weight) => (
+										<SelectItem
+											key={weight}
+											value={String(weight)}
+										>
+											{WEIGHT_LABELS[weight]
+												? `${weight} · ${WEIGHT_LABELS[weight]}`
+												: String(weight)}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+						<div className="flex flex-col gap-1 text-sm">
+							<Label>Fonte</Label>
+							<FontFamilyPicker
+								value={element.family}
+								onChange={(entry) => {
+									const available =
+										entry.weights.length > 0
+											? entry.weights
+											: [element.weight];
+									const nearest = available.reduce(
+										(best, weight) =>
+											Math.abs(weight - element.weight) <
+											Math.abs(best - element.weight)
+												? weight
+												: best,
+										available[0]!,
+									);
+									onChange({
+										family: entry.family,
+										weight: nearest,
+									});
+								}}
+							/>
+						</div>
+						<label
+							className="flex flex-col gap-1 text-sm"
+							htmlFor={`font-size-${element.id}`}
+						>
+							Tamanho (pt)
+							<NumberField
+								id={`font-size-${element.id}`}
+								value={element.fontSizePt}
+								min={4}
+								max={144}
+								step={4}
+								suggestions={FONT_SIZE_SUGGESTIONS}
+								ariaLabel="tamanho da fonte em pontos"
+								onChange={(fontSizePt) =>
+									onChange({
+										fontSizePt,
+										...(element.minFontSizePt > fontSizePt
+											? { minFontSizePt: fontSizePt }
+											: {}),
+									})
 								}
 							/>
-							{["#111111", "#ffffff"].map((swatch) => (
-								<button
-									key={swatch}
-									type="button"
-									className="h-7 w-7 rounded-full border shadow-sm"
-									style={{ background: swatch }}
-									aria-label={`Usar cor ${swatch}`}
-									title={swatch}
-									onClick={() => onChange({ color: swatch })}
+						</label>
+						{element.boxMode === "fit" ? (
+							<label
+								className="flex flex-col gap-1 text-sm"
+								htmlFor={`min-font-size-${element.id}`}
+							>
+								Tamanho mínimo (pt)
+								<NumberField
+									id={`min-font-size-${element.id}`}
+									value={element.minFontSizePt}
+									min={4}
+									max={element.fontSizePt}
+									step={2}
+									suggestions={FONT_SIZE_SUGGESTIONS}
+									ariaLabel="tamanho mínimo da fonte"
+									onChange={(minFontSizePt) =>
+										onChange({ minFontSizePt })
+									}
 								/>
-							))}
+								<span className="text-muted-foreground text-xs">
+									O ajuste automático reduz até este tamanho
+									antes de aplicar reticências.
+								</span>
+							</label>
+						) : null}
+						<label
+							className="flex flex-col gap-1 text-sm"
+							htmlFor={`line-height-${element.id}`}
+						>
+							Altura da linha
+							<NumberField
+								id={`line-height-${element.id}`}
+								value={element.lineHeight}
+								min={0.8}
+								max={3}
+								step={0.1}
+								decimals={2}
+								suggestions={LINE_HEIGHT_SUGGESTIONS}
+								ariaLabel="altura da linha"
+								onChange={(lineHeight) =>
+									onChange({ lineHeight })
+								}
+							/>
+						</label>
+						<div className="flex flex-col gap-1 text-sm">
+							<Label>Cor do texto</Label>
+							<div className="flex flex-wrap items-center gap-2">
+								<ColorPicker
+									key={`${element.id}-${element.color}`}
+									color={element.color}
+									live
+									onChange={(color) =>
+										onChange({ color: color ?? "#111111" })
+									}
+								/>
+								{["#111111", "#ffffff"].map((swatch) => (
+									<button
+										key={swatch}
+										type="button"
+										className="h-7 w-7 rounded-full border shadow-sm"
+										style={{ background: swatch }}
+										aria-label={`Usar cor ${swatch}`}
+										title={swatch}
+										onClick={() =>
+											onChange({ color: swatch })
+										}
+									/>
+								))}
+							</div>
+							<p className="text-muted-foreground text-xs">
+								Escolha uma cor com contraste suficiente sobre a
+								arte.
+								{element.type === "verification"
+									? " O QR permanece preto por legibilidade; a cor vale para a mensagem e o código."
+									: ""}
+							</p>
 						</div>
-						<p className="text-muted-foreground text-xs">
-							Escolha uma cor com contraste suficiente sobre a
-							arte.
-							{element.type === "verification"
-								? " O QR permanece preto por legibilidade; a cor vale para a mensagem e o código."
-								: ""}
-						</p>
-					</div>
-					<div className="text-muted-foreground text-xs font-medium tracking-wide uppercase sm:col-span-2">
-						Caixa de texto
-					</div>
-					<div className="flex flex-col gap-1 text-sm sm:col-span-2">
-						<Label>Modo da caixa</Label>
-						<Select
-							value={element.boxMode}
-							onValueChange={(value) => {
-								const boxMode = value as "fit" | "scale";
-								onChange({
-									boxMode,
-									...(boxMode === "fit" &&
-									element.minFontSizePt > element.fontSizePt
-										? {
-												minFontSizePt:
-													element.fontSizePt,
+						<div className="text-muted-foreground text-xs font-medium tracking-wide uppercase sm:col-span-2">
+							Caixa de texto
+						</div>
+						<div className="flex flex-col gap-1 text-sm sm:col-span-2">
+							<Label>Modo da caixa</Label>
+							<Select
+								value={element.boxMode}
+								onValueChange={(value) => {
+									const boxMode = value as "fit" | "scale";
+									onChange({
+										boxMode,
+										...(boxMode === "fit" &&
+										element.minFontSizePt >
+											element.fontSizePt
+											? {
+													minFontSizePt:
+														element.fontSizePt,
+												}
+											: {}),
+									});
+								}}
+							>
+								<SelectTrigger>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="fit">
+										Ajustar o texto à caixa
+									</SelectItem>
+									<SelectItem value="scale">
+										Escalar a fonte com a caixa
+									</SelectItem>
+								</SelectContent>
+							</Select>
+							<span className="text-muted-foreground text-xs">
+								{element.boxMode === "scale"
+									? "Redimensione pelas alças verticais ou cantos para aumentar/diminuir a fonte. O texto que não couber é cortado com reticências."
+									: "O texto quebra e reduz até o tamanho mínimo para caber na caixa."}
+							</span>
+						</div>
+						<div className="flex flex-col gap-1 text-sm">
+							<Label>Alinhamento</Label>
+							<Select
+								value={element.align}
+								onValueChange={(value) =>
+									onChange({
+										align: value as
+											| "left"
+											| "center"
+											| "right",
+									})
+								}
+							>
+								<SelectTrigger>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="left">
+										Esquerda
+									</SelectItem>
+									<SelectItem value="center">
+										Centro
+									</SelectItem>
+									<SelectItem value="right">
+										Direita
+									</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
+						<div className="flex flex-col gap-1 text-sm">
+							<Label>Âncora vertical</Label>
+							<Select
+								value={element.anchor}
+								onValueChange={(value) =>
+									onChange({
+										anchor: value as "top" | "bottom",
+									})
+								}
+							>
+								<SelectTrigger>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="top">Topo</SelectItem>
+									<SelectItem value="bottom">Base</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
+						{element.boxMode === "fit" ? (
+							<>
+								<div className="flex flex-col gap-1 text-sm">
+									<Label>Máx. linhas</Label>
+									<label className="flex items-center gap-2 text-sm">
+										<input
+											type="checkbox"
+											checked={element.maxLines !== null}
+											onChange={(event) =>
+												onChange({
+													maxLines: event.target
+														.checked
+														? 4
+														: null,
+												})
 											}
-										: {}),
-								});
-							}}
-						>
-							<SelectTrigger>
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="fit">
-									Ajustar o texto à caixa
-								</SelectItem>
-								<SelectItem value="scale">
-									Escalar a fonte com a caixa
-								</SelectItem>
-							</SelectContent>
-						</Select>
-						<span className="text-muted-foreground text-xs">
-							{element.boxMode === "scale"
-								? "Redimensione pelas alças verticais ou cantos para aumentar/diminuir a fonte. O texto que não couber é cortado com reticências."
-								: "O texto quebra e reduz até o tamanho mínimo para caber na caixa."}
-						</span>
-					</div>
-					<div className="flex flex-col gap-1 text-sm">
-						<Label>Alinhamento</Label>
-						<Select
-							value={element.align}
-							onValueChange={(value) =>
-								onChange({
-									align: value as "left" | "center" | "right",
-								})
-							}
-						>
-							<SelectTrigger>
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="left">Esquerda</SelectItem>
-								<SelectItem value="center">Centro</SelectItem>
-								<SelectItem value="right">Direita</SelectItem>
-							</SelectContent>
-						</Select>
-					</div>
-					<div className="flex flex-col gap-1 text-sm">
-						<Label>Âncora vertical</Label>
-						<Select
-							value={element.anchor}
-							onValueChange={(value) =>
-								onChange({
-									anchor: value as "top" | "bottom",
-								})
-							}
-						>
-							<SelectTrigger>
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="top">Topo</SelectItem>
-								<SelectItem value="bottom">Base</SelectItem>
-							</SelectContent>
-						</Select>
-					</div>
-					{element.boxMode === "fit" ? (
-						<>
-							<div className="flex flex-col gap-1 text-sm">
-								<Label>Máx. linhas</Label>
-								<label className="flex items-center gap-2 text-sm">
-									<input
-										type="checkbox"
-										checked={element.maxLines !== null}
-										onChange={(event) =>
+										/>
+										Limitar linhas
+									</label>
+									{element.maxLines !== null ? (
+										<NumberField
+											value={element.maxLines}
+											min={1}
+											max={1000}
+											step={1}
+											suggestions={MAX_LINES_SUGGESTIONS}
+											ariaLabel="máximo de linhas"
+											onChange={(maxLines) =>
+												onChange({ maxLines })
+											}
+										/>
+									) : (
+										<span className="text-muted-foreground text-xs">
+											Sem limite — a altura da caixa
+											decide quantas linhas cabem.
+										</span>
+									)}
+								</div>
+								<div className="flex flex-col gap-1 text-sm">
+									<Label>Quando o texto não cabe</Label>
+									<Select
+										value={element.overflow}
+										onValueChange={(value) =>
 											onChange({
-												maxLines: event.target.checked
-													? 4
-													: null,
+												overflow: value as
+													| "ellipsis"
+													| "shrink",
 											})
 										}
-									/>
-									Limitar linhas
-								</label>
-								{element.maxLines !== null ? (
-									<NumberField
-										value={element.maxLines}
-										min={1}
-										max={1000}
-										step={1}
-										suggestions={MAX_LINES_SUGGESTIONS}
-										ariaLabel="máximo de linhas"
-										onChange={(maxLines) =>
-											onChange({ maxLines })
-										}
-									/>
-								) : (
-									<span className="text-muted-foreground text-xs">
-										Sem limite — a altura da caixa decide
-										quantas linhas cabem.
-									</span>
-								)}
-							</div>
-							<div className="flex flex-col gap-1 text-sm">
-								<Label>Quando o texto não cabe</Label>
-								<Select
-									value={element.overflow}
-									onValueChange={(value) =>
-										onChange({
-											overflow: value as
-												| "ellipsis"
-												| "shrink",
-										})
-									}
-								>
-									<SelectTrigger>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="ellipsis">
-											Reticências
-										</SelectItem>
-										<SelectItem value="shrink">
-											Reduzir fonte para caber
-										</SelectItem>
-									</SelectContent>
-								</Select>
-							</div>
-						</>
-					) : null}
-				</>
-			) : null}
+									>
+										<SelectTrigger>
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value="ellipsis">
+												Reticências
+											</SelectItem>
+											<SelectItem value="shrink">
+												Reduzir fonte para caber
+											</SelectItem>
+										</SelectContent>
+									</Select>
+								</div>
+							</>
+						) : null}
+					</>
+				) : null}
+			</fieldset>
 		</div>
 	);
 }

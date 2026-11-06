@@ -158,14 +158,35 @@ async function drawRichTextBlock(
 					? Math.max(0, input.rect.width - lineWidth)
 					: 0);
 		const y = firstBaseline - index * lineHeight;
+		const color = hexToRgb(input.color);
+		const decorationHeight = Math.max(0.4, fitted.size * 0.05);
 		for (const run of line.runs) {
+			const runX = x;
 			page.drawText(run.text, {
 				x,
 				y,
 				size: fitted.size,
 				font: run.bold ? boldFont : normalFont,
-				color: hexToRgb(input.color),
+				color,
 			});
+			if (run.underline) {
+				page.drawRectangle({
+					x: runX,
+					y: y - fitted.size * 0.12,
+					width: run.width,
+					height: decorationHeight,
+					color,
+				});
+			}
+			if (run.strike) {
+				page.drawRectangle({
+					x: runX,
+					y: y + fitted.size * 0.28,
+					width: run.width,
+					height: decorationHeight,
+					color,
+				});
+			}
 			x += run.width;
 		}
 	});

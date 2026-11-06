@@ -12,6 +12,7 @@ import {
 const base = {
 	id: "el",
 	enabled: true,
+	locked: false,
 	x: 0,
 	y: 0,
 	w: 0.2,

@@ -161,6 +161,33 @@ describe("layoutCertificateText", () => {
 		).toBe(true);
 	});
 
+	it("preserva sublinhado, riscado e aninhamento", () => {
+		const result = layoutCertificateText({
+			text: "texto __importante__ e ~~antigo~~ com **__destaque__**",
+			size: 16,
+			minSize: 8,
+			maxWidth: 500,
+			maxHeight: 100,
+			maxLines: 2,
+			measure,
+		});
+		const runs = result.lines.flatMap((line) => line.runs);
+		expect(
+			runs.some(
+				(run) => run.text.includes("importante") && run.underline,
+			),
+		).toBe(true);
+		expect(
+			runs.some((run) => run.text.includes("antigo") && run.strike),
+		).toBe(true);
+		expect(
+			runs.some(
+				(run) =>
+					run.text.includes("destaque") && run.bold && run.underline,
+			),
+		).toBe(true);
+	});
+
 	it("respeita quebras de linha explícitas", () => {
 		const result = layoutCertificateText({
 			text: "Primeira linha\nSegunda linha",
