@@ -24,7 +24,7 @@ export function InlineTextEditor({
 	onClose,
 	placeholders,
 	style,
-	minHeight,
+	height,
 	fontFamily,
 	fontSize,
 	fontWeight,
@@ -39,7 +39,7 @@ export function InlineTextEditor({
 	placeholders: PlaceholderOption[];
 	/** Posição/tamanho em relação ao contêiner do canvas. */
 	style?: React.CSSProperties;
-	minHeight?: string;
+	height?: string;
 	fontFamily: string;
 	/** Tamanho em `cqw` (o contêiner do canvas define a largura). */
 	fontSize: string;
@@ -168,10 +168,10 @@ export function InlineTextEditor({
 				contentEditable
 				suppressContentEditableWarning
 				spellCheck={false}
-				className="w-full overflow-hidden rounded-sm ring-2 ring-blue-500/70 outline-none"
+				className="w-full overflow-y-auto rounded-sm ring-2 ring-blue-500/70 outline-none"
 				style={{
-					background: "rgba(255,255,255,0.82)",
-					minHeight,
+					background: "rgba(255,255,255,0.92)",
+					height,
 					fontFamily,
 					fontSize,
 					fontWeight,

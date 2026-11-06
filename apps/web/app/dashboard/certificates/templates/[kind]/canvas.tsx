@@ -184,11 +184,6 @@ function TextBlock({
 							? Math.max(0, box.w - lineWidth)
 							: 0);
 				const y = firstBaseline + lineIndex * lineHeight;
-				// Posiciona cada run pelo deslocamento medido (como o PDF faz
-				// com `x += run.width`): o início da linha e o alinhamento
-				// ficam exatos sem esticar os glifos. Sem `textLength` — ele
-				// distorcia visivelmente o texto para forçar a largura.
-				let runX = x0;
 				return (
 					<text
 						key={lineIndex}
@@ -199,19 +194,14 @@ function TextBlock({
 						fill={element.color}
 						xmlSpace="preserve"
 					>
-						{line.runs.map((run, runIndex) => {
-							const x = runX;
-							runX += run.width / PAGE_WIDTH_PT;
-							return (
-								<tspan
-									key={runIndex}
-									x={x}
-									fontWeight={run.bold ? boldWeight : weight}
-								>
-									{run.text}
-								</tspan>
-							);
-						})}
+						{line.runs.map((run, runIndex) => (
+							<tspan
+								key={runIndex}
+								fontWeight={run.bold ? boldWeight : weight}
+							>
+								{run.text}
+							</tspan>
+						))}
 					</text>
 				);
 			})}
@@ -644,14 +634,8 @@ export function CertificateCanvas({
 					y={box.y}
 					width={box.w}
 					height={box.h}
-					fill={
-						selected
-							? "#2563eb"
-							: hovered
-								? "#2563eb"
-								: "transparent"
-					}
-					fillOpacity={selected ? 0.08 : hovered ? 0.06 : 0}
+					fill={hovered ? "#2563eb" : "transparent"}
+					fillOpacity={hovered ? 0.06 : 0}
 				/>
 				<rect
 					x={box.x}
