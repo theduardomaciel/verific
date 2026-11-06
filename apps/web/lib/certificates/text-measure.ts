@@ -4,6 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 
 import { PDF } from "@libpdf/core";
 
+import {
+	CERTIFICATE_FALLBACK_ASCENT,
+	CERTIFICATE_FALLBACK_DESCENT,
+} from "@verific/api/certificates/text-layout";
+
 import { getBadgeFontLoader } from "@/lib/badges/client";
 
 /**
@@ -14,12 +19,61 @@ import { getBadgeFontLoader } from "@/lib/badges/client";
  * A medição é em pontos (pt), igual ao servidor.
  */
 
-export type CertificateMeasure = (
-	text: string,
-	family: string,
-	weight: number,
-	sizePt: number,
-) => number;
+export type CertificateMeasure = {
+	(text: string, family: string, weight: number, sizePt: number): number;
+	/**
+	 * Métricas verticais da fonte em múltiplos de `size` (1 = um em).
+	 * `ascent` vai da linha de base ao topo da tinta; `descent`, da linha
+	 * de base ao fundo. São usadas para ancorar/bloquear o texto dentro da
+	 * caixa sem cortar acentos e descendentes.
+	 */
+	metrics(family: string, weight: number): FontVerticalMetrics;
+};
+
+export interface FontVerticalMetrics {
+	ascent: number;
+	descent: number;
+}
+
+interface EmbeddedMeasureFont {
+	widthOfTextAtSize(text: string, size: number): number;
+	descriptor?: { ascent: number; descent: number } | null;
+}
+
+const FALLBACK_METRICS: FontVerticalMetrics = {
+	ascent: CERTIFICATE_FALLBACK_ASCENT,
+	descent: CERTIFICATE_FALLBACK_DESCENT,
+};
+
+function metricsFromDescriptor(
+	font: EmbeddedMeasureFont | undefined,
+): FontVerticalMetrics {
+	const descriptor = font?.descriptor;
+	if (!descriptor) return FALLBACK_METRICS;
+	const ascent = descriptor.ascent / 1000;
+	const descent = -descriptor.descent / 1000;
+	if (
+		!Number.isFinite(ascent) ||
+		!Number.isFinite(descent) ||
+		ascent <= 0 ||
+		descent < 0
+	) {
+		return FALLBACK_METRICS;
+	}
+	return { ascent, descent };
+}
+
+function withMetrics(
+	measure: (
+		text: string,
+		family: string,
+		weight: number,
+		sizePt: number,
+	) => number,
+	metrics: (family: string, weight: number) => FontVerticalMetrics,
+): CertificateMeasure {
+	return Object.assign(measure, { metrics });
+}
 
 export interface FontRequirement {
 	family: string;
@@ -27,10 +81,7 @@ export interface FontRequirement {
 }
 
 const scratch = PDF.create();
-const embedded = new Map<
-	string,
-	{ widthOfTextAtSize(text: string, size: number): number }
->();
+const embedded = new Map<string, EmbeddedMeasureFont>();
 const registeredFaces = new Set<string>();
 const pending = new Map<string, Promise<void>>();
 
@@ -62,9 +113,9 @@ function ensureFont(family: string, weight: number): Promise<void> {
 	if (current) return current;
 	const job = (async () => {
 		const bytes = await getBadgeFontLoader().getFontBytes(family, weight);
-		const font = (await scratch.embedFont(bytes)) as unknown as {
-			widthOfTextAtSize(text: string, size: number): number;
-		};
+		const font = (await scratch.embedFont(
+			bytes,
+		)) as unknown as EmbeddedMeasureFont;
 		embedded.set(key, font);
 		await registerFace(family, weight, bytes);
 	})().finally(() => pending.delete(key));
@@ -95,32 +146,72 @@ export async function loadCertificateMeasure(
 	const context = canvas.getContext("2d");
 	if (context) {
 		const PT_TO_PX = 96 / 72;
-		return (text, family, weight, sizePt) => {
-			if (!text) return 0;
+		const METRICS_PROBE_PX = 1000;
+		const metricsCache = new Map<string, FontVerticalMetrics>();
+		const fontSpec = (family: string, weight: number, px: number) => {
 			const sanitized = family.trim().replace(/"/g, "") || "Poppins";
-			context.font = `${weight} ${sizePt * PT_TO_PX}px "${sanitized}", "Poppins", sans-serif`;
+			return `${weight} ${px}px "${sanitized}", "Poppins", sans-serif`;
+		};
+		const metricsFor = (
+			family: string,
+			weight: number,
+		): FontVerticalMetrics => {
+			const key = keyOf(family, weight);
+			const cached = metricsCache.get(key);
+			if (cached) return cached;
+			let metrics = FALLBACK_METRICS;
+			try {
+				context.font = fontSpec(family, weight, METRICS_PROBE_PX);
+				const probe = context.measureText("MgjÇÁ");
+				const ascent =
+					probe.fontBoundingBoxAscent > 0
+						? probe.fontBoundingBoxAscent
+						: probe.actualBoundingBoxAscent;
+				const descent =
+					probe.fontBoundingBoxDescent > 0
+						? probe.fontBoundingBoxDescent
+						: probe.actualBoundingBoxDescent;
+				if (Number.isFinite(ascent) && Number.isFinite(descent)) {
+					metrics = {
+						ascent: Math.max(0, ascent) / METRICS_PROBE_PX,
+						descent: Math.max(0, descent) / METRICS_PROBE_PX,
+					};
+				}
+			} catch {
+				// Mantém as métricas de fallback.
+			}
+			metricsCache.set(key, metrics);
+			return metrics;
+		};
+		return withMetrics((text, family, weight, sizePt) => {
+			if (!text) return 0;
+			context.font = fontSpec(family, weight, sizePt * PT_TO_PX);
 			try {
 				return context.measureText(text).width / PT_TO_PX || 0;
 			} catch {
 				return text.length * sizePt * 0.5;
 			}
-		};
+		}, metricsFor);
 	}
 	if (embedded.size === 0) {
 		throw new Error("Nenhuma fonte pôde ser carregada para a prévia.");
 	}
-	return (text, family, weight, sizePt) => {
-		const font =
-			embedded.get(keyOf(family, weight)) ??
-			embedded.get(keyOf(family, 400)) ??
-			embedded.get(keyOf("Poppins", 400));
-		if (!font) {
-			// Aproximação conservadora: o texto continua visível e o ajuste
-			// de largura segue funcionando mesmo sem a métrica exata.
-			return text.length * sizePt * 0.55;
-		}
-		return font.widthOfTextAtSize(text, sizePt);
-	};
+	const fontFor = (family: string, weight: number) =>
+		embedded.get(keyOf(family, weight)) ??
+		embedded.get(keyOf(family, 400)) ??
+		embedded.get(keyOf("Poppins", 400));
+	return withMetrics(
+		(text, family, weight, sizePt) => {
+			const font = fontFor(family, weight);
+			if (!font) {
+				// Aproximação conservadora: o texto continua visível e o ajuste
+				// de largura segue funcionando mesmo sem a métrica exata.
+				return text.length * sizePt * 0.55;
+			}
+			return font.widthOfTextAtSize(text, sizePt);
+		},
+		(family, weight) => metricsFromDescriptor(fontFor(family, weight)),
+	);
 }
 
 /** Pesos necessários para um conjunto de elementos de texto. */
