@@ -383,7 +383,7 @@ function CertificateSettingsForm({
 								</Field>
 								<Button
 									type="button"
-									variant="outline"
+									variant="destructive"
 									className="self-end"
 									onClick={() =>
 										updateReception(

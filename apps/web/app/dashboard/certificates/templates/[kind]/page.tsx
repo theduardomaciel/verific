@@ -62,6 +62,7 @@ import { useHistoryDraft } from "@/components/template-editor/use-history-draft"
 
 import { certificateOverlayGeometry } from "@/lib/certificates/canvas-geometry";
 import { trpc } from "@/lib/trpc/react";
+import { cn } from "@/lib/utils";
 
 import { CertificateCanvas } from "./canvas";
 
@@ -987,7 +988,7 @@ function TemplateForm({
 							<div className="flex flex-col gap-2">
 								<Label className="flex items-center gap-1">
 									Arte de fundo
-									<InfoTip text="Ideal 3508 × 2480 px (300 dpi, A4 paisagem). A arte pode conter título, linhas e assinaturas; o app sobrepõe nome, textos e verificação. PNG/JPG viram JPEG otimizado ao salvar." />
+									<InfoTip text="Ideal 3508 × 2480 px (300 dpi, A4 paisagem)" />
 								</Label>
 								<input
 									type="file"
@@ -1415,15 +1416,21 @@ function TemplateForm({
 									return (
 										<div
 											key={item.id}
-											className={
-												selectedIds.includes(item.id)
-													? "flex items-center gap-1 rounded-md border border-blue-500 bg-blue-500/10 px-2 py-1 text-sm"
-													: `flex items-center gap-1 rounded-md border px-2 py-1 text-sm ${item.enabled ? "" : "opacity-60"}`
-											}
+											className={cn(
+												"flex items-center gap-3 opacity-60 rounded-md border px-2 py-2 text-sm",
+												{
+													"flex items-center gap-3 rounded-md border border-blue-500 bg-blue-500/10":
+														selectedIds.includes(
+															item.id,
+														),
+													"opacity-100": item.enabled,
+												},
+											)}
 										>
 											<ItemIcon className="text-muted-foreground size-3.5 shrink-0" />
 											<button
 												type="button"
+												className="line-clamp-1 text-left"
 												onClick={(event) =>
 													selection.select(
 														item.id,
@@ -1665,8 +1672,7 @@ function ElementPanel({
 					</Button>
 					<Button
 						size="sm"
-						variant="outline"
-						className="text-destructive"
+						variant="destructive"
 						disabled={element.locked}
 						onClick={onRemove}
 					>
@@ -1689,7 +1695,7 @@ function ElementPanel({
 					<div className="flex flex-col gap-2 text-sm sm:col-span-2">
 						<span className="flex items-center gap-1">
 							Conteúdo
-							<InfoTip text="Digite / ou {{ para inserir campos. O texto aceita **negrito**, ^^itálico^^, __sublinhado__ e ~~riscado~~." />
+							<InfoTip text="Digite / ou {{ para inserir campos" />
 						</span>
 						<RichTextEditor
 							value={element.content}
@@ -1901,7 +1907,7 @@ function ElementPanel({
 							className="flex flex-col gap-2 text-sm"
 							htmlFor={`font-size-${element.id}`}
 						>
-							Tamanho (pt)
+							Tamanho
 							<NumberField
 								id={`font-size-${element.id}`}
 								value={element.fontSizePt}
@@ -1926,7 +1932,7 @@ function ElementPanel({
 								htmlFor={`min-font-size-${element.id}`}
 							>
 								<span className="flex items-center gap-1">
-									Tamanho mínimo (pt)
+									Tamanho mínimo
 									<InfoTip text="O ajuste automático reduz até este tamanho antes de aplicar reticências." />
 								</span>
 								<NumberField

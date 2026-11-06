@@ -1,60 +1,90 @@
 "use client";
 
-import { useState } from "react";
-
-import { Info } from "lucide-react";
+import { Info, InfoIcon, XIcon } from "lucide-react";
 
 import {
-	Popover,
-	PopoverAnchor,
-	PopoverContent,
-} from "@/components/ui/popover";
+	Dialog,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 
-/** Ícone de ajuda para colocar ao lado do rótulo de um campo. */
+/**
+ * Ícone de ajuda ao lado do rótulo de um campo.
+ * Desktop: tooltip no hover/focus. Mobile: diálogo simples ao tocar.
+ */
 export function InfoTip({
 	text,
-	label = "Mais informações",
+	label,
 	className,
 }: {
 	text: string;
 	label?: string;
 	className?: string;
 }) {
-	const [open, setOpen] = useState(false);
 	const isDesktop = useMediaQuery("(min-width: 768px)");
-	return (
-		<Popover open={open} onOpenChange={setOpen}>
-			<PopoverAnchor asChild>
-				<button
-					type="button"
-					aria-label={label}
-					className={cn(
-						"text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex size-4 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2",
-						className,
-					)}
-					onMouseEnter={isDesktop ? () => setOpen(true) : undefined}
-					onMouseLeave={isDesktop ? () => setOpen(false) : undefined}
-					onClick={(event) => {
-						event.preventDefault();
-						event.stopPropagation();
-						setOpen((current) => !current);
-					}}
+
+	const trigger = (
+		<button
+			type="button"
+			aria-label={label}
+			className={cn(
+				"text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex size-4 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2",
+				className,
+			)}
+		>
+			<Info className="size-3.5" aria-hidden />
+		</button>
+	);
+
+	if (isDesktop) {
+		return (
+			<Tooltip>
+				<TooltipTrigger asChild>{trigger}</TooltipTrigger>
+				<TooltipContent
+					side="top"
+					align="start"
+					className="max-w-64 text-xs leading-relaxed"
 				>
-					<Info className="size-3.5" aria-hidden />
-				</button>
-			</PopoverAnchor>
-			<PopoverContent
-				side="top"
-				align="start"
-				sideOffset={6}
-				className="w-64 p-2 text-xs leading-relaxed"
-				onOpenAutoFocus={(event) => event.preventDefault()}
-			>
-				{text}
-			</PopoverContent>
-		</Popover>
+					{text}
+				</TooltipContent>
+			</Tooltip>
+		);
+	}
+
+	return (
+		<Dialog>
+			<DialogTrigger asChild>{trigger}</DialogTrigger>
+			<DialogContent className="gap-3 p-6 sm:max-w-md">
+				<DialogHeader className="flex-rowitems-center flex w-full flex-row justify-between">
+					{label ? (
+						<>
+							<DialogTitle className="text-lg">
+								{label}
+							</DialogTitle>
+							<DialogClose>
+								<XIcon size={14} />
+							</DialogClose>
+						</>
+					) : (
+						<InfoIcon size={16} />
+					)}
+				</DialogHeader>
+				<DialogDescription className="text-sm leading-relaxed">
+					{text}
+				</DialogDescription>
+			</DialogContent>
+		</Dialog>
 	);
 }
