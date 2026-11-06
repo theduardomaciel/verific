@@ -43,6 +43,36 @@ describe("certificate template", () => {
 		expect(element?.qrCorner).toBe("bottom-right");
 	});
 
+	it("deixa o limite de linhas sem valor por padrão e aceita valores altos", () => {
+		const base = {
+			id: "e1",
+			type: "text",
+			enabled: true,
+			x: 0.1,
+			y: 0.1,
+			w: 0.3,
+			h: 0.2,
+			align: "left",
+			anchor: "top",
+			family: "Poppins",
+			fontSizePt: 12,
+			minFontSizePt: 8,
+			weight: 400,
+			color: "#111111",
+		};
+		const layout = parseCertificateTemplateLayout({
+			elements: [
+				base,
+				{ ...base, id: "e2", maxLines: 23 },
+				{ ...base, id: "e3", maxLines: null },
+			],
+		});
+
+		expect(layout.elements[0]?.maxLines).toBeNull();
+		expect(layout.elements[1]?.maxLines).toBe(23);
+		expect(layout.elements[2]?.maxLines).toBeNull();
+	});
+
 	it("valida o snapshot mínimo do certificado", () => {
 		const snapshot = certificateSnapshotSchema.parse({
 			holderName: "Ana",

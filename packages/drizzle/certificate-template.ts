@@ -97,7 +97,7 @@ export const certificateTemplateElementSchema = z.object({
 		.string()
 		.regex(/^#[0-9A-Fa-f]{6}$/)
 		.default("#111111"),
-	maxLines: z.number().int().min(1).max(20).default(4),
+	maxLines: z.number().int().min(1).max(1000).nullable().default(null),
 	/** Multiplicador de altura de linha (1.3 = padrao do PDF). */
 	lineHeight: z.number().min(0.8).max(3).default(1.3),
 	/** O que fazer quando o texto nao cabe no bloco. */

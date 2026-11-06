@@ -238,4 +238,18 @@ describe("layoutCertificateText", () => {
 			expect(line.width).toBeLessThanOrEqual(maxWidth - 0.75 + 1e-6);
 		}
 	});
+
+	it("sem limite de linhas, a altura da caixa decide", () => {
+		const result = layoutCertificateText({
+			text: "a\nb\nc\nd\ne\nf",
+			size: 10,
+			minSize: 10,
+			maxWidth: 200,
+			maxHeight: 1000,
+			maxLines: null,
+			measure,
+		});
+		expect(result.lines).toHaveLength(6);
+		expect(result.truncated).toBe(false);
+	});
 });
