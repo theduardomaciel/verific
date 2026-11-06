@@ -26,6 +26,7 @@ const base = {
 	maxLines: 3,
 	lineHeight: 1.3,
 	overflow: "ellipsis" as const,
+	boxMode: "fit" as const,
 	content: "",
 	qrCorner: "bottom-right" as const,
 };
