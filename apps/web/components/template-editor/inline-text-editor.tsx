@@ -6,7 +6,7 @@ import { Bold, Check, Italic, Strikethrough, Underline } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
-import { createPlaceholderChip } from "./placeholder-chip";
+import { createPlaceholderChip, findAdjacentChip } from "./placeholder-chip";
 import {
 	filterPlaceholders,
 	findSuggestionMatch,
@@ -286,40 +286,15 @@ export function InlineTextEditor({
 			return false;
 		}
 		const range = selection.getRangeAt(0);
-		const container = range.startContainer;
-		const offset = range.startOffset;
-		let candidate: Node | null = null;
-		if (container.nodeType === Node.TEXT_NODE) {
-			const text = container.textContent ?? "";
-			const onlyInvisible = /^\u200B*$/.test(text);
-			if (
-				direction === "back" &&
-				(offset === 0 || (offset === text.length && onlyInvisible))
-			) {
-				candidate = container.previousSibling;
-			}
-			if (
-				direction === "forward" &&
-				(offset === text.length || (offset === 0 && onlyInvisible))
-			) {
-				candidate = container.nextSibling;
-			}
-		} else if (container.nodeType === Node.ELEMENT_NODE) {
-			const children = container.childNodes;
-			candidate =
-				direction === "back"
-					? (children[offset - 1] ?? null)
-					: (children[offset] ?? null);
-		}
-		if (
-			candidate instanceof HTMLElement &&
-			candidate.hasAttribute("data-placeholder")
-		) {
-			candidate.remove();
-			emitChange(true);
-			return true;
-		}
-		return false;
+		const chip = findAdjacentChip(
+			range.startContainer,
+			range.startOffset,
+			direction,
+		);
+		if (!chip) return false;
+		chip.remove();
+		emitChange(true);
+		return true;
 	};
 
 	const toggleStyle = (

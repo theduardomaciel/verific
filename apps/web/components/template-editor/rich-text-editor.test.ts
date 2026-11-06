@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { serializeEditor } from "./rich-text-editor";
+import { serializeEditor, valueToHtml } from "./rich-text-editor";
 
 function serialize(html: string): string {
 	const root = document.createElement("div");
@@ -60,6 +60,19 @@ describe("serializeEditor", () => {
 				'<span data-placeholder="participant_name">Nome</span>\u200B texto',
 			),
 		).toBe("{{participant_name}} texto");
+	});
+
+	it("deixa um ponto de caret depois de um campo no fim do texto", () => {
+		const html = valueToHtml(
+			"{{participant_name}}",
+			new Map([["participant_name", "Nome"]]),
+		);
+		const root = document.createElement("div");
+		root.innerHTML = html;
+		const chip = root.querySelector("[data-placeholder]");
+		expect(chip?.nextSibling?.nodeType).toBe(Node.TEXT_NODE);
+		expect(chip?.nextSibling?.textContent).toBe("\u200B");
+		expect(serializeEditor(root)).toBe("{{participant_name}}");
 	});
 
 	it("preserva quebras de linha e remove o caractere invisível", () => {
