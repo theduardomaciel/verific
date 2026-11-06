@@ -52,6 +52,7 @@ interface DragState {
 	ids: string[];
 	mode: "move" | "resize";
 	handle: ResizeHandle | null;
+	pointerId: number;
 	startX: number;
 	startY: number;
 	group: RelRect;
@@ -192,6 +193,12 @@ function TextBlock({
 						fontSize={fontSize}
 						fill={element.color}
 						xmlSpace="preserve"
+						// Garante que a prévia SVG ocupe EXATAMENTE a largura
+						// medida pelo LibPDF (mesma do PDF final). Sem isso, o
+						// navegador renderiza alguns % mais largo/estreito e o
+						// texto parece cortado ou termina antes da borda.
+						textLength={line.width > 0 ? lineWidth : undefined}
+						lengthAdjust="spacingAndGlyphs"
 					>
 						{line.runs.map((run, runIndex) => (
 							<tspan
@@ -342,9 +349,9 @@ export function CertificateCanvas({
 			onSelect(id, true);
 			return;
 		}
-		svgRef.current?.setPointerCapture(event.pointerId);
 		const element = layout.elements.find((item) => item.id === id);
 		if (!element) return;
+		svgRef.current?.focus({ preventScroll: true });
 		const ids =
 			mode === "resize"
 				? [id]
@@ -363,6 +370,7 @@ export function CertificateCanvas({
 			ids,
 			mode,
 			handle,
+			pointerId: event.pointerId,
 			startX: point.x,
 			startY: point.y,
 			group,
@@ -412,6 +420,15 @@ export function CertificateCanvas({
 		if (Math.abs(rawDx) < 0.002 && Math.abs(rawDy) < 0.002 && !drag.pushed)
 			return;
 
+		// Captura tardia: um clique simples (e o duplo clique) nunca
+		// sequestra o ponteiro, então o onDoubleClick do elemento dispara.
+		if (!drag.pushed) {
+			try {
+				svgRef.current?.setPointerCapture(drag.pointerId);
+			} catch {
+				// Ponteiro já liberado (ex.: duplo clique rápido).
+			}
+		}
 		const pushHistory = !drag.pushed;
 		drag.pushed = true;
 
@@ -703,20 +720,19 @@ export function CertificateCanvas({
 			const showQr = element.showQr ?? true;
 			const qrSide = (element.qrSizeMm ?? 15) / 297;
 			const corner = element.qrCorner ?? "bottom-right";
-			const qrX =
-				corner === "bottom-left" || corner === "top-left"
-					? box.x
-					: box.x + box.w - qrSide;
+			const qrOnLeft = corner === "bottom-left" || corner === "top-left";
+			const qrX = qrOnLeft ? box.x : box.x + box.w - qrSide;
 			const qrY =
 				corner === "top-right" || corner === "top-left"
 					? box.y
 					: box.y + box.h - qrSide;
+			const gapPt = showQr ? 2 * MM_TO_PT : 0;
 			const messageWidthPt = showQr
 				? Math.max(
 						0,
 						element.w * PAGE_WIDTH_PT -
 							(element.qrSizeMm ?? 15) * MM_TO_PT -
-							2 * MM_TO_PT,
+							gapPt,
 					)
 				: element.w * PAGE_WIDTH_PT;
 			const size = Math.max(7, element.fontSizePt);
@@ -727,6 +743,11 @@ export function CertificateCanvas({
 			const message = resolvePreviewText(elementRawText(element));
 			const codeY = box.y + box.h - (size * 0.4) / PAGE_WIDTH_PT;
 			const codeWidth = messageWidthPt / PAGE_WIDTH_PT;
+			// 1 unidade do viewBox = PAGE_WIDTH_PT pt nos dois eixos.
+			const messageBoxH = Math.max(0, messageHeightPt / PAGE_WIDTH_PT);
+			const messageX = qrOnLeft
+				? box.x + qrSide + gapPt / PAGE_WIDTH_PT
+				: box.x;
 			return (
 				<g clipPath={clip}>
 					{showQr ? (
@@ -747,13 +768,10 @@ export function CertificateCanvas({
 							text={message}
 							measure={measure}
 							box={{
-								x: box.x,
+								x: messageX,
 								y: box.y,
 								w: codeWidth,
-								h: Math.max(
-									0,
-									messageHeightPt / PAGE_HEIGHT_PT,
-								),
+								h: messageBoxH,
 							}}
 							maxWidthPt={messageWidthPt}
 							maxHeightPt={messageHeightPt}
@@ -764,10 +782,10 @@ export function CertificateCanvas({
 						<text
 							x={
 								element.align === "center"
-									? box.x + codeWidth / 2
+									? messageX + codeWidth / 2
 									: element.align === "right"
-										? box.x + codeWidth
-										: box.x
+										? messageX + codeWidth
+										: messageX
 							}
 							y={codeY}
 							textAnchor={

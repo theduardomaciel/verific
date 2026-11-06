@@ -123,6 +123,25 @@ describe("layoutCertificateText", () => {
 		}
 	});
 
+	it("quebra palavra longa sem espaços em vez de encolher o bloco", () => {
+		const result = layoutCertificateText({
+			text: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			size: 16,
+			minSize: 8,
+			maxWidth: 100,
+			maxHeight: 400,
+			maxLines: 8,
+			measure,
+		});
+		// Sem a quebra dura, o layout encolheria para 8 antes de truncar.
+		expect(result.size).toBe(16);
+		expect(result.truncated).toBe(false);
+		expect(result.lines.length).toBeGreaterThan(1);
+		for (const line of result.lines) {
+			expect(line.width).toBeLessThanOrEqual(100 + 1e-6);
+		}
+	});
+
 	it("preserva runs de negrito", () => {
 		const result = layoutCertificateText({
 			text: "carga de **40 horas** no evento",

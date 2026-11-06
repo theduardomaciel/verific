@@ -97,6 +97,35 @@ function wordsOfParagraph(paragraph: string): Word[] {
 	return words;
 }
 
+/**
+ * Quebra uma palavra longa demais para a largura em pedaços que cabem.
+ * Sem isso, uma sequência sem espaços (ex.: "aaaa…", URL longa) encolhe a
+ * fonte do bloco inteiro a cada caractere em vez de preencher as linhas.
+ */
+function splitWordToFit(
+	word: Word,
+	size: number,
+	measure: TextMeasure,
+	maxWidth: number,
+): string[] {
+	const chars = Array.from(word.text);
+	if (chars.length <= 1) return [word.text];
+	const parts: string[] = [];
+	let current = "";
+	for (const char of chars) {
+		const candidate = current + char;
+		const width = measure(candidate, word.bold, size);
+		if (current && width > maxWidth + 1e-6) {
+			parts.push(current);
+			current = char;
+		} else {
+			current = candidate;
+		}
+	}
+	if (current) parts.push(current);
+	return parts.length > 0 ? parts : [word.text];
+}
+
 function wrapParagraph(
 	words: Word[],
 	input: TextLayoutInput,
@@ -109,17 +138,45 @@ function wrapParagraph(
 	let currentWidth = 0;
 	const spaceWidth = measure(" ", false, size);
 
+	const pushLine = () => {
+		if (current.length === 0) return;
+		lines.push({ runs: mergeRuns(current), width: currentWidth });
+		current = [];
+		currentWidth = 0;
+	};
+
 	for (const word of words) {
 		const width = measure(word.text, word.bold, size);
+		// Palavra maior que a linha: quebra no meio em vez de estourar ou
+		// encolher o bloco inteiro por causa de um único token.
+		if (width > input.maxWidth + 1e-6) {
+			pushLine();
+			const parts = splitWordToFit(word, size, measure, input.maxWidth);
+			for (let index = 0; index < parts.length; index++) {
+				const part = parts[index]!;
+				const partWidth = measure(part, word.bold, size);
+				if (index < parts.length - 1) {
+					lines.push({
+						runs: [
+							{ text: part, bold: word.bold, width: partWidth },
+						],
+						width: partWidth,
+					});
+				} else {
+					current.push({
+						text: part,
+						bold: word.bold,
+						width: partWidth,
+					});
+					currentWidth = partWidth;
+				}
+			}
+			continue;
+		}
 		const nextWidth =
 			current.length === 0 ? width : currentWidth + spaceWidth + width;
 		if (current.length > 0 && nextWidth > input.maxWidth) {
-			lines.push({
-				runs: mergeRuns(current),
-				width: currentWidth,
-			});
-			current = [];
-			currentWidth = 0;
+			pushLine();
 		}
 		if (current.length > 0) {
 			const lastBold = current[current.length - 1]?.bold ?? false;
@@ -133,9 +190,7 @@ function wrapParagraph(
 		current.push({ text: word.text, bold: word.bold, width });
 		currentWidth += width;
 	}
-	if (current.length > 0) {
-		lines.push({ runs: mergeRuns(current), width: currentWidth });
-	}
+	pushLine();
 	return lines;
 }
 

@@ -479,6 +479,10 @@ export async function renderCertificatePdf(input: {
 			const messageWidth = showQr
 				? Math.max(0, rect.width - qrSizePt - mmToPt(2))
 				: rect.width;
+			const qrOnLeft = corner === "bottom-left" || corner === "top-left";
+			const messageX = qrOnLeft
+				? rect.x + (showQr ? qrSizePt + mmToPt(2) : 0)
+				: rect.x;
 			const font = await getFont(
 				element.family.trim() || "Poppins",
 				element.weight >= 600 ? 700 : 400,
@@ -489,7 +493,7 @@ export async function renderCertificatePdf(input: {
 				await drawRichTextBlock(page, {
 					text: message,
 					rect: {
-						x: rect.x,
+						x: messageX,
 						y: rect.y,
 						width: messageWidth,
 						height: Math.max(0, rect.height - size * 1.8),
@@ -509,7 +513,7 @@ export async function renderCertificatePdf(input: {
 			}
 			if (element.showCode ?? true) {
 				page.drawText(groupCertificateCode(input.code), {
-					x: rect.x,
+					x: messageX,
 					y: rect.y + size * 0.4,
 					size,
 					font,
