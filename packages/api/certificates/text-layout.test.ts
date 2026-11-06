@@ -222,4 +222,20 @@ describe("layoutCertificateText", () => {
 		expect(withMetrics.size).toBeLessThan(10);
 		expect(withMetrics.lines).toHaveLength(2);
 	});
+
+	it("nunca devolve linha mais larga que a caixa, mesmo estreita", () => {
+		const maxWidth = 180;
+		const result = layoutCertificateText({
+			text: "O Instituto de Computação da Universidade Federal de Alagoas concede o certificado de participação a todas as pessoas",
+			size: 10,
+			minSize: 10,
+			maxWidth,
+			maxHeight: 200,
+			maxLines: 5,
+			measure,
+		});
+		for (const line of result.lines) {
+			expect(line.width).toBeLessThanOrEqual(maxWidth - 0.75 + 1e-6);
+		}
+	});
 });

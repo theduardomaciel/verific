@@ -49,8 +49,9 @@ const HANDLES: { key: ResizeHandle; fx: number; fy: number; cursor: string }[] =
 const SAMPLE_URL = "https://verific.app.br/validar/ABCDEFGHJKLM";
 
 /**
- * Folga do recorte do QR, em unidades do viewBox. Cobre o antialiasing
- * das bordas do código sem deixá-lo invadir elementos vizinhos.
+ * Folga do recorte, em unidades do viewBox. Mantém a tinta dos textos
+ * (ascendentes, descendentes e antialiasing) dentro do recorte mesmo
+ * quando a métrica da fonte e o desenho divergem por uma fração de ponto.
  */
 const CLIP_SAFETY = 0.75 / PAGE_WIDTH_PT;
 
@@ -752,16 +753,14 @@ export function CertificateCanvas({
 				? box.x + qrSide + gapPt / PAGE_WIDTH_PT
 				: box.x;
 			return (
-				<g>
+				<g clipPath={clip}>
 					{showQr ? (
-						<g clipPath={clip}>
-							<QrPattern
-								x={qrX}
-								y={qrY}
-								size={qrSide}
-								payload={SAMPLE_URL}
-							/>
-						</g>
+						<QrPattern
+							x={qrX}
+							y={qrY}
+							size={qrSide}
+							payload={SAMPLE_URL}
+						/>
 					) : null}
 					{!hidden && measure && message ? (
 						<TextBlock
@@ -814,7 +813,7 @@ export function CertificateCanvas({
 
 		if (hidden) return null;
 		return measure ? (
-			<g>
+			<g clipPath={clip}>
 				<TextBlock
 					element={element}
 					text={resolvePreviewText(elementRawText(element))}
