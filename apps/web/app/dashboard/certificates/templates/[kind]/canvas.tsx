@@ -176,7 +176,7 @@ function TextBlock({
 		<>
 			{fitted.lines.map((line, lineIndex) => {
 				const lineWidth = line.width / PAGE_WIDTH_PT;
-				const x =
+				const x0 =
 					box.x +
 					(element.align === "center"
 						? Math.max(0, (box.w - lineWidth) / 2)
@@ -184,30 +184,34 @@ function TextBlock({
 							? Math.max(0, box.w - lineWidth)
 							: 0);
 				const y = firstBaseline + lineIndex * lineHeight;
+				// Posiciona cada run pelo deslocamento medido (como o PDF faz
+				// com `x += run.width`): o início da linha e o alinhamento
+				// ficam exatos sem esticar os glifos. Sem `textLength` — ele
+				// distorcia visivelmente o texto para forçar a largura.
+				let runX = x0;
 				return (
 					<text
 						key={lineIndex}
-						x={x}
+						x={x0}
 						y={y}
 						fontFamily={family}
 						fontSize={fontSize}
 						fill={element.color}
 						xmlSpace="preserve"
-						// Garante que a prévia SVG ocupe EXATAMENTE a largura
-						// medida pelo LibPDF (mesma do PDF final). Sem isso, o
-						// navegador renderiza alguns % mais largo/estreito e o
-						// texto parece cortado ou termina antes da borda.
-						textLength={line.width > 0 ? lineWidth : undefined}
-						lengthAdjust="spacingAndGlyphs"
 					>
-						{line.runs.map((run, runIndex) => (
-							<tspan
-								key={runIndex}
-								fontWeight={run.bold ? boldWeight : weight}
-							>
-								{run.text}
-							</tspan>
-						))}
+						{line.runs.map((run, runIndex) => {
+							const x = runX;
+							runX += run.width / PAGE_WIDTH_PT;
+							return (
+								<tspan
+									key={runIndex}
+									x={x}
+									fontWeight={run.bold ? boldWeight : weight}
+								>
+									{run.text}
+								</tspan>
+							);
+						})}
 					</text>
 				);
 			})}

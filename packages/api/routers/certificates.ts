@@ -45,7 +45,10 @@ import {
 } from "../certificates/issue";
 import { renderCertificatePdf } from "../certificates/pdf";
 import { maskCertificateName } from "../certificates/public";
-import { buildStarterCertificateLayout } from "../certificates/template";
+import {
+	buildStarterCertificateLayout,
+	layoutHasVerification,
+} from "../certificates/template";
 import { recordEvent } from "../lib/event-log";
 import { requireProjectPermission } from "../lib/project-access";
 import {
@@ -219,9 +222,7 @@ export const certificatesRouter = createTRPCRouter({
 					artworkPixels: optimized.pixels ?? layout.artworkPixels,
 				};
 			}
-			const ready = layout.elements.some(
-				(element) => element.type === "verification" && element.enabled,
-			);
+			const ready = layoutHasVerification(layout.elements);
 
 			const result = await db.transaction(async (tx) => {
 				const existing = existingTemplate;
