@@ -28,8 +28,8 @@ function isLightColor(hex: string): boolean {
 		0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
 	return l > 0.5;
 }
-	value,
-	onChange,
+
+export function InlineTextEditor({
 	onClose,
 	placeholders,
 	style,
