@@ -2,7 +2,10 @@
 
 import { useMemo, useRef, useState } from "react";
 
-import { layoutCertificateText } from "@verific/api/certificates/text-layout";
+import {
+	CERTIFICATE_WIDTH_SAFETY_PT,
+	layoutCertificateText,
+} from "@verific/api/certificates/text-layout";
 import {
 	encodeQrModules,
 	moveRelRect,
@@ -30,6 +33,7 @@ import {
 } from "@/lib/certificates/canvas-geometry";
 import {
 	fontRequirementsForWeights,
+	measureRenderedText,
 	useCertificateMeasure,
 	type CertificateMeasure,
 } from "@/lib/certificates/text-measure";
@@ -162,20 +166,51 @@ function TextBlock({
 		ascent: Math.max(fontMetricsRaw.ascent, boldMetrics.ascent),
 		descent: Math.max(fontMetricsRaw.descent, boldMetrics.descent),
 	};
-	const fitted = layoutCertificateText({
-		text,
-		size: Math.max(element.minFontSizePt, element.fontSizePt),
-		minSize: element.minFontSizePt,
-		maxWidth: maxWidthPt,
-		maxHeight: maxHeightPt,
-		maxLines: element.maxLines,
-		lineHeight: element.lineHeight,
-		ascent: fontMetrics.ascent,
-		descent: fontMetrics.descent,
-		overflow: element.overflow,
-		measure: (value, bold, size) =>
-			measure(value, family, bold ? boldWeight : weight, size),
-	});
+	const layoutAt = (availableWidthPt: number) =>
+		layoutCertificateText({
+			text,
+			size: Math.max(element.minFontSizePt, element.fontSizePt),
+			minSize: element.minFontSizePt,
+			maxWidth: availableWidthPt,
+			maxHeight: maxHeightPt,
+			maxLines: element.maxLines,
+			lineHeight: element.lineHeight,
+			ascent: fontMetrics.ascent,
+			descent: fontMetrics.descent,
+			overflow: element.overflow,
+			measure: (value, bold, size) =>
+				measure(value, family, bold ? boldWeight : weight, size),
+		});
+	let fitted = layoutAt(maxWidthPt);
+	// O canvas 2D pode resolver uma fonte diferente da que o SVG pinta
+	// (fonte local x embutida, fallback etc.). Confere a linha mais larga
+	// contra o motor do SVG e, se o desenho passar da caixa, refaz o
+	// layout com a largura equivalente — assim a fonte reduz ou entra a
+	// reticência antes de o recorte cortar o texto.
+	const fitLimit = Math.max(0, maxWidthPt - CERTIFICATE_WIDTH_SAFETY_PT);
+	if (fitLimit > 0) {
+		let available = maxWidthPt;
+		for (let pass = 0; pass < 3; pass++) {
+			let widestPainted = 0;
+			for (const line of fitted.lines) {
+				const painted = line.runs.reduce(
+					(total, run) =>
+						total +
+						measureRenderedText(
+							run.text,
+							family,
+							run.bold ? boldWeight : weight,
+							fitted.size,
+						),
+					0,
+				);
+				if (painted > widestPainted) widestPainted = painted;
+			}
+			if (widestPainted <= fitLimit + 0.5) break;
+			available = Math.max(1, available * (fitLimit / widestPainted));
+			fitted = layoutAt(available);
+		}
+	}
 	const fontSize = fitted.size / PAGE_WIDTH_PT;
 	const lineHeight = (fitted.size * fitted.lineHeight) / PAGE_WIDTH_PT;
 	const ascent = (fontMetrics.ascent * fitted.size) / PAGE_WIDTH_PT;

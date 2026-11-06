@@ -75,6 +75,78 @@ function withMetrics(
 	return Object.assign(measure, { metrics });
 }
 
+const PT_TO_CSS_PX = 96 / 72;
+const SVG_MEASURE_CACHE_LIMIT = 5000;
+let svgMeasureProbe: { text: SVGTextElement } | null = null;
+let svgMeasureStyle = "";
+const svgMeasureCache = new Map<string, number>();
+
+function ensureSvgMeasureProbe(): SVGTextElement | null {
+	if (typeof document === "undefined") return null;
+	if (svgMeasureProbe) return svgMeasureProbe.text;
+	const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+	svg.setAttribute("width", "1000");
+	svg.setAttribute("height", "200");
+	svg.setAttribute("aria-hidden", "true");
+	svg.style.position = "absolute";
+	svg.style.left = "-100000px";
+	svg.style.top = "0";
+	svg.style.visibility = "hidden";
+	svg.style.overflow = "hidden";
+	svg.style.pointerEvents = "none";
+	const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+	text.setAttribute("xml:space", "preserve");
+	svg.appendChild(text);
+	document.body.appendChild(svg);
+	svgMeasureProbe = { text };
+	return text;
+}
+
+/**
+ * Mede a largura com o MESMO motor que pinta o SVG do canvas.
+ *
+ * A medição por canvas 2D é rápida, mas em alguns navegadores a fonte
+ * resolvida no canvas não é a mesma que o SVG herda (fonte local x fonte
+ * embutida, fallback diferente etc.). Quando isso acontece o layout acha
+ * que a linha cabe, o SVG pinta mais largo e o recorte corta o texto.
+ * Esta medição é usada como conferência final, algumas linhas por bloco.
+ */
+export function measureRenderedText(
+	text: string,
+	family: string,
+	weight: number,
+	sizePt: number,
+): number {
+	if (!text) return 0;
+	const probe = ensureSvgMeasureProbe();
+	if (!probe) return 0;
+	const key = `${keyOf(family, weight)}#${sizePt.toFixed(2)}#${text}`;
+	const cached = svgMeasureCache.get(key);
+	if (cached !== undefined) return cached;
+	const style = `${family}\u0000${weight}\u0000${sizePt}`;
+	if (style !== svgMeasureStyle) {
+		probe.setAttribute("font-family", family.trim() || "Poppins");
+		probe.setAttribute("font-weight", String(weight));
+		probe.setAttribute("font-style", "normal");
+		probe.setAttribute("font-size", `${sizePt * PT_TO_CSS_PX}px`);
+		probe.setAttribute("letter-spacing", "normal");
+		svgMeasureStyle = style;
+	}
+	probe.textContent = text;
+	let width = 0;
+	try {
+		width = probe.getComputedTextLength() / PT_TO_CSS_PX;
+	} catch {
+		width = 0;
+	}
+	if (!Number.isFinite(width) || width < 0) width = 0;
+	if (svgMeasureCache.size > SVG_MEASURE_CACHE_LIMIT) {
+		svgMeasureCache.clear();
+	}
+	svgMeasureCache.set(key, width);
+	return width;
+}
+
 export interface FontRequirement {
 	family: string;
 	weight: number;
