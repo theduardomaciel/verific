@@ -2,13 +2,13 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-import { ChevronDown, Minus, Plus } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
 	Popover,
+	PopoverAnchor,
 	PopoverContent,
-	PopoverTrigger,
 } from "@/components/ui/popover";
 
 import { cn } from "@/lib/utils";
@@ -110,6 +110,42 @@ export function NumberField({
 		emit(normalized);
 	};
 
+	const inputNode = (
+		<input
+			type="text"
+			inputMode="decimal"
+			id={inputId}
+			value={draft}
+			disabled={disabled}
+			aria-label={ariaLabel}
+			onFocus={(event) => {
+				focusedRef.current = true;
+				event.currentTarget.select();
+				if (suggestions?.length) setSuggestionsOpen(true);
+			}}
+			onChange={(event) => handleChange(event.target.value)}
+			onBlur={() => {
+				focusedRef.current = false;
+				restore();
+			}}
+			onKeyDown={(event) => {
+				if (event.key === "Enter") {
+					event.currentTarget.blur();
+				} else if (event.key === "ArrowUp") {
+					event.preventDefault();
+					nudge(1);
+				} else if (event.key === "ArrowDown") {
+					event.preventDefault();
+					nudge(-1);
+				}
+			}}
+			className={cn(
+				"border-input bg-background h-9 w-full min-w-0 rounded-md border px-2 text-center text-sm tabular-nums outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]",
+				inputClassName,
+			)}
+		/>
+	);
+
 	return (
 		<div className={cn("flex items-stretch gap-1", className)}>
 			<Button
@@ -123,68 +159,13 @@ export function NumberField({
 			>
 				<Minus className="size-4" />
 			</Button>
-			<input
-				type="text"
-				inputMode="decimal"
-				id={inputId}
-				value={draft}
-				disabled={disabled}
-				aria-label={ariaLabel}
-				onFocus={(event) => {
-					focusedRef.current = true;
-					event.currentTarget.select();
-				}}
-				onChange={(event) => handleChange(event.target.value)}
-				onBlur={() => {
-					focusedRef.current = false;
-					restore();
-				}}
-				onKeyDown={(event) => {
-					if (event.key === "Enter") {
-						event.currentTarget.blur();
-					} else if (event.key === "ArrowUp") {
-						event.preventDefault();
-						nudge(1);
-					} else if (event.key === "ArrowDown") {
-						event.preventDefault();
-						nudge(-1);
-					}
-				}}
-				className={cn(
-					"border-input bg-background h-9 w-full min-w-0 rounded-md border px-2 text-center text-sm tabular-nums outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]",
-					inputClassName,
-				)}
-			/>
-			<Button
-				type="button"
-				variant="outline"
-				size="icon"
-				className="size-9 shrink-0"
-				aria-label={`Aumentar${ariaLabel ? ` ${ariaLabel}` : ""}`}
-				disabled={disabled || (max !== undefined && value >= max)}
-				onClick={() => nudge(1)}
-			>
-				<Plus className="size-4" />
-			</Button>
 			{suggestions?.length ? (
 				<Popover
 					open={suggestionsOpen}
 					onOpenChange={setSuggestionsOpen}
 				>
-					<PopoverTrigger asChild>
-						<Button
-							type="button"
-							variant="outline"
-							size="icon"
-							className="size-9 shrink-0"
-							aria-label={`Sugestões${ariaLabel ? ` para ${ariaLabel}` : ""}`}
-							title="Sugestões"
-							disabled={disabled}
-						>
-							<ChevronDown className="size-4" />
-						</Button>
-					</PopoverTrigger>
-					<PopoverContent className="w-44 p-1" align="end">
+					<PopoverAnchor asChild>{inputNode}</PopoverAnchor>
+					<PopoverContent className="w-44 p-1" align="start">
 						<div className="grid grid-cols-3 gap-1">
 							{suggestions.map((suggestion) => {
 								const normalized = clamp(
@@ -218,7 +199,20 @@ export function NumberField({
 						</div>
 					</PopoverContent>
 				</Popover>
-			) : null}
+			) : (
+				inputNode
+			)}
+			<Button
+				type="button"
+				variant="outline"
+				size="icon"
+				className="size-9 shrink-0"
+				aria-label={`Aumentar${ariaLabel ? ` ${ariaLabel}` : ""}`}
+				disabled={disabled || (max !== undefined && value >= max)}
+				onClick={() => nudge(1)}
+			>
+				<Plus className="size-4" />
+			</Button>
 		</div>
 	);
 }

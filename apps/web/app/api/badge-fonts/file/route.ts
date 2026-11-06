@@ -72,6 +72,8 @@ function isTtf(bytes: Uint8Array): boolean {
 export async function GET(req: NextRequest) {
 	const family = req.nextUrl.searchParams.get("family") ?? "";
 	const weight = Number(req.nextUrl.searchParams.get("weight"));
+	const styleParam = req.nextUrl.searchParams.get("style") ?? "normal";
+	const style = styleParam === "italic" ? "italic" : "normal";
 	if (!isValidFamily(family) || !isValidWeight(weight)) {
 		return Response.json(
 			{ error: "Parâmetros inválidos (family, weight 100–900)." },
@@ -83,8 +85,7 @@ export async function GET(req: NextRequest) {
 		const variants = await fetchVariants(family);
 		ttfUrl =
 			variants.find(
-				(v) =>
-					v.fontStyle === "normal" && v.fontWeight === String(weight),
+				(v) => v.fontStyle === style && v.fontWeight === String(weight),
 			)?.ttf ?? null;
 	} catch (e) {
 		return Response.json(
@@ -94,7 +95,9 @@ export async function GET(req: NextRequest) {
 	}
 	if (!ttfUrl || !ttfUrl.startsWith("https://fonts.gstatic.com/")) {
 		return Response.json(
-			{ error: `Peso ${weight} indisponível para ${family.trim()}.` },
+			{
+				error: `Peso ${weight}${style === "italic" ? " itálico" : ""} indisponível para ${family.trim()}.`,
+			},
 			{ status: 404 },
 		);
 	}

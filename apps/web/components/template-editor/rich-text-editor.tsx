@@ -2,7 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { Bold, Eye, Pencil, Strikethrough, Underline } from "lucide-react";
+import {
+	Bold,
+	Eye,
+	Italic,
+	Pencil,
+	Strikethrough,
+	Underline,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -62,7 +69,7 @@ function escapeHtml(value: string): string {
 }
 
 const INLINE_PATTERN =
-	/(\*\*[\s\S]*?\*\*|__[\s\S]*?__|~~[\s\S]*?~~|\{\{\s*[a-z0-9_:]+\s*\}\})/gi;
+	/(\*\*[\s\S]*?\*\*|\^\^[\s\S]*?\^\^|__[\s\S]*?__|~~[\s\S]*?~~|\{\{\s*[a-z0-9_:]+\s*\}\})/gi;
 
 /** Renderiza uma linha com marcações inline e chips de placeholder. */
 function renderInlineHtml(text: string, labels: Map<string, string>): string {
@@ -72,6 +79,10 @@ function renderInlineHtml(text: string, labels: Map<string, string>): string {
 		if (!part) continue;
 		if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
 			html += `<strong>${renderInlineHtml(part.slice(2, -2), labels)}</strong>`;
+			continue;
+		}
+		if (part.startsWith("^^") && part.endsWith("^^") && part.length > 4) {
+			html += `<em>${renderInlineHtml(part.slice(2, -2), labels)}</em>`;
 			continue;
 		}
 		if (part.startsWith("__") && part.endsWith("__") && part.length > 4) {
@@ -127,6 +138,9 @@ function serializeNode(node: Node): string {
 	if (node.tagName === "STRONG" || node.tagName === "B") {
 		return `**${Array.from(node.childNodes).map(serializeNode).join("")}**`;
 	}
+	if (node.tagName === "EM" || node.tagName === "I") {
+		return `^^${Array.from(node.childNodes).map(serializeNode).join("")}^^`;
+	}
 	if (node.tagName === "U" || node.tagName === "INS") {
 		return `__${Array.from(node.childNodes).map(serializeNode).join("")}__`;
 	}
@@ -172,6 +186,14 @@ function PreviewInline({
 				<strong key={index}>
 					<PreviewInline text={part.slice(2, -2)} labels={labels} />
 				</strong>,
+			);
+			return;
+		}
+		if (part.startsWith("^^") && part.endsWith("^^") && part.length > 4) {
+			nodes.push(
+				<em key={index}>
+					<PreviewInline text={part.slice(2, -2)} labels={labels} />
+				</em>,
 			);
 			return;
 		}
@@ -383,12 +405,14 @@ export function RichTextEditor({
 		emitChange();
 	};
 
-	const toggleStyle = (command: "bold" | "underline" | "strikeThrough") => {
+	const toggleStyle = (
+		command: "bold" | "italic" | "underline" | "strikeThrough",
+	) => {
 		const editor = editorRef.current;
 		if (!editor) return;
 		editor.focus();
 		if (!restoreRange()) focusEditorEnd();
-		// `styleWithCSS=false` produz <b>/<u>/<strike> (o serializador
+		// `styleWithCSS=false` produz <b>/<i>/<u>/<strike> (o serializador
 		// entende essas tags) em vez de styles inline, que não sobreviveriam
 		// ao snapshot.
 		document.execCommand("styleWithCSS", false, "false");
@@ -398,6 +422,7 @@ export function RichTextEditor({
 	};
 
 	const toggleBold = () => toggleStyle("bold");
+	const toggleItalic = () => toggleStyle("italic");
 	const toggleUnderline = () => toggleStyle("underline");
 	const toggleStrike = () => toggleStyle("strikeThrough");
 
@@ -538,6 +563,11 @@ export function RichTextEditor({
 		if (mod && event.key.toLowerCase() === "b") {
 			event.preventDefault();
 			toggleBold();
+			return;
+		}
+		if (mod && event.key.toLowerCase() === "i") {
+			event.preventDefault();
+			toggleItalic();
 			return;
 		}
 		if (mod && event.key.toLowerCase() === "u") {
@@ -703,6 +733,18 @@ export function RichTextEditor({
 					disabled={readOnly}
 				>
 					<Bold className="size-4" />
+				</Button>
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					className="h-8 px-2"
+					onMouseDown={(event) => event.preventDefault()}
+					onClick={toggleItalic}
+					title="Itálico (Ctrl+I)"
+					disabled={readOnly}
+				>
+					<Italic className="size-4" />
 				</Button>
 				<Button
 					type="button"

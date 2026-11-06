@@ -1095,8 +1095,10 @@ function TemplateForm({
 										<div
 											className="bg-background/95 absolute z-20 flex items-center gap-0.5 rounded-md border p-1 shadow-md"
 											style={{
-												left: selectedGeometry.left,
-												top: `calc(${selectedGeometry.top} - 2.5rem)`,
+												left: `calc(${selectedGeometry.left} + ${selectedGeometry.width} / 2)`,
+												top: selectedGeometry.top,
+												transform:
+													"translate(-50%, calc(-100% - 16px))",
 											}}
 											onPointerDown={(event) =>
 												event.stopPropagation()
@@ -1132,7 +1134,17 @@ function TemplateForm({
 											<Button
 												type="button"
 												size="icon-sm"
-												variant="ghost"
+												variant={
+													selected.locked
+														? "secondary"
+														: "ghost"
+												}
+												className={
+													selected.locked
+														? "text-primary size-8"
+														: "size-8"
+												}
+												aria-pressed={selected.locked}
 												title={
 													selected.locked
 														? "Desbloquear elemento"
@@ -1150,9 +1162,9 @@ function TemplateForm({
 												}
 											>
 												{selected.locked ? (
-													<Unlock className="size-4" />
-												) : (
 													<Lock className="size-4" />
+												) : (
+													<Unlock className="size-4" />
 												)}
 											</Button>
 											<Button
@@ -1460,6 +1472,11 @@ function TemplateForm({
 														? "Desbloquear"
 														: "Bloquear"
 												}
+												className={
+													item.locked
+														? "text-primary"
+														: undefined
+												}
 												onClick={() =>
 													updateElement(item.id, {
 														locked: !item.locked,
@@ -1467,9 +1484,9 @@ function TemplateForm({
 												}
 											>
 												{item.locked ? (
-													<Unlock className="size-3.5" />
-												) : (
 													<Lock className="size-3.5" />
+												) : (
+													<Unlock className="size-3.5" />
 												)}
 											</button>
 											<button

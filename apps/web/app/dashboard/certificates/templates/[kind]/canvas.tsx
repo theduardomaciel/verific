@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
 	CERTIFICATE_WIDTH_SAFETY_PT,
+	estimateFontSizeForBox,
 	layoutCertificateText,
 } from "@verific/api/certificates/text-layout";
 import {
@@ -328,6 +329,9 @@ function TextBlock({
 										fontWeight={
 											run.bold ? boldWeight : weight
 										}
+										fontStyle={
+											run.italic ? "italic" : undefined
+										}
 										textDecoration={decoration || undefined}
 									>
 										{run.text}
@@ -443,6 +447,66 @@ export function CertificateCanvas({
 	);
 	const { measure, error: measureError } =
 		useCertificateMeasure(requirements);
+
+	// Ao entrar no modo "escalar com a caixa", a altura da caixa passa a
+	// mandar no tamanho da fonte. Sincroniza na troca de modo (e na carga
+	// inicial de layouts já nesse modo), sem refazer o cálculo a cada
+	// movimento de resize.
+	const boxModeRef = useRef<Map<string, string>>(new Map());
+	useEffect(() => {
+		if (!measure) return;
+		const updates: { id: string; size: number }[] = [];
+		for (const element of layout.elements) {
+			const previous = boxModeRef.current.get(element.id);
+			const textLike =
+				element.type === "text" ||
+				element.type === "dynamic_field" ||
+				element.type === "verification" ||
+				element.type === "verification_code";
+			if (
+				element.boxMode === "scale" &&
+				previous !== "scale" &&
+				textLike
+			) {
+				const family = element.family.trim() || "Poppins";
+				const weight = element.weight;
+				const boldWeight = Math.max(700, Math.min(900, weight + 300));
+				const normal = measure.metrics(family, weight);
+				const bold = measure.metrics(family, boldWeight);
+				const size = estimateFontSizeForBox({
+					text: resolvePreviewText(elementRawText(element)),
+					maxWidth: element.w * PAGE_WIDTH_PT,
+					maxHeight: element.h * PAGE_HEIGHT_PT,
+					lineHeight: element.lineHeight,
+					ascent: Math.max(normal.ascent, bold.ascent),
+					descent: Math.max(normal.descent, bold.descent),
+					minSize: 4,
+					maxSize: 144,
+					measure: (value, isBold, pointSize) =>
+						measure(
+							value,
+							family,
+							isBold ? boldWeight : weight,
+							pointSize,
+						),
+				});
+				if (Math.abs(size - element.fontSizePt) > 0.1) {
+					updates.push({ id: element.id, size });
+				}
+			}
+			boxModeRef.current.set(element.id, element.boxMode);
+		}
+		if (updates.length > 0) {
+			onPatch((draft) => {
+				for (const update of updates) {
+					const target = draft.elements.find(
+						(item) => item.id === update.id,
+					);
+					if (target) target.fontSizePt = update.size;
+				}
+			}, false);
+		}
+	}, [layout.elements, measure, onPatch]);
 
 	const rectOf = (element: CertificateTemplateElement): RelRect => ({
 		x: element.x,
@@ -1118,7 +1182,7 @@ export function CertificateCanvas({
 				/>
 			) : null}
 
-			{selectedElements.length === 1
+			{selectedElements.length === 1 && !selectedElements[0]?.locked
 				? HANDLES.map((handle) => {
 						const element = selectedElements[0]!;
 						const box = {
