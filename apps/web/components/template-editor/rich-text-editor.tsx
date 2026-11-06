@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import {
 	createPlaceholderChip,
+	findAdjacentChip,
 	placeholderChipStyle,
 } from "./placeholder-chip";
 import {
@@ -88,9 +89,11 @@ function renderInlineHtml(text: string, labels: Map<string, string>): string {
 			const key = placeholder[1].toLowerCase();
 			const label = labels.get(key) ?? key;
 			const style = placeholderChipStyle(key);
+			// O \u200B depois do chip é o ponto de caret: sem ele, um campo
+			// no fim do texto não aceita digitação/Backspace nem seleção.
 			html += `<span contenteditable="false" data-placeholder="${escapeHtml(
 				key,
-			)}" title="{{${escapeHtml(key)}}} — ${escapeHtml(label)}" style="display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-weight:600;font-size:0.95em;background:${style.background};color:${style.color};border:${style.border};">${escapeHtml(label)}</span>`;
+			)}" title="{{${escapeHtml(key)}}} — ${escapeHtml(label)}" style="display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-weight:600;font-size:0.95em;background:${style.background};color:${style.color};border:${style.border};">${escapeHtml(label)}</span>\u200B`;
 			continue;
 		}
 		html += escapeHtml(part);
@@ -543,40 +546,15 @@ export function RichTextEditor({
 			return false;
 		}
 		const range = selection.getRangeAt(0);
-		const container = range.startContainer;
-		const offset = range.startOffset;
-		let candidate: Node | null = null;
-		if (container.nodeType === Node.TEXT_NODE) {
-			const text = container.textContent ?? "";
-			const onlyInvisible = /^\u200B*$/.test(text);
-			if (
-				direction === "back" &&
-				(offset === 0 || (offset === text.length && onlyInvisible))
-			) {
-				candidate = container.previousSibling;
-			}
-			if (
-				direction === "forward" &&
-				(offset === text.length || (offset === 0 && onlyInvisible))
-			) {
-				candidate = container.nextSibling;
-			}
-		} else if (container.nodeType === Node.ELEMENT_NODE) {
-			const children = container.childNodes;
-			candidate =
-				direction === "back"
-					? (children[offset - 1] ?? null)
-					: (children[offset] ?? null);
-		}
-		if (
-			candidate instanceof HTMLElement &&
-			candidate.hasAttribute("data-placeholder")
-		) {
-			candidate.remove();
-			emitChange(true);
-			return true;
-		}
-		return false;
+		const chip = findAdjacentChip(
+			range.startContainer,
+			range.startOffset,
+			direction,
+		);
+		if (!chip) return false;
+		chip.remove();
+		emitChange(true);
+		return true;
 	};
 
 	const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {

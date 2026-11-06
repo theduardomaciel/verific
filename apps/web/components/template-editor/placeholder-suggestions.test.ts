@@ -51,4 +51,12 @@ describe("filterPlaceholders", () => {
 		expect(filterPlaceholders(items, "")).toEqual(items);
 		expect(filterPlaceholders(items, "", 2)).toHaveLength(2);
 	});
+
+	it("não corta a lista de sugestões por padrão", () => {
+		const many = Array.from({ length: 12 }, (_, index) => ({
+			key: `field_${index}`,
+			label: `Campo ${index}`,
+		}));
+		expect(filterPlaceholders(many, "")).toHaveLength(12);
+	});
 });

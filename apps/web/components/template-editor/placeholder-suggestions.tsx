@@ -34,7 +34,7 @@ export function findSuggestionMatch(before: string): SuggestionMatch | null {
 export function filterPlaceholders(
 	placeholders: readonly PlaceholderOption[],
 	query: string,
-	limit = 8,
+	limit = Number.POSITIVE_INFINITY,
 ): PlaceholderOption[] {
 	const normalized = query.toLowerCase();
 	return placeholders
@@ -72,14 +72,14 @@ export function PlaceholderSuggestions({
 			ref={listRef}
 			data-field-suggestions
 			className={cn(
-				"bg-popover max-h-60 overflow-auto rounded-md border shadow-md",
+				"bg-popover max-h-[min(24rem,50vh)] overflow-auto rounded-md border shadow-md",
 				className,
 			)}
 			role="listbox"
 			aria-label="Campos disponíveis"
 		>
 			<div className="text-muted-foreground border-b px-3 py-1.5 text-xs">
-				Campos — digite para filtrar
+				Campos ({items.length}) — digite para filtrar
 			</div>
 			{items.map((item, itemIndex) => (
 				<button
