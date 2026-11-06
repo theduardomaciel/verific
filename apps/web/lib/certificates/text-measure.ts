@@ -86,6 +86,26 @@ export async function loadCertificateMeasure(
 		),
 		ensureFont("Poppins", 400).catch(() => undefined),
 	]);
+	// Medição com o motor do navegador (canvas 2D + FontFace carregada): é
+	// o que o SVG realmente renderiza, então a quebra de linhas da prévia
+	// acompanha o que se vê — sem cortes nem buracos entre runs. O PDF usa
+	// o LibPDF com os mesmos bytes TTF; a divergência residual (kerning) é
+	// absorvida pela folga de largura do layout.
+	const canvas = document.createElement("canvas");
+	const context = canvas.getContext("2d");
+	if (context) {
+		const PT_TO_PX = 96 / 72;
+		return (text, family, weight, sizePt) => {
+			if (!text) return 0;
+			const sanitized = family.trim().replace(/"/g, "") || "Poppins";
+			context.font = `${weight} ${sizePt * PT_TO_PX}px "${sanitized}", "Poppins", sans-serif`;
+			try {
+				return context.measureText(text).width / PT_TO_PX || 0;
+			} catch {
+				return text.length * sizePt * 0.5;
+			}
+		};
+	}
 	if (embedded.size === 0) {
 		throw new Error("Nenhuma fonte pôde ser carregada para a prévia.");
 	}

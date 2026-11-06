@@ -1053,9 +1053,7 @@ function TemplateForm({
 												top: overlayGeometry.top,
 												width: overlayGeometry.width,
 											}}
-											minHeight={
-												overlayGeometry.minHeight
-											}
+											height={overlayGeometry.minHeight}
 											fontSize={
 												overlayGeometry.fontSizeCqw
 											}
@@ -1706,7 +1704,7 @@ function ElementPanel({
 									onChange({ color: color ?? "#111111" })
 								}
 							/>
-							{["#111111", "#ffffff", "#6b7280"].map((swatch) => (
+							{["#111111", "#ffffff"].map((swatch) => (
 								<button
 									key={swatch}
 									type="button"
