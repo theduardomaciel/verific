@@ -39,7 +39,9 @@ import { NumberField } from "@/components/ui/number-field";
 import {
 	Select,
 	SelectContent,
+	SelectGroup,
 	SelectItem,
+	SelectLabel,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
@@ -131,25 +133,74 @@ async function imageLuminance(source: Blob): Promise<number | null> {
 	}
 }
 
-const BUILTIN_FIELDS = [
-	{ key: "participant_name", label: "Nome do participante" },
-	{ key: "event_name", label: "Nome do evento" },
-	{ key: "workload", label: "Carga horária" },
-	{ key: "date_range", label: "Período do evento" },
-	{ key: "issue_date", label: "Data de emissão" },
-	{ key: "code", label: "Código" },
-	{ key: "verification_url", label: "URL de verificação" },
-	{ key: "activity_title", label: "Título da atividade" },
-	{ key: "activity_type", label: "Tipo da atividade" },
-	{ key: "activity_date", label: "Data da atividade" },
-	{ key: "role", label: "Função" },
-	{ key: "institution", label: "Instituição" },
-	{ key: "edition", label: "Edição" },
-	{ key: "acronym", label: "Sigla" },
-	{ key: "modality", label: "Modalidade" },
-	{ key: "do_da", label: "do/da (gênero da atividade)" },
-	{ key: "no_na", label: "no/na (gênero da atividade)" },
-	{ key: "realizado", label: "realizado/realizada" },
+type CertificateFieldGroup =
+	| "Participante"
+	| "Evento"
+	| "Atividade"
+	| "Verificação"
+	| "Concordância"
+	| "Formulário";
+
+interface CertificateField {
+	key: string;
+	label: string;
+	group: CertificateFieldGroup;
+	/** Só faz sentido dentro de um texto; não vira elemento "Campo". */
+	plainTextOnly?: boolean;
+}
+
+const FIELD_GROUP_ORDER: CertificateFieldGroup[] = [
+	"Participante",
+	"Evento",
+	"Atividade",
+	"Verificação",
+	"Concordância",
+	"Formulário",
+];
+
+const BUILTIN_FIELDS: CertificateField[] = [
+	{
+		key: "participant_name",
+		label: "Nome do participante",
+		group: "Participante",
+	},
+	{ key: "role", label: "Função", group: "Participante" },
+	{ key: "workload", label: "Carga horária", group: "Participante" },
+	{ key: "event_name", label: "Nome do evento", group: "Evento" },
+	{ key: "institution", label: "Instituição", group: "Evento" },
+	{ key: "edition", label: "Edição", group: "Evento" },
+	{ key: "acronym", label: "Sigla", group: "Evento" },
+	{ key: "modality", label: "Modalidade", group: "Evento" },
+	{ key: "date_range", label: "Período do evento", group: "Evento" },
+	{ key: "activity_title", label: "Título da atividade", group: "Atividade" },
+	{ key: "activity_type", label: "Tipo da atividade", group: "Atividade" },
+	{ key: "activity_date", label: "Data da atividade", group: "Atividade" },
+	{ key: "activities", label: "Atividades (títulos)", group: "Atividade" },
+	{ key: "code", label: "Código", group: "Verificação" },
+	{
+		key: "verification_url",
+		label: "URL de verificação",
+		group: "Verificação",
+	},
+	{ key: "issue_date", label: "Data de emissão", group: "Verificação" },
+	{
+		key: "do_da",
+		label: "do/da (concordância)",
+		group: "Concordância",
+		plainTextOnly: true,
+	},
+	{
+		key: "no_na",
+		label: "no/na (concordância)",
+		group: "Concordância",
+		plainTextOnly: true,
+	},
+	{
+		key: "realizado",
+		label: "realizado/realizada (concordância)",
+		group: "Concordância",
+		plainTextOnly: true,
+	},
 ];
 
 export default function CertificateTemplatePage() {
@@ -365,6 +416,7 @@ function TemplateForm({
 		id: string,
 		elementPatch: Partial<CertificateTemplateElement>,
 		pushHistory = true,
+		historyBoundary = false,
 	) => {
 		// Digitação em texto rico: agrupa edições próximas no mesmo passo de
 		// histórico, para Ctrl+Z desfazer um trecho em vez de cada tecla.
@@ -373,14 +425,25 @@ function TemplateForm({
 			pushHistory &&
 			("content" in elementPatch || "message" in elementPatch)
 		) {
-			shouldPush = lastTextHistoryRef.current !== id;
-			lastTextHistoryRef.current = id;
-			if (textHistoryTimerRef.current) {
-				clearTimeout(textHistoryTimerRef.current);
-			}
-			textHistoryTimerRef.current = setTimeout(() => {
+			if (historyBoundary) {
+				// Inserir/remover um campo é uma ação discreta: fecha o grupo
+				// de digitação e começa um passo próprio.
+				shouldPush = true;
 				lastTextHistoryRef.current = null;
-			}, 1500);
+				if (textHistoryTimerRef.current) {
+					clearTimeout(textHistoryTimerRef.current);
+					textHistoryTimerRef.current = null;
+				}
+			} else {
+				shouldPush = lastTextHistoryRef.current !== id;
+				lastTextHistoryRef.current = id;
+				if (textHistoryTimerRef.current) {
+					clearTimeout(textHistoryTimerRef.current);
+				}
+				textHistoryTimerRef.current = setTimeout(() => {
+					lastTextHistoryRef.current = null;
+				}, 1500);
+			}
 		}
 		if (pushHistory && "color" in elementPatch) {
 			shouldPush = lastColorHistoryRef.current !== id;
@@ -453,36 +516,6 @@ function TemplateForm({
 		}
 		markDirty((draft) => {
 			draft.elements.push(base);
-		});
-		selection.set([id]);
-	};
-
-	const addVerificationMessage = () => {
-		const id = crypto.randomUUID();
-		markDirty((draft) => {
-			draft.elements.push({
-				id,
-				type: "text",
-				enabled: true,
-				locked: false,
-				x: 0.7,
-				y: 0.06,
-				w: 0.17,
-				h: 0.1,
-				align: "left",
-				anchor: "top",
-				family: "Poppins",
-				fontSizePt: 7,
-				minFontSizePt: 7,
-				weight: 400,
-				color: preferredTextColor,
-				maxLines: 4,
-				lineHeight: 1.3,
-				overflow: "ellipsis",
-				boxMode: "fit",
-				content: DEFAULT_VERIFICATION_MESSAGE,
-				qrCorner: "bottom-right",
-			});
 		});
 		selection.set([id]);
 	};
@@ -697,10 +730,13 @@ function TemplateForm({
 		? certificateOverlayGeometry(selected)
 		: null;
 
-	const allFields = useMemo(() => {
-		const custom = (fieldOptions.data?.fields ?? []).map((field) => ({
+	const allFields = useMemo<CertificateField[]>(() => {
+		const custom: CertificateField[] = (
+			fieldOptions.data?.fields ?? []
+		).map((field) => ({
 			key: `form:${field.key}`,
-			label: `${field.label} (formulário)`,
+			label: field.label,
+			group: "Formulário",
 		}));
 		return [...BUILTIN_FIELDS, ...custom];
 	}, [fieldOptions.data]);
@@ -1186,7 +1222,7 @@ function TemplateForm({
 													: (editingElement.message ??
 														"")
 											}
-											onChange={(value) =>
+											onChange={(value, options) =>
 												updateElement(
 													editingElement.id,
 													editingElement.type ===
@@ -1194,6 +1230,7 @@ function TemplateForm({
 														? { content: value }
 														: { message: value },
 													true,
+													options?.historyBoundary,
 												)
 											}
 											onClose={() => setEditingId(null)}
@@ -1245,21 +1282,8 @@ function TemplateForm({
 								>
 									<Hash className="size-4" /> Código
 								</Button>
-								<Button
-									type="button"
-									size="sm"
-									variant="outline"
-									onClick={addVerificationMessage}
-								>
-									<Type className="size-4" /> Mensagem
-								</Button>
 								<span className="text-muted-foreground self-center text-xs">
 									Clique duplo edita o texto no próprio layout
-									· arraste no vazio para selecionar ·
-									Shift+clique seleciona vários · guias
-									encaixam bordas/centros · botão direito
-									alinha · Ctrl+C/V/D copia/cola/duplica ·
-									Delete remove
 								</span>
 							</div>
 						</CardContent>
@@ -1436,11 +1460,16 @@ function TemplateForm({
 								<ElementPanel
 									element={selected}
 									allFields={allFields}
-									onChange={(elementPatch, pushHistory) =>
+									onChange={(
+										elementPatch,
+										pushHistory,
+										historyBoundary,
+									) =>
 										updateElement(
 											selected.id,
 											elementPatch,
 											pushHistory,
+											historyBoundary,
 										)
 									}
 									onDuplicate={() =>
@@ -1496,7 +1525,7 @@ function TemplateForm({
 
 function elementDisplayName(
 	item: CertificateTemplateElement,
-	allFields: { key: string; label: string }[],
+	allFields: CertificateField[],
 ): string {
 	if (item.type === "dynamic_field") {
 		const field = allFields.find((entry) => entry.key === item.field);
@@ -1545,10 +1574,11 @@ function ElementPanel({
 	onRemove,
 }: {
 	element: CertificateTemplateElement;
-	allFields: { key: string; label: string }[];
+	allFields: CertificateField[];
 	onChange: (
 		patch: Partial<CertificateTemplateElement>,
 		pushHistory?: boolean,
+		historyBoundary?: boolean,
 	) => void;
 	onDuplicate: () => void;
 	onRemove: () => void;
@@ -1569,6 +1599,13 @@ function ElementPanel({
 			element.weight,
 		]),
 	).sort((a, b) => a - b);
+
+	const selectableFields = allFields.filter(
+		(field) => !field.plainTextOnly || field.key === element.field,
+	);
+	const fieldGroups = FIELD_GROUP_ORDER.filter((group) =>
+		selectableFields.some((field) => field.group === group),
+	);
 
 	return (
 		<div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
@@ -1604,18 +1641,24 @@ function ElementPanel({
 				</div>
 				{element.type === "text" ? (
 					<div className="flex flex-col gap-2 text-sm sm:col-span-2">
-						<span className="flex items-center gap-1">
-							Conteúdo
-							<InfoTip text="Digite / ou {{ para inserir campos" />
-						</span>
 						<RichTextEditor
 							value={element.content}
-							onChange={(content) => onChange({ content })}
+							onChange={(content, options) =>
+								onChange(
+									{ content },
+									true,
+									options?.historyBoundary,
+								)
+							}
 							placeholders={allFields}
 							previewMode="none"
 							readOnly={element.locked}
 							placeholder="Digite o texto do certificado e insira campos quando precisar…"
 						/>
+						<span>
+							Use <code>/</code> ou <code>{`{{`}</code> para
+							inserir campos
+						</span>
 					</div>
 				) : null}
 				{element.type === "dynamic_field" ? (
@@ -1631,13 +1674,23 @@ function ElementPanel({
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
-								{allFields.map((field) => (
-									<SelectItem
-										key={field.key}
-										value={field.key}
-									>
-										{field.label}
-									</SelectItem>
+								{fieldGroups.map((group) => (
+									<SelectGroup key={group}>
+										<SelectLabel>{group}</SelectLabel>
+										{selectableFields
+											.filter(
+												(field) =>
+													field.group === group,
+											)
+											.map((field) => (
+												<SelectItem
+													key={field.key}
+													value={field.key}
+												>
+													{field.label}
+												</SelectItem>
+											))}
+									</SelectGroup>
 								))}
 							</SelectContent>
 						</Select>
@@ -1664,15 +1717,21 @@ function ElementPanel({
 				{element.type === "verification" ? (
 					<>
 						<p className="text-muted-foreground text-sm sm:col-span-2">
-							Bloco legado: prefira QR + código + mensagem
-							separados. Ele continua funcionando nos modelos
-							antigos.
+							Bloco legado: prefira QR + código + um texto com os
+							campos de verificação. Ele continua funcionando nos
+							modelos antigos.
 						</p>
 						<div className="flex flex-col gap-2 text-sm sm:col-span-2">
 							Mensagem de verificação
 							<RichTextEditor
 								value={element.message ?? ""}
-								onChange={(message) => onChange({ message })}
+								onChange={(message, options) =>
+									onChange(
+										{ message },
+										true,
+										options?.historyBoundary,
+									)
+								}
 								placeholders={allFields}
 								previewMode="none"
 								readOnly={element.locked}
