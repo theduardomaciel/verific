@@ -35,7 +35,7 @@ export interface TextLayoutInput {
 	minSize: number;
 	maxWidth: number;
 	maxHeight: number;
-	maxLines: number;
+	maxLines: number | null;
 	/** Multiplicador de altura de linha. Padrão: 1.3 (mesmo do PDF). */
 	lineHeight?: number;
 	/**
@@ -261,6 +261,7 @@ export function layoutCertificateText(
 	input: TextLayoutInput,
 ): TextLayoutResult {
 	const lineHeight = input.lineHeight ?? CERTIFICATE_LINE_HEIGHT;
+	const maxLines = input.maxLines ?? Number.POSITIVE_INFINITY;
 	const measure = input.measure;
 	const maxWidth = Math.max(
 		0,
@@ -293,7 +294,7 @@ export function layoutCertificateText(
 	let lines = buildLines(effective, size, measure);
 
 	const overflows = () =>
-		lines.length > input.maxLines ||
+		lines.length > maxLines ||
 		heightFor(lines.length, size) > input.maxHeight + 1e-6 ||
 		lines.some((line) => !lineFitsWidth(line, maxWidth));
 
@@ -303,8 +304,8 @@ export function layoutCertificateText(
 	}
 
 	let truncated = false;
-	if (lines.length > input.maxLines) {
-		lines = lines.slice(0, input.maxLines);
+	if (lines.length > maxLines) {
+		lines = lines.slice(0, maxLines);
 		truncated = true;
 	}
 	while (

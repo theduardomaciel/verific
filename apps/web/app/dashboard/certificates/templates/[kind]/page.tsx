@@ -24,6 +24,8 @@ import {
 	type CertificateTemplateElement,
 	type CertificateTemplateLayout,
 } from "@verific/drizzle/certificate-template";
+import type { FontCatalogEntry } from "@verific/fonts";
+import { getCatalog } from "@verific/fonts/catalog";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,6 +41,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
+import { FontFamilyPicker } from "@/components/fonts/font-family-picker";
 import { ColorPicker } from "@/components/pickers/color-picker";
 import { certificateWarnings } from "@/components/template-editor/certificate-warnings";
 import { InlineTextEditor } from "@/components/template-editor/inline-text-editor";
@@ -70,6 +73,18 @@ const KIND_LABEL: Record<Kind, string> = {
 	participant: "Participação",
 	monitor: "Monitoria",
 	speaker: "Palestra",
+};
+
+const WEIGHT_LABELS: Record<number, string> = {
+	100: "Thin",
+	200: "ExtraLight",
+	300: "Light",
+	400: "Regular",
+	500: "Medium",
+	600: "SemiBold",
+	700: "Bold",
+	800: "ExtraBold",
+	900: "Black",
 };
 
 const NEUTRAL_TEXT_COLORS = new Set(["#111111", "#000000", "#ffffff"]);
@@ -400,12 +415,7 @@ function TemplateForm({
 			minFontSizePt: type === "dynamic_field" ? 16 : 8,
 			weight: type === "dynamic_field" ? 700 : 400,
 			color: preferredTextColor,
-			maxLines:
-				type === "dynamic_field"
-					? 2
-					: type === "verification_code"
-						? 1
-						: 6,
+			maxLines: type === "verification_code" ? 1 : null,
 			lineHeight: 1.3,
 			overflow: "ellipsis",
 			content:
@@ -1461,6 +1471,23 @@ function ElementPanel({
 	onDuplicate: () => void;
 	onRemove: () => void;
 }) {
+	const fontCatalog = useMemo<FontCatalogEntry[]>(
+		() => [...getCatalog()],
+		[],
+	);
+	const fontEntry = useMemo(
+		() => fontCatalog.find((entry) => entry.family === element.family),
+		[fontCatalog, element.family],
+	);
+	const weightOptions = Array.from(
+		new Set([
+			...(fontEntry?.weights.length
+				? fontEntry.weights
+				: [300, 400, 500, 700]),
+			element.weight,
+		]),
+	).sort((a, b) => a - b);
+
 	return (
 		<div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
 			<div className="flex items-center justify-between gap-2 sm:col-span-2">
@@ -1482,6 +1509,9 @@ function ElementPanel({
 						Remover
 					</Button>
 				</div>
+			</div>
+			<div className="text-muted-foreground text-xs font-medium tracking-wide uppercase sm:col-span-2">
+				Conteúdo
 			</div>
 			{element.type === "text" ? (
 				<div className="flex flex-col gap-1 text-sm sm:col-span-2">
@@ -1634,6 +1664,58 @@ function ElementPanel({
 			) : null}
 			{element.type !== "image" && element.type !== "qr" ? (
 				<>
+					<div className="text-muted-foreground text-xs font-medium tracking-wide uppercase sm:col-span-2">
+						Tipografia
+					</div>
+					<div className="flex flex-col gap-1 text-sm">
+						<Label>Peso</Label>
+						<Select
+							value={String(element.weight)}
+							onValueChange={(value) =>
+								onChange({ weight: Number(value) })
+							}
+						>
+							<SelectTrigger>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{weightOptions.map((weight) => (
+									<SelectItem
+										key={weight}
+										value={String(weight)}
+									>
+										{WEIGHT_LABELS[weight]
+											? `${weight} · ${WEIGHT_LABELS[weight]}`
+											: String(weight)}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+					<div className="flex flex-col gap-1 text-sm">
+						<Label>Fonte</Label>
+						<FontFamilyPicker
+							value={element.family}
+							onChange={(entry) => {
+								const available =
+									entry.weights.length > 0
+										? entry.weights
+										: [element.weight];
+								const nearest = available.reduce(
+									(best, weight) =>
+										Math.abs(weight - element.weight) <
+										Math.abs(best - element.weight)
+											? weight
+											: best,
+									available[0]!,
+								);
+								onChange({
+									family: entry.family,
+									weight: nearest,
+								});
+							}}
+						/>
+					</div>
 					<label className="flex flex-col gap-1 text-sm">
 						Tamanho (pt)
 						<input
@@ -1663,33 +1745,24 @@ function ElementPanel({
 								})
 							}
 						/>
+						<span className="text-muted-foreground text-xs">
+							O ajuste automático reduz até este tamanho antes de
+							aplicar reticências.
+						</span>
 					</label>
-					<div className="flex flex-col gap-1 text-sm">
-						<Label>Peso</Label>
-						<Select
-							value={String(element.weight)}
-							onValueChange={(value) =>
-								onChange({ weight: Number(value) })
-							}
-						>
-							<SelectTrigger>
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="300">Light</SelectItem>
-								<SelectItem value="400">Regular</SelectItem>
-								<SelectItem value="500">Medium</SelectItem>
-								<SelectItem value="700">Bold</SelectItem>
-							</SelectContent>
-						</Select>
-					</div>
 					<label className="flex flex-col gap-1 text-sm">
-						Fonte
+						Altura da linha
 						<input
+							type="number"
+							min={0.8}
+							max={3}
+							step={0.05}
 							className="border-input bg-background h-9 rounded-md border px-3"
-							value={element.family}
+							value={element.lineHeight}
 							onChange={(event) =>
-								onChange({ family: event.target.value })
+								onChange({
+									lineHeight: Number(event.target.value),
+								})
 							}
 						/>
 					</label>
@@ -1723,6 +1796,9 @@ function ElementPanel({
 								? " O QR permanece preto por legibilidade; a cor vale para a mensagem e o código."
 								: ""}
 						</p>
+					</div>
+					<div className="text-muted-foreground text-xs font-medium tracking-wide uppercase sm:col-span-2">
+						Caixa de texto
 					</div>
 					<div className="flex flex-col gap-1 text-sm">
 						<Label>Alinhamento</Label>
@@ -1763,37 +1839,48 @@ function ElementPanel({
 							</SelectContent>
 						</Select>
 					</div>
-					<label className="flex flex-col gap-1 text-sm">
-						Máx. linhas
-						<input
-							type="number"
-							min={1}
-							max={20}
-							className="border-input bg-background h-9 rounded-md border px-3"
-							value={element.maxLines}
-							onChange={(event) =>
-								onChange({
-									maxLines: Number(event.target.value),
-								})
-							}
-						/>
-					</label>
-					<label className="flex flex-col gap-1 text-sm">
-						Altura da linha
-						<input
-							type="number"
-							min={0.8}
-							max={3}
-							step={0.05}
-							className="border-input bg-background h-9 rounded-md border px-3"
-							value={element.lineHeight}
-							onChange={(event) =>
-								onChange({
-									lineHeight: Number(event.target.value),
-								})
-							}
-						/>
-					</label>
+					<div className="flex flex-col gap-1 text-sm">
+						<Label>Máx. linhas</Label>
+						<label className="flex items-center gap-2 text-sm">
+							<input
+								type="checkbox"
+								checked={element.maxLines !== null}
+								onChange={(event) =>
+									onChange({
+										maxLines: event.target.checked
+											? 4
+											: null,
+									})
+								}
+							/>
+							Limitar linhas
+						</label>
+						{element.maxLines !== null ? (
+							<input
+								type="number"
+								min={1}
+								max={1000}
+								className="border-input bg-background h-9 rounded-md border px-3"
+								value={element.maxLines}
+								onChange={(event) =>
+									onChange({
+										maxLines: Math.max(
+											1,
+											Math.min(
+												1000,
+												Number(event.target.value) || 1,
+											),
+										),
+									})
+								}
+							/>
+						) : (
+							<span className="text-muted-foreground text-xs">
+								Sem limite — a altura da caixa decide quantas
+								linhas cabem.
+							</span>
+						)}
+					</div>
 					<div className="flex flex-col gap-1 text-sm">
 						<Label>Quando o texto não cabe</Label>
 						<Select

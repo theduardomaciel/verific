@@ -85,7 +85,7 @@ async function drawRichTextBlock(
 		rect: { x: number; y: number; width: number; height: number };
 		size: number;
 		minSize: number;
-		maxLines: number;
+		maxLines: number | null;
 		lineHeight?: number;
 		overflow?: "ellipsis" | "shrink";
 		color: string;
@@ -340,7 +340,7 @@ async function measureBlock(input: {
 	minSize: number;
 	maxWidth: number;
 	maxHeight: number;
-	maxLines: number;
+	maxLines: number | null;
 	lineHeight?: number;
 	overflow?: "ellipsis" | "shrink";
 }): Promise<boolean> {
