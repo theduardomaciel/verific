@@ -21,9 +21,9 @@ import {
 	ContextMenuItem,
 	ContextMenuLabel,
 	ContextMenuSeparator,
-	ContextMenuShortcut,
 	ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { Kbd } from "@/components/ui/kbd";
 
 const HORIZONTAL_ITEMS: Array<[AlignAxis, string, LucideIcon]> = [
 	["left", "Esquerda", AlignStartVertical],
@@ -49,13 +49,9 @@ function AlignGroup({
 	return (
 		<>
 			<ContextMenuLabel>{title}</ContextMenuLabel>
-			<div className="grid grid-cols-3 gap-1 p-1">
+			<div className="flex flex-col p-1">
 				{items.map(([axis, label, Icon]) => (
-					<ContextMenuItem
-						key={axis}
-						onSelect={() => onAlign(axis)}
-						className="justify-center"
-					>
+					<ContextMenuItem key={axis} onSelect={() => onAlign(axis)}>
 						<Icon className="size-4" />
 						{label}
 					</ContextMenuItem>
@@ -107,7 +103,7 @@ export function SelectionContextMenu({
 					<ContextMenuItem disabled={!hasSelection} onSelect={onCopy}>
 						<Copy className="size-4" />
 						Copiar
-						<ContextMenuShortcut>Ctrl+C</ContextMenuShortcut>
+						<Kbd className="ml-auto">Ctrl+C</Kbd>
 					</ContextMenuItem>
 				) : null}
 				{onDuplicate ? (
@@ -117,7 +113,7 @@ export function SelectionContextMenu({
 					>
 						<CopyPlus className="size-4" />
 						Duplicar
-						<ContextMenuShortcut>Ctrl+D</ContextMenuShortcut>
+						<Kbd className="ml-auto">Ctrl+D</Kbd>
 					</ContextMenuItem>
 				) : null}
 				{onRemove ? (
@@ -128,7 +124,7 @@ export function SelectionContextMenu({
 					>
 						<Trash2 className="size-4" />
 						Excluir
-						<ContextMenuShortcut>Delete</ContextMenuShortcut>
+						<Kbd className="ml-auto">Delete</Kbd>
 					</ContextMenuItem>
 				) : null}
 			</ContextMenuContent>

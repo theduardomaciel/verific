@@ -68,6 +68,7 @@ export function NumberField({
 	const generatedId = useId();
 	const inputId = id ?? generatedId;
 	const focusedRef = useRef(false);
+	const inputRef = useRef<HTMLInputElement | null>(null);
 	const [draft, setDraft] = useState(() => format(value, decimals));
 	const [suggestionsOpen, setSuggestionsOpen] = useState(false);
 
@@ -112,6 +113,7 @@ export function NumberField({
 
 	const inputNode = (
 		<input
+			ref={inputRef}
 			type="text"
 			inputMode="decimal"
 			id={inputId}
@@ -123,6 +125,7 @@ export function NumberField({
 				event.currentTarget.select();
 				if (suggestions?.length) setSuggestionsOpen(true);
 			}}
+			onClick={(event) => event.currentTarget.select()}
 			onChange={(event) => handleChange(event.target.value)}
 			onBlur={() => {
 				focusedRef.current = false;
@@ -147,7 +150,16 @@ export function NumberField({
 	);
 
 	return (
-		<div className={cn("flex items-stretch gap-1", className)}>
+		<div
+			className={cn("flex items-stretch gap-1", className)}
+			onPointerDown={(event) => {
+				if (event.target === event.currentTarget) {
+					event.preventDefault();
+					inputRef.current?.focus();
+					inputRef.current?.select();
+				}
+			}}
+		>
 			<Button
 				type="button"
 				variant="outline"
@@ -165,8 +177,12 @@ export function NumberField({
 					onOpenChange={setSuggestionsOpen}
 				>
 					<PopoverAnchor asChild>{inputNode}</PopoverAnchor>
-					<PopoverContent className="w-44 p-1" align="start">
-						<div className="grid grid-cols-3 gap-1">
+					<PopoverContent
+						className="w-44 p-1"
+						align="start"
+						onOpenAutoFocus={(event) => event.preventDefault()}
+					>
+						<div className="flex max-h-60 flex-col gap-1 overflow-y-auto">
 							{suggestions.map((suggestion) => {
 								const normalized = clamp(
 									round(suggestion, decimals),
@@ -183,7 +199,7 @@ export function NumberField({
 												? "secondary"
 												: "ghost"
 										}
-										className="h-8 justify-center tabular-nums"
+										className="h-8 w-full justify-center tabular-nums"
 										onClick={() => {
 											setDraft(
 												format(normalized, decimals),

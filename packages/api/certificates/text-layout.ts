@@ -506,9 +506,10 @@ export function layoutCertificateText(
 }
 
 /**
- * Estima o tamanho de fonte que faz o bloco preencher a altura da caixa.
- * Usado ao entrar no modo "escalar com a caixa" (e na carga inicial de um
- * layout já nesse modo), para que a caixa passe a comandar a fonte.
+ * Estima o maior tamanho de fonte em que TODO o texto cabe na caixa, sem
+ * reduzir de novo nem aplicar reticências. É uma busca binária porque a
+ * contagem de linhas muda com o tamanho: uma estimativa linear escolhia
+ * 128pt e o texto quebrava em poucas linhas visíveis.
  */
 export function estimateFontSizeForBox(input: {
 	text: string;
@@ -529,14 +530,13 @@ export function estimateFontSizeForBox(input: {
 	const max = Math.max(min, input.maxSize);
 	if (!(input.maxHeight > 0) || !(input.maxWidth > 0)) return min;
 
-	let size = max;
-	for (let pass = 0; pass < 6; pass++) {
+	const fits = (size: number): boolean => {
 		const fitted = layoutCertificateText({
 			text: input.text,
 			size,
-			minSize: min,
+			minSize: size,
 			maxWidth: input.maxWidth,
-			maxHeight: Number.POSITIVE_INFINITY,
+			maxHeight: input.maxHeight,
 			maxLines: null,
 			lineHeight,
 			ascent,
@@ -545,17 +545,21 @@ export function estimateFontSizeForBox(input: {
 			overflow: "ellipsis",
 			measure: input.measure,
 		});
-		const lines = Math.max(1, fitted.lines.length);
-		const heightPerSize = (lines - 1) * lineHeight + ascent + descent;
-		if (!(heightPerSize > 0)) return min;
-		const next = Math.min(
-			max,
-			Math.max(min, input.maxHeight / heightPerSize),
-		);
-		if (Math.abs(next - size) < 0.25) {
-			return Math.round(next * 10) / 10;
-		}
-		size = next;
+		if (fitted.truncated || fitted.lines.length === 0) return false;
+		const lines = fitted.lines.length;
+		const height = ((lines - 1) * lineHeight + ascent + descent) * size;
+		return height <= input.maxHeight + 1e-6;
+	};
+
+	if (!fits(min)) return min;
+	if (fits(max)) return max;
+
+	let low = min;
+	let high = max;
+	for (let pass = 0; pass < 14; pass++) {
+		const middle = (low + high) / 2;
+		if (fits(middle)) low = middle;
+		else high = middle;
 	}
-	return Math.round(size * 10) / 10;
+	return Math.floor(low * 10) / 10;
 }
