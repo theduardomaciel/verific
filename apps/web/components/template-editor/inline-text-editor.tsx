@@ -18,7 +18,16 @@ import {
  * Compartilha a serialização/chips do `RichTextEditor`, mas sem a barra
  * completa: o objetivo é corrigir o texto olhando para o layout real.
  */
-export function InlineTextEditor({
+function isLightColor(hex: string): boolean {
+	const r = Number.parseInt(hex.slice(1, 3), 16) / 255;
+	const g = Number.parseInt(hex.slice(3, 5), 16) / 255;
+	const b = Number.parseInt(hex.slice(5, 7), 16) / 255;
+	const toLinear = (c: number) =>
+		c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+	const l =
+		0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+	return l > 0.5;
+}
 	value,
 	onChange,
 	onClose,
@@ -53,7 +62,10 @@ export function InlineTextEditor({
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const lastValueRef = useRef(value);
 
-	const labels = useMemo(
+	const editorBackground = isLightColor(color)
+		? "rgba(0,0,0,0.72)"
+		: "rgba(255,255,255,0.92)";
+	const editorColor = isLightColor(color) ? "#ffffff" : color;
 		() =>
 			new Map(
 				placeholders.map((item) => [
@@ -170,13 +182,13 @@ export function InlineTextEditor({
 				spellCheck={false}
 				className="w-full overflow-y-auto rounded-sm ring-2 ring-blue-500/70 outline-none"
 				style={{
-					background: "rgba(255,255,255,0.92)",
+					background: editorBackground,
 					height,
 					fontFamily,
 					fontSize,
 					fontWeight,
 					lineHeight,
-					color,
+					color: editorColor,
 					textAlign,
 					whiteSpace: "pre-wrap",
 					wordBreak: "break-word",
