@@ -193,7 +193,6 @@ function TextBlock({
 						fontSize={fontSize}
 						fill={element.color}
 						xmlSpace="preserve"
-						textLength={line.width > 0 ? lineWidth : undefined}
 					>
 						{line.runs.map((run, runIndex) => (
 							<tspan
