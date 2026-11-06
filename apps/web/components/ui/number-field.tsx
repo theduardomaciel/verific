@@ -22,7 +22,7 @@ export interface NumberFieldProps {
 	step?: number;
 	/** Casas decimais para exibição/arredondamento. */
 	decimals?: number;
-	/** Sugestões exibidas pelo `datalist` ao focar o campo. */
+	/** Sugestões exibidas ao focar o campo. */
 	suggestions?: number[];
 	className?: string;
 	inputClassName?: string;
@@ -71,6 +71,7 @@ export function NumberField({
 	const inputRef = useRef<HTMLInputElement | null>(null);
 	const [draft, setDraft] = useState(() => format(value, decimals));
 	const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+	const [inputWidth, setInputWidth] = useState<number | undefined>();
 
 	useEffect(() => {
 		if (!focusedRef.current) setDraft(format(value, decimals));
@@ -123,9 +124,13 @@ export function NumberField({
 			onFocus={(event) => {
 				focusedRef.current = true;
 				event.currentTarget.select();
+				setInputWidth(event.currentTarget.offsetWidth);
 				if (suggestions?.length) setSuggestionsOpen(true);
 			}}
-			onClick={(event) => event.currentTarget.select()}
+			onClick={(event) => {
+				setInputWidth(event.currentTarget.offsetWidth);
+				event.currentTarget.select();
+			}}
 			onChange={(event) => handleChange(event.target.value)}
 			onBlur={() => {
 				focusedRef.current = false;
@@ -178,8 +183,11 @@ export function NumberField({
 				>
 					<PopoverAnchor asChild>{inputNode}</PopoverAnchor>
 					<PopoverContent
-						className="w-44 p-1"
+						className="p-1"
 						align="start"
+						style={{
+							width: inputWidth ? `${inputWidth}px` : undefined,
+						}}
 						onOpenAutoFocus={(event) => event.preventDefault()}
 					>
 						<div className="flex max-h-60 flex-col gap-1 overflow-y-auto">
@@ -199,7 +207,7 @@ export function NumberField({
 												? "secondary"
 												: "ghost"
 										}
-										className="h-8 w-full justify-center tabular-nums"
+										className="h-8 w-full justify-start px-2 tabular-nums"
 										onClick={() => {
 											setDraft(
 												format(normalized, decimals),
