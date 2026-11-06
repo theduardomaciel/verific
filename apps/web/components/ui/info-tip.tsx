@@ -6,8 +6,8 @@ import { Info } from "lucide-react";
 
 import {
 	Popover,
+	PopoverAnchor,
 	PopoverContent,
-	PopoverTrigger,
 } from "@/components/ui/popover";
 
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -27,7 +27,7 @@ export function InfoTip({
 	const isDesktop = useMediaQuery("(min-width: 768px)");
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
-			<PopoverTrigger asChild>
+			<PopoverAnchor asChild>
 				<button
 					type="button"
 					aria-label={label}
@@ -37,11 +37,15 @@ export function InfoTip({
 					)}
 					onMouseEnter={isDesktop ? () => setOpen(true) : undefined}
 					onMouseLeave={isDesktop ? () => setOpen(false) : undefined}
-					onClick={(event) => event.preventDefault()}
+					onClick={(event) => {
+						event.preventDefault();
+						event.stopPropagation();
+						setOpen((current) => !current);
+					}}
 				>
 					<Info className="size-3.5" aria-hidden />
 				</button>
-			</PopoverTrigger>
+			</PopoverAnchor>
 			<PopoverContent
 				side="top"
 				align="start"
