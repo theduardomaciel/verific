@@ -1,6 +1,23 @@
 import type { CertificateTemplateLayout } from "@verific/drizzle/certificate-template";
 
 /**
+ * O certificado só fica pronto com verificação: bloco legado ou os
+ * elementos separados (QR e/ou código). Espelha `layoutHasVerification`
+ * do pacote da API sem puxar código de servidor para o cliente.
+ */
+export function hasVerificationElements(
+	elements: readonly { type: string; enabled?: boolean }[],
+): boolean {
+	return elements.some(
+		(element) =>
+			element.enabled !== false &&
+			(element.type === "verification" ||
+				element.type === "qr" ||
+				element.type === "verification_code"),
+	);
+}
+
+/**
  * Avisos do editor de certificado (puros, testáveis).
  * Espelham as regras do briefing: QR legível, arte em proporção,
  * verificação presente, contraste mínimo.
@@ -11,12 +28,9 @@ export function certificateWarnings(input: {
 	const warnings: string[] = [];
 	const { layout } = input;
 
-	const hasVerification = layout.elements.some(
-		(element) => element.type === "verification" && element.enabled,
-	);
-	if (!hasVerification) {
+	if (!hasVerificationElements(layout.elements)) {
 		warnings.push(
-			"Sem bloco de verificação: salve como rascunho, mas o modelo só fica pronto com verificação.",
+			"Sem verificação: salve como rascunho, mas o modelo só fica pronto com QR e/ou código.",
 		);
 	}
 
@@ -26,6 +40,14 @@ export function certificateWarnings(input: {
 			warnings.push(
 				`QR com ${element.qrSizeMm}mm — mínimo de 15mm para leitura confiável.`,
 			);
+		}
+		if (element.type === "qr") {
+			const sideMm = Math.min(element.w * 297, element.h * 210);
+			if (sideMm < 15) {
+				warnings.push(
+					`QR com ${sideMm.toFixed(0)}mm — mínimo de 15mm para leitura confiável.`,
+				);
+			}
 		}
 	}
 

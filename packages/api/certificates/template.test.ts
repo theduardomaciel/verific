@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { defaultCertificateSettings } from "@verific/drizzle/certificate-settings";
 
-import { buildStarterCertificateLayout } from "./template";
+import { buildStarterCertificateLayout, layoutHasVerification } from "./template";
 
 describe("buildStarterCertificateLayout", () => {
 	it("gera intro com artigo e corpo com edição/sigla/modalidade", () => {
@@ -47,5 +47,33 @@ describe("buildStarterCertificateLayout", () => {
 		expect(body?.content).toContain("{{role}}");
 		expect(body?.content).toContain("{{activity_title}}");
 		expect(body?.content).toContain("{{do_da}}");
+	});
+
+	it("gera verificação como elementos separados posicionáveis", () => {
+		const settings = defaultCertificateSettings();
+		const layout = buildStarterCertificateLayout({
+			kind: "participant",
+			scope: "event",
+			settings,
+		}) as unknown as {
+			elements: { id: string; type: string }[];
+		};
+		const types = layout.elements.map((element) => element.type);
+		expect(types).toContain("qr");
+		expect(types).toContain("verification_code");
+		expect(types).not.toContain("verification");
+	});
+
+	it("aceita QR ou código como verificação válida", () => {
+		expect(layoutHasVerification([{ type: "qr" }])).toBe(true);
+		expect(layoutHasVerification([{ type: "verification_code" }])).toBe(
+			true,
+		);
+		expect(
+			layoutHasVerification([
+				{ type: "verification", enabled: false },
+				{ type: "text" },
+			]),
+		).toBe(false);
 	});
 });

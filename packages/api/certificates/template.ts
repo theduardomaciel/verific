@@ -131,18 +131,14 @@ export function buildStarterCertificateLayout(input: {
 				maxLines: 8,
 			},
 			{
-				id: "verification",
-				type: "verification" as const,
+				id: "verification-message",
+				type: "text" as const,
 				x: 0.72,
 				y: 0.063,
-				w: 0.236,
-				h: 0.18,
-				content: "",
-				message:
+				w: 0.17,
+				h: 0.1,
+				content:
 					"Para verificar a validade deste certificado, acesse {{verification_url}} e insira o código {{code}}",
-				showQr: true,
-				showCode: true,
-				qrSizeMm: 15,
 				fontSizePt: 7,
 				minFontSizePt: 7,
 				weight: 400,
@@ -150,8 +146,54 @@ export function buildStarterCertificateLayout(input: {
 				anchor: "top" as const,
 				maxLines: 4,
 			},
+			{
+				id: "verification-code",
+				type: "verification_code" as const,
+				x: 0.72,
+				y: 0.14,
+				w: 0.17,
+				h: 0.04,
+				content: "",
+				fontSizePt: 7,
+				minFontSizePt: 7,
+				weight: 400,
+				align: "right" as const,
+				anchor: "top" as const,
+				maxLines: 1,
+			},
+			{
+				id: "verification-qr",
+				type: "qr" as const,
+				x: 0.905,
+				y: 0.063,
+				w: 0.0505,
+				h: 0.0714,
+				content: "",
+				fontSizePt: 7,
+				minFontSizePt: 7,
+				weight: 400,
+				align: "left" as const,
+				anchor: "top" as const,
+				maxLines: 1,
+			},
 		],
 	};
+}
+
+/**
+ * O certificado só fica pronto com verificação: bloco legado ou os
+ * elementos separados (QR e/ou código). Mantém os modelos antigos válidos.
+ */
+export function layoutHasVerification(
+	elements: readonly { type: string; enabled?: boolean }[],
+): boolean {
+	return elements.some(
+		(element) =>
+			element.enabled !== false &&
+			(element.type === "verification" ||
+				element.type === "qr" ||
+				element.type === "verification_code"),
+	);
 }
 
 export async function ensureCertificateTemplate(
@@ -181,10 +223,12 @@ export async function ensureCertificateTemplate(
 		settings: input.settings,
 		eventName: input.eventName,
 	});
-	const hasVerification = (
-		layout as { elements: { type: string; enabled?: boolean }[] }
-	).elements.some(
-		(element) => element.type === "verification" && element.enabled !== false,
+	const hasVerification = layoutHasVerification(
+		(
+			layout as unknown as {
+				elements: { type: string; enabled?: boolean }[];
+			}
+		).elements,
 	);
 	const [created] = await tx
 		.insert(documentTemplate)

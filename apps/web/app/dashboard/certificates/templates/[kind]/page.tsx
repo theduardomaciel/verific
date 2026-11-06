@@ -9,6 +9,7 @@ import {
 	CopyPlus,
 	Eye,
 	EyeOff,
+	Hash,
 	Image as ImageIcon,
 	QrCode,
 	Trash2,
@@ -319,7 +320,11 @@ function TemplateForm({
 	const hasVerification = useMemo(
 		() =>
 			layout.elements.some(
-				(element) => element.type === "verification" && element.enabled,
+				(element) =>
+					element.enabled &&
+					(element.type === "verification" ||
+						element.type === "qr" ||
+						element.type === "verification_code"),
 			),
 		[layout],
 	);
@@ -386,8 +391,8 @@ function TemplateForm({
 			enabled: true,
 			x: 0.1,
 			y: 0.1,
-			w: type === "image" ? 0.25 : 0.35,
-			h: type === "image" ? 0.12 : 0.1,
+			w: type === "image" ? 0.25 : type === "qr" ? 0.0505 : 0.35,
+			h: type === "image" ? 0.12 : type === "qr" ? 0.0714 : 0.1,
 			align: "left",
 			anchor: "top",
 			family: "Poppins",
@@ -395,7 +400,12 @@ function TemplateForm({
 			minFontSizePt: type === "dynamic_field" ? 16 : 8,
 			weight: type === "dynamic_field" ? 700 : 400,
 			color: preferredTextColor,
-			maxLines: type === "dynamic_field" ? 2 : 6,
+			maxLines:
+				type === "dynamic_field"
+					? 2
+					: type === "verification_code"
+						? 1
+						: 6,
 			lineHeight: 1.3,
 			overflow: "ellipsis",
 			content:
@@ -419,8 +429,46 @@ function TemplateForm({
 			base.h = 0.18;
 			base.align = "right";
 		}
+		if (type === "qr") {
+			base.x = 0.85;
+			base.y = 0.06;
+		}
+		if (type === "verification_code") {
+			base.x = 0.7;
+			base.y = 0.14;
+			base.w = 0.15;
+			base.h = 0.05;
+		}
 		markDirty((draft) => {
 			draft.elements.push(base);
+		});
+		selection.set([id]);
+	};
+
+	const addVerificationMessage = () => {
+		const id = crypto.randomUUID();
+		markDirty((draft) => {
+			draft.elements.push({
+				id,
+				type: "text",
+				enabled: true,
+				x: 0.7,
+				y: 0.06,
+				w: 0.17,
+				h: 0.1,
+				align: "left",
+				anchor: "top",
+				family: "Poppins",
+				fontSizePt: 7,
+				minFontSizePt: 7,
+				weight: 400,
+				color: preferredTextColor,
+				maxLines: 4,
+				lineHeight: 1.3,
+				overflow: "ellipsis",
+				content: DEFAULT_VERIFICATION_MESSAGE,
+				qrCorner: "bottom-right",
+			});
 		});
 		selection.set([id]);
 	};
@@ -1072,13 +1120,31 @@ function TemplateForm({
 									type="button"
 									size="sm"
 									variant="outline"
-									onClick={() => addElement("verification")}
+									onClick={() => addElement("qr")}
 								>
-									<QrCode className="size-4" /> Verificação
+									<QrCode className="size-4" /> QR
+								</Button>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									onClick={() =>
+										addElement("verification_code")
+									}
+								>
+									<Hash className="size-4" /> Código
+								</Button>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									onClick={addVerificationMessage}
+								>
+									<Type className="size-4" /> Mensagem
 								</Button>
 								<span className="text-muted-foreground self-center text-xs">
-									Clique duplo edita o texto no próprio
-									layout · arraste no vazio para selecionar ·
+									Clique duplo edita o texto no próprio layout
+									· arraste no vazio para selecionar ·
 									Shift+clique seleciona vários · guias
 									encaixam bordas/centros · botão direito
 									alinha · Ctrl+C/V/D copia/cola/duplica ·
@@ -1328,8 +1394,8 @@ function TemplateForm({
 					</div>
 					{!hasVerification ? (
 						<p className="text-muted-foreground text-xs">
-							Sem bloco de verificação o modelo fica como rascunho
-							e não pode ser usado na emissão.
+							Sem QR ou código de verificação o modelo fica como
+							rascunho e não pode ser usado na emissão.
 						</p>
 					) : null}
 				</aside>
@@ -1346,7 +1412,8 @@ function elementDisplayName(
 		const field = allFields.find((entry) => entry.key === item.field);
 		return `Campo: ${field?.label ?? item.field ?? "?"}`;
 	}
-	if (item.type === "verification") return "Verificação";
+	if (item.type === "verification") return "Verificação (legado)";
+	if (item.type === "verification_code") return "Código de verificação";
 	if (item.type === "image")
 		return item.signatureId ? "Assinatura" : "Imagem";
 	if (item.type === "qr") return "QR";
@@ -1359,6 +1426,7 @@ function elementDisplayName(
 function elementIcon(item: CertificateTemplateElement) {
 	if (item.type === "dynamic_field") return Braces;
 	if (item.type === "verification" || item.type === "qr") return QrCode;
+	if (item.type === "verification_code") return Hash;
 	if (item.type === "image") return ImageIcon;
 	return Type;
 }
@@ -1461,8 +1529,24 @@ function ElementPanel({
 					/>
 				</label>
 			) : null}
+			{element.type === "qr" ? (
+				<p className="text-muted-foreground text-sm sm:col-span-2">
+					O QR aponta para a página de verificação do certificado.
+					Redimensione pelo canvas (mínimo 15 mm de lado).
+				</p>
+			) : null}
+			{element.type === "verification_code" ? (
+				<p className="text-muted-foreground text-sm sm:col-span-2">
+					Renderiza o código de verificação do certificado emitido.
+					Ajuste fonte, cor e alinhamento abaixo.
+				</p>
+			) : null}
 			{element.type === "verification" ? (
 				<>
+					<p className="text-muted-foreground text-sm sm:col-span-2">
+						Bloco legado: prefira QR + código + mensagem separados.
+						Ele continua funcionando nos modelos antigos.
+					</p>
 					<div className="flex flex-col gap-1 text-sm sm:col-span-2">
 						Mensagem de verificação
 						<RichTextEditor
@@ -1550,7 +1634,7 @@ function ElementPanel({
 					</div>
 				</>
 			) : null}
-			{element.type !== "image" ? (
+			{element.type !== "image" && element.type !== "qr" ? (
 				<>
 					<label className="flex flex-col gap-1 text-sm">
 						Tamanho (pt)
