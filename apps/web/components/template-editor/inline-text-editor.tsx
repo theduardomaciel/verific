@@ -30,6 +30,8 @@ function isLightColor(hex: string): boolean {
 }
 
 export function InlineTextEditor({
+	value,
+	onChange,
 	onClose,
 	placeholders,
 	style,
@@ -66,6 +68,7 @@ export function InlineTextEditor({
 		? "rgba(0,0,0,0.72)"
 		: "rgba(255,255,255,0.92)";
 	const editorColor = isLightColor(color) ? "#ffffff" : color;
+	const labels = useMemo(
 		() =>
 			new Map(
 				placeholders.map((item) => [
