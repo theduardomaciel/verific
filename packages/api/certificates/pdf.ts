@@ -97,6 +97,7 @@ async function drawRichTextBlock(
 		getFont: (
 			family: string,
 			weight: number,
+			style?: "normal" | "italic",
 		) => Promise<
 			Awaited<ReturnType<ReturnType<typeof PDF.create>["embedFont"]>>
 		>;
@@ -108,6 +109,26 @@ async function drawRichTextBlock(
 		family,
 		Math.max(700, Math.min(900, input.weight + 300)),
 	);
+	const boldWeight = Math.max(700, Math.min(900, input.weight + 300));
+	const wantsItalic = input.text.includes("^^");
+	const italicFont = wantsItalic
+		? await input
+				.getFont(family, input.weight, "italic")
+				.catch(() => normalFont)
+		: normalFont;
+	const boldItalicFont = wantsItalic
+		? await input
+				.getFont(family, boldWeight, "italic")
+				.catch(() => boldFont)
+		: boldFont;
+	const fontFor = (bold: boolean, italic: boolean) =>
+		italic
+			? bold
+				? boldItalicFont
+				: italicFont
+			: bold
+				? boldFont
+				: normalFont;
 	const measure = (text: string, bold: boolean, size: number) =>
 		measureText(text, bold ? boldFont : normalFont, size);
 	const normalMetrics = verticalMetrics(
@@ -166,7 +187,7 @@ async function drawRichTextBlock(
 				x,
 				y,
 				size: fitted.size,
-				font: run.bold ? boldFont : normalFont,
+				font: fontFor(run.bold, Boolean(run.italic)),
 				color,
 			});
 			if (run.underline) {
@@ -515,11 +536,15 @@ export async function renderCertificatePdf(input: {
 		string,
 		Awaited<ReturnType<typeof pdf.embedFont>>
 	>();
-	const getFont = async (family: string, weight: number) => {
-		const key = `${family}@${weight}`;
+	const getFont = async (
+		family: string,
+		weight: number,
+		style: "normal" | "italic" = "normal",
+	) => {
+		const key = `${family}@${weight}@${style}`;
 		const cached = fontCache.get(key);
 		if (cached) return cached;
-		const bytes = await loader.getFontBytes(family, weight);
+		const bytes = await loader.getFontBytes(family, weight, style);
 		const font = await pdf.embedFont(bytes);
 		fontCache.set(key, font);
 		return font;

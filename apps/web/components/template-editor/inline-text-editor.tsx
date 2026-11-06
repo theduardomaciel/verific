@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 
-import { Bold, Check, Strikethrough, Underline } from "lucide-react";
+import { Bold, Check, Italic, Strikethrough, Underline } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -127,7 +127,9 @@ export function InlineTextEditor({
 		onChange(next);
 	};
 
-	const toggleStyle = (command: "bold" | "underline" | "strikeThrough") => {
+	const toggleStyle = (
+		command: "bold" | "italic" | "underline" | "strikeThrough",
+	) => {
 		const editor = editorRef.current;
 		if (!editor) return;
 		editor.focus();
@@ -137,6 +139,7 @@ export function InlineTextEditor({
 	};
 
 	const toggleBold = () => toggleStyle("bold");
+	const toggleItalic = () => toggleStyle("italic");
 	const toggleUnderline = () => toggleStyle("underline");
 	const toggleStrike = () => toggleStyle("strikeThrough");
 
@@ -153,7 +156,7 @@ export function InlineTextEditor({
 					type="button"
 					size="sm"
 					variant="ghost"
-					className="h-6 px-1.5"
+					className="h-6 w-6 p-0"
 					aria-label="Negrito"
 					onPointerDown={(event) => {
 						event.preventDefault();
@@ -167,7 +170,22 @@ export function InlineTextEditor({
 					type="button"
 					size="sm"
 					variant="ghost"
-					className="h-6 px-1.5"
+					className="h-6 w-6 p-0"
+					aria-label="Itálico"
+					title="Itálico (Ctrl+I)"
+					onPointerDown={(event) => {
+						event.preventDefault();
+						event.stopPropagation();
+					}}
+					onClick={toggleItalic}
+				>
+					<Italic className="size-3.5" />
+				</Button>
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					className="h-6 w-6 p-0"
 					aria-label="Sublinhado"
 					title="Sublinhado (Ctrl+U)"
 					onPointerDown={(event) => {
@@ -182,7 +200,7 @@ export function InlineTextEditor({
 					type="button"
 					size="sm"
 					variant="ghost"
-					className="h-6 px-1.5"
+					className="h-6 w-6 p-0"
 					aria-label="Riscado"
 					title="Riscado (Ctrl+Shift+X)"
 					onPointerDown={(event) => {
@@ -238,6 +256,14 @@ export function InlineTextEditor({
 					) {
 						event.preventDefault();
 						toggleBold();
+						return;
+					}
+					if (
+						(event.metaKey || event.ctrlKey) &&
+						event.key.toLowerCase() === "i"
+					) {
+						event.preventDefault();
+						toggleItalic();
 						return;
 					}
 					if (

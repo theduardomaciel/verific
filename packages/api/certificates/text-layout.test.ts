@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { layoutCertificateText } from "./text-layout";
+import { estimateFontSizeForBox, layoutCertificateText } from "./text-layout";
 
 /** Medidor determinístico: 0.5em por caractere, negrito 0.55em. */
 function measure(text: string, bold: boolean, size: number): number {
@@ -186,6 +186,59 @@ describe("layoutCertificateText", () => {
 					run.text.includes("destaque") && run.bold && run.underline,
 			),
 		).toBe(true);
+	});
+
+	it("preserva itálico, inclusive combinado", () => {
+		const result = layoutCertificateText({
+			text: "texto ^^itálico^^ e **^^os dois^^**",
+			size: 16,
+			minSize: 8,
+			maxWidth: 500,
+			maxHeight: 100,
+			maxLines: 2,
+			measure,
+		});
+		const runs = result.lines.flatMap((line) => line.runs);
+		expect(
+			runs.some((run) => run.text.includes("itálico") && run.italic),
+		).toBe(true);
+		expect(
+			runs.some(
+				(run) => run.text.includes("os dois") && run.italic && run.bold,
+			),
+		).toBe(true);
+	});
+
+	it("não inventa espaço entre trechos sem espaço", () => {
+		const result = layoutCertificateText({
+			text: "**Com**putação ^^engenharia^^!",
+			size: 16,
+			minSize: 8,
+			maxWidth: 500,
+			maxHeight: 100,
+			maxLines: 1,
+			measure,
+		});
+		const text = result.lines
+			.flatMap((line) => line.runs)
+			.map((run) => run.text)
+			.join("");
+		expect(text).toBe("Computação engenharia!");
+	});
+
+	it("estima a fonte que preenche a altura da caixa", () => {
+		const size = estimateFontSizeForBox({
+			text: "A",
+			maxWidth: 500,
+			maxHeight: 100,
+			lineHeight: 1.3,
+			ascent: 1.05,
+			descent: 0.35,
+			minSize: 4,
+			maxSize: 144,
+			measure,
+		});
+		expect(size).toBeCloseTo(100 / 1.4, 0);
 	});
 
 	it("respeita quebras de linha explícitas", () => {

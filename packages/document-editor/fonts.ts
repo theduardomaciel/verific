@@ -11,10 +11,15 @@
 export interface FontKey {
 	family: string;
 	weight: number;
+	style?: "normal" | "italic";
 }
 
-export function fontCacheKey(family: string, weight: number): string {
-	return `${family.trim().toLowerCase()}@${weight}`;
+export function fontCacheKey(
+	family: string,
+	weight: number,
+	style: "normal" | "italic" = "normal",
+): string {
+	return `${family.trim().toLowerCase()}@${weight}${style === "italic" ? "@italic" : ""}`;
 }
 
 export interface FontFetcher {
@@ -68,14 +73,15 @@ interface GwfhVariant {
 	ttf: string;
 }
 
-/** Pick the static TTF URL for an exact weight (normal style only). */
+/** Pick the static TTF URL for an exact weight/style. */
 export function pickStaticTtfUrl(
 	variants: GwfhVariant[],
 	weight: number,
+	style: "normal" | "italic" = "normal",
 ): string | null {
 	const want = String(weight);
 	const match = variants.find(
-		(v) => v.fontStyle === "normal" && v.fontWeight === want,
+		(v) => v.fontStyle === style && v.fontWeight === want,
 	);
 	return match?.ttf ?? null;
 }
@@ -122,7 +128,7 @@ export function resolveFontWeight(
 export function createStaticTtfFetcher(
 	fetchImpl: typeof fetch = fetch,
 ): FontFetcher {
-	return async ({ family, weight }) => {
+	return async ({ family, weight, style }) => {
 		const metaRes = await fetchImpl(gwfhMetadataUrl(family));
 		if (!metaRes.ok) {
 			throw new Error(
@@ -130,7 +136,11 @@ export function createStaticTtfFetcher(
 			);
 		}
 		const meta = (await metaRes.json()) as { variants?: GwfhVariant[] };
-		const url = pickStaticTtfUrl(meta.variants ?? [], weight);
+		const url = pickStaticTtfUrl(
+			meta.variants ?? [],
+			weight,
+			style ?? "normal",
+		);
 		if (!url) {
 			throw new Error(
 				`Peso ${weight} indisponível para ${family} (somente pesos estáticos listados) — ajuste o peso no editor ou use o fallback.`,
@@ -155,18 +165,24 @@ export const createGoogleTtfFetcher = createStaticTtfFetcher;
  * resolves the static TTF server-side and streams the bytes, so the
  * browser only talks to our own origin (also better for CSP/offline).
  */
-export function proxyFontUrl(base: string, family: string, weight: number) {
-	return `${base}?family=${encodeURIComponent(family.trim())}&weight=${weight}`;
+export function proxyFontUrl(
+	base: string,
+	family: string,
+	weight: number,
+	style: "normal" | "italic" = "normal",
+) {
+	const suffix = style === "italic" ? "&style=italic" : "";
+	return `${base}?family=${encodeURIComponent(family.trim())}&weight=${weight}${suffix}`;
 }
 
 export function createProxiedTtfFetcher(
 	base: string,
 	fetchImpl: typeof fetch = fetch,
 ): FontFetcher {
-	return async ({ family, weight }) => {
+	return async ({ family, weight, style }) => {
 		let res: Response;
 		try {
-			res = await fetchImpl(proxyFontUrl(base, family, weight));
+			res = await fetchImpl(proxyFontUrl(base, family, weight, style));
 		} catch {
 			throw new Error(
 				`Falha de rede ao baixar fonte ${family} @${weight} — ofereça a fonte segura de fallback explicitamente.`,
@@ -206,22 +222,28 @@ export class FontLoader {
 		private fetcher: FontFetcher,
 	) {}
 
-	async getFontBytes(family: string, weight: number): Promise<Uint8Array> {
-		const key = fontCacheKey(family, weight);
+	async getFontBytes(
+		family: string,
+		weight: number,
+		style: "normal" | "italic" = "normal",
+	): Promise<Uint8Array> {
+		const key = fontCacheKey(family, weight, style);
 		const cached = await this.store.get(key);
 		if (cached) return cached;
 		const inFlight = this.pending.get(key);
 		if (inFlight) return inFlight;
-		const job = this.fetcher({ family, weight }).then(async (bytes) => {
-			if (!bytes || bytes.length === 0) {
-				throw new Error(
-					`Fonte vazia para ${family} @${weight} — ofereça a fonte segura de fallback explicitamente.`,
-				);
-			}
-			await this.store.set(key, bytes);
-			this.pending.delete(key);
-			return bytes;
-		});
+		const job = this.fetcher({ family, weight, style }).then(
+			async (bytes) => {
+				if (!bytes || bytes.length === 0) {
+					throw new Error(
+						`Fonte vazia para ${family} @${weight} — ofereça a fonte segura de fallback explicitamente.`,
+					);
+				}
+				await this.store.set(key, bytes);
+				this.pending.delete(key);
+				return bytes;
+			},
+		);
 		job.catch(() => {
 			this.pending.delete(key);
 		});
@@ -232,7 +254,9 @@ export class FontLoader {
 	/** Prefetch every family+weight used by the layout (call on save). */
 	async prefetch(fonts: FontKey[]): Promise<void> {
 		await Promise.all(
-			fonts.map((f) => this.getFontBytes(f.family, f.weight)),
+			fonts.map((f) =>
+				this.getFontBytes(f.family, f.weight, f.style ?? "normal"),
+			),
 		);
 	}
 }

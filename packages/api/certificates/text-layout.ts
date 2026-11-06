@@ -15,6 +15,7 @@
 export interface RichRun {
 	text: string;
 	bold: boolean;
+	italic?: boolean;
 	underline?: boolean;
 	strike?: boolean;
 }
@@ -74,16 +75,22 @@ export const CERTIFICATE_WIDTH_SAFETY_PT = 0.75;
 export const CERTIFICATE_FALLBACK_ASCENT = 1;
 export const CERTIFICATE_FALLBACK_DESCENT = 0.25;
 
-type InlineFlags = Pick<RichRun, "bold" | "underline" | "strike">;
+type InlineFlags = Pick<RichRun, "bold" | "italic" | "underline" | "strike">;
 
 const INLINE_MARKERS = [
 	{ token: "**", flag: "bold" },
+	{ token: "^^", flag: "italic" },
 	{ token: "__", flag: "underline" },
 	{ token: "~~", flag: "strike" },
 ] as const;
 
 function emptyFlags(): InlineFlags {
-	return { bold: false, underline: false, strike: false };
+	return {
+		bold: false,
+		italic: false,
+		underline: false,
+		strike: false,
+	};
 }
 
 /**
@@ -142,6 +149,7 @@ export const parseBoldRuns = parseRichRuns;
 function sameStyle(a: RichRun, b: RichRun): boolean {
 	return (
 		a.bold === b.bold &&
+		Boolean(a.italic) === Boolean(b.italic) &&
 		Boolean(a.underline) === Boolean(b.underline) &&
 		Boolean(a.strike) === Boolean(b.strike)
 	);
@@ -164,25 +172,56 @@ function mergeRuns(runs: LaidOutRun[]): LaidOutRun[] {
 interface Word {
 	text: string;
 	bold: boolean;
+	italic: boolean;
 	underline: boolean;
 	strike: boolean;
 }
 
-function wordsOfParagraph(paragraph: string): Word[] {
-	const words: Word[] = [];
+interface TextToken extends Word {
+	whitespace: boolean;
+}
+
+function flagsOf(run: RichRun): Omit<Word, "text"> {
+	return {
+		bold: run.bold,
+		italic: Boolean(run.italic),
+		underline: Boolean(run.underline),
+		strike: Boolean(run.strike),
+	};
+}
+
+/**
+ * Tokeniza palavras e espaços preservando a ausência de espaço entre
+ * runs (`foo**bar**` continua "foobar", não "foo bar"). Espaços múltiplos
+ * são colapsados em um.
+ */
+function tokensOfParagraph(paragraph: string): TextToken[] {
+	const tokens: TextToken[] = [];
 	for (const run of parseRichRuns(paragraph)) {
-		for (const piece of run.text.split(/\s+/)) {
-			if (piece.length > 0) {
-				words.push({
+		const pieces = run.text.split(/(\s+)/);
+		for (const piece of pieces) {
+			if (!piece) continue;
+			if (/^\s+$/.test(piece)) {
+				const last = tokens[tokens.length - 1];
+				if (last && !last.whitespace) {
+					tokens.push({
+						text: " ",
+						...flagsOf(run),
+						whitespace: true,
+					});
+				}
+			} else {
+				tokens.push({
 					text: piece,
-					bold: run.bold,
-					underline: Boolean(run.underline),
-					strike: Boolean(run.strike),
+					...flagsOf(run),
+					whitespace: false,
 				});
 			}
 		}
 	}
-	return words;
+	while (tokens[0]?.whitespace) tokens.shift();
+	while (tokens[tokens.length - 1]?.whitespace) tokens.pop();
+	return tokens;
 }
 
 /**
@@ -215,15 +254,16 @@ function splitWordToFit(
 }
 
 function wrapParagraph(
-	words: Word[],
+	tokens: TextToken[],
 	input: TextLayoutInput,
 	size: number,
 	measure: TextMeasure,
 ): RichLine[] {
-	if (words.length === 0) return [{ runs: [], width: 0 }];
+	if (tokens.length === 0) return [{ runs: [], width: 0 }];
 	const lines: RichLine[] = [];
 	let current: LaidOutRun[] = [];
 	let currentWidth = 0;
+	let pendingSpace: TextToken | null = null;
 	const spaceWidth = measure(" ", false, size);
 
 	const pushLine = () => {
@@ -233,24 +273,34 @@ function wrapParagraph(
 		currentWidth = 0;
 	};
 
-	for (const word of words) {
-		const width = measure(word.text, word.bold, size);
+	const styleOf = (token: Word) => ({
+		bold: token.bold,
+		italic: token.italic,
+		underline: token.underline,
+		strike: token.strike,
+	});
+
+	for (const token of tokens) {
+		if (token.whitespace) {
+			if (current.length > 0) pendingSpace = token;
+			continue;
+		}
+		const width = measure(token.text, token.bold, size);
 		// Palavra maior que a linha: quebra no meio em vez de estourar ou
 		// encolher o bloco inteiro por causa de um único token.
 		if (width > input.maxWidth + 1e-6) {
 			pushLine();
-			const parts = splitWordToFit(word, size, measure, input.maxWidth);
+			pendingSpace = null;
+			const parts = splitWordToFit(token, size, measure, input.maxWidth);
 			for (let index = 0; index < parts.length; index++) {
 				const part = parts[index]!;
-				const partWidth = measure(part, word.bold, size);
+				const partWidth = measure(part, token.bold, size);
 				if (index < parts.length - 1) {
 					lines.push({
 						runs: [
 							{
 								text: part,
-								bold: word.bold,
-								underline: word.underline,
-								strike: word.strike,
+								...styleOf(token),
 								width: partWidth,
 							},
 						],
@@ -259,9 +309,7 @@ function wrapParagraph(
 				} else {
 					current.push({
 						text: part,
-						bold: word.bold,
-						underline: word.underline,
-						strike: word.strike,
+						...styleOf(token),
 						width: partWidth,
 					});
 					currentWidth = partWidth;
@@ -269,27 +317,27 @@ function wrapParagraph(
 			}
 			continue;
 		}
+		// Só materializa o espaço se a próxima palavra couber na mesma
+		// linha; assim não sobra espaço no fim nem entre runs sem espaço.
+		const extraSpace = pendingSpace ? spaceWidth : 0;
 		const nextWidth =
-			current.length === 0 ? width : currentWidth + spaceWidth + width;
+			current.length === 0 ? width : currentWidth + extraSpace + width;
 		if (current.length > 0 && nextWidth > input.maxWidth) {
 			pushLine();
+			pendingSpace = null;
 		}
-		if (current.length > 0) {
-			const last = current[current.length - 1];
+		if (current.length > 0 && pendingSpace) {
 			current.push({
 				text: " ",
-				bold: last?.bold ?? false,
-				underline: last?.underline ?? false,
-				strike: last?.strike ?? false,
+				...styleOf(pendingSpace),
 				width: spaceWidth,
 			});
 			currentWidth += spaceWidth;
 		}
+		pendingSpace = null;
 		current.push({
-			text: word.text,
-			bold: word.bold,
-			underline: word.underline,
-			strike: word.strike,
+			text: token.text,
+			...styleOf(token),
 			width,
 		});
 		currentWidth += width;
@@ -308,7 +356,12 @@ function buildLines(
 	const lines: RichLine[] = [];
 	for (const paragraph of paragraphs) {
 		lines.push(
-			...wrapParagraph(wordsOfParagraph(paragraph), input, size, measure),
+			...wrapParagraph(
+				tokensOfParagraph(paragraph),
+				input,
+				size,
+				measure,
+			),
 		);
 	}
 	return lines;
@@ -345,6 +398,7 @@ function ellipsizeLine(line: RichLine, input: TextLayoutInput): RichLine {
 			{
 				text: "…",
 				bold: false,
+				italic: false,
 				underline: false,
 				strike: false,
 				width: ellipsisWidth,
@@ -435,6 +489,7 @@ export function layoutCertificateText(
 					{
 						text: "…",
 						bold: false,
+						italic: false,
 						underline: false,
 						strike: false,
 						width: ellipsisWidth,
@@ -448,4 +503,59 @@ export function layoutCertificateText(
 	}
 
 	return { lines, size, truncated, lineHeight };
+}
+
+/**
+ * Estima o tamanho de fonte que faz o bloco preencher a altura da caixa.
+ * Usado ao entrar no modo "escalar com a caixa" (e na carga inicial de um
+ * layout já nesse modo), para que a caixa passe a comandar a fonte.
+ */
+export function estimateFontSizeForBox(input: {
+	text: string;
+	maxWidth: number;
+	maxHeight: number;
+	lineHeight?: number;
+	ascent?: number;
+	descent?: number;
+	minSize: number;
+	maxSize: number;
+	widthSafety?: number;
+	measure: TextMeasure;
+}): number {
+	const lineHeight = input.lineHeight ?? CERTIFICATE_LINE_HEIGHT;
+	const ascent = input.ascent ?? CERTIFICATE_FALLBACK_ASCENT;
+	const descent = input.descent ?? CERTIFICATE_FALLBACK_DESCENT;
+	const min = Math.max(1, input.minSize);
+	const max = Math.max(min, input.maxSize);
+	if (!(input.maxHeight > 0) || !(input.maxWidth > 0)) return min;
+
+	let size = max;
+	for (let pass = 0; pass < 6; pass++) {
+		const fitted = layoutCertificateText({
+			text: input.text,
+			size,
+			minSize: min,
+			maxWidth: input.maxWidth,
+			maxHeight: Number.POSITIVE_INFINITY,
+			maxLines: null,
+			lineHeight,
+			ascent,
+			descent,
+			widthSafety: input.widthSafety,
+			overflow: "ellipsis",
+			measure: input.measure,
+		});
+		const lines = Math.max(1, fitted.lines.length);
+		const heightPerSize = (lines - 1) * lineHeight + ascent + descent;
+		if (!(heightPerSize > 0)) return min;
+		const next = Math.min(
+			max,
+			Math.max(min, input.maxHeight / heightPerSize),
+		);
+		if (Math.abs(next - size) < 0.25) {
+			return Math.round(next * 10) / 10;
+		}
+		size = next;
+	}
+	return Math.round(size * 10) / 10;
 }
