@@ -1,22 +1,31 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Bold, Check, Italic, Strikethrough, Underline } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
+import { createPlaceholderChip } from "./placeholder-chip";
 import {
-	serializeEditor,
-	valueToHtml,
+	filterPlaceholders,
+	findSuggestionMatch,
+	PlaceholderSuggestions,
 	type PlaceholderOption,
-} from "./rich-text-editor";
+} from "./placeholder-suggestions";
+import { serializeEditor, valueToHtml } from "./rich-text-editor";
+
+interface SuggestionState {
+	query: string;
+	trigger: "/" | "{{";
+	index: number;
+}
 
 /**
  * Editor de texto ancorado sobre o elemento no próprio canvas.
  *
- * Compartilha a serialização/chips do `RichTextEditor`, mas sem a barra
- * completa: o objetivo é corrigir o texto olhando para o layout real.
+ * Compartilha a serialização/chips/sugestões do `RichTextEditor`, mas sem a
+ * barra completa: o objetivo é corrigir o texto olhando para o layout real.
  */
 function isLightColor(hex: string): boolean {
 	const r = Number.parseInt(hex.slice(1, 3), 16) / 255;
@@ -45,7 +54,7 @@ export function InlineTextEditor({
 	className,
 }: {
 	value: string;
-	onChange: (value: string) => void;
+	onChange: (value: string, options?: { historyBoundary?: boolean }) => void;
 	onClose: () => void;
 	placeholders: PlaceholderOption[];
 	/** Posição/tamanho em relação ao contêiner do canvas. */
@@ -63,11 +72,18 @@ export function InlineTextEditor({
 	const editorRef = useRef<HTMLDivElement | null>(null);
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const lastValueRef = useRef(value);
+	const savedRangeRef = useRef<Range | null>(null);
+	const dismissedSuggestionsRef = useRef(false);
+	const [suggestions, setSuggestions] = useState<SuggestionState | null>(
+		null,
+	);
 
 	const editorBackground = isLightColor(color)
 		? "rgba(0,0,0,0.72)"
 		: "rgba(255,255,255,0.92)";
 	const editorColor = isLightColor(color) ? "#ffffff" : color;
+	// Mesmo cálculo do canvas/PDF: o negrito sintetiza um peso mais forte.
+	const boldWeight = Math.max(700, Math.min(900, fontWeight + 300));
 	const labels = useMemo(
 		() =>
 			new Map(
@@ -79,6 +95,13 @@ export function InlineTextEditor({
 		[placeholders],
 	);
 	const html = useMemo(() => valueToHtml(value, labels), [value, labels]);
+	const filteredSuggestions = useMemo(
+		() =>
+			suggestions
+				? filterPlaceholders(placeholders, suggestions.query)
+				: [],
+		[placeholders, suggestions],
+	);
 
 	// Conteúdo inicial + foco no fim.
 	useEffect(() => {
@@ -92,6 +115,7 @@ export function InlineTextEditor({
 		range.collapse(false);
 		selection?.removeAllRanges();
 		selection?.addRange(range);
+		savedRangeRef.current = range.cloneRange();
 		// oxlint-disable-next-line react-hooks/exhaustive-deps -- conteúdo inicial apenas
 	}, []);
 
@@ -118,13 +142,184 @@ export function InlineTextEditor({
 			window.removeEventListener("pointerdown", onPointerDown, true);
 	}, [onClose]);
 
-	const emitChange = () => {
+	const saveRange = () => {
+		const selection = window.getSelection();
+		const editor = editorRef.current;
+		if (!selection || selection.rangeCount === 0 || !editor) return;
+		const range = selection.getRangeAt(0);
+		if (editor.contains(range.commonAncestorContainer)) {
+			savedRangeRef.current = range.cloneRange();
+		}
+	};
+
+	const restoreRange = () => {
+		const range = savedRangeRef.current;
+		if (!range) return false;
+		const selection = window.getSelection();
+		if (!selection) return false;
+		try {
+			selection.removeAllRanges();
+			selection.addRange(range);
+			return true;
+		} catch {
+			return false;
+		}
+	};
+
+	const focusEditorEnd = () => {
+		const editor = editorRef.current;
+		if (!editor) return;
+		editor.focus();
+		const selection = window.getSelection();
+		const range = document.createRange();
+		range.selectNodeContents(editor);
+		range.collapse(false);
+		selection?.removeAllRanges();
+		selection?.addRange(range);
+		savedRangeRef.current = range.cloneRange();
+	};
+
+	const emitChange = (historyBoundary = false) => {
 		const editor = editorRef.current;
 		if (!editor) return;
 		const next = serializeEditor(editor);
 		if (next === lastValueRef.current) return;
 		lastValueRef.current = next;
-		onChange(next);
+		onChange(next, { historyBoundary });
+	};
+
+	const detectSuggestions = () => {
+		if (dismissedSuggestionsRef.current) return;
+		const selection = window.getSelection();
+		const editor = editorRef.current;
+		if (
+			!selection ||
+			!selection.isCollapsed ||
+			selection.rangeCount === 0 ||
+			!editor
+		) {
+			setSuggestions(null);
+			return;
+		}
+		const range = selection.getRangeAt(0);
+		if (
+			!editor.contains(range.commonAncestorContainer) ||
+			range.startContainer.nodeType !== Node.TEXT_NODE
+		) {
+			setSuggestions(null);
+			return;
+		}
+		const before = (range.startContainer.textContent ?? "").slice(
+			0,
+			range.startOffset,
+		);
+		const match = findSuggestionMatch(before);
+		if (!match) {
+			setSuggestions(null);
+			return;
+		}
+		setSuggestions((current) => ({
+			...match,
+			index: current?.query === match.query ? current.index : 0,
+		}));
+	};
+
+	const insertPlaceholder = (key: string) => {
+		const editor = editorRef.current;
+		if (!editor) return;
+		editor.focus();
+		if (!restoreRange()) focusEditorEnd();
+		const selection = window.getSelection();
+		if (!selection || selection.rangeCount === 0) return;
+		const range = selection.getRangeAt(0);
+		range.deleteContents();
+		const chip = createPlaceholderChip(
+			key,
+			labels.get(key.toLowerCase()) ?? key,
+		);
+		const tail = document.createTextNode("\u200B");
+		range.insertNode(chip);
+		chip.after(tail);
+		const after = document.createRange();
+		after.setStart(tail, tail.length);
+		after.collapse(true);
+		selection.removeAllRanges();
+		selection.addRange(after);
+		savedRangeRef.current = after.cloneRange();
+		emitChange(true);
+	};
+
+	const chooseSuggestion = (key: string) => {
+		const selection = window.getSelection();
+		const current = suggestions;
+		if (selection && selection.rangeCount > 0 && current) {
+			const range = selection.getRangeAt(0);
+			if (
+				range.startContainer.nodeType === Node.TEXT_NODE &&
+				range.collapsed
+			) {
+				const offset = range.startOffset;
+				const length = current.trigger.length + current.query.length;
+				const start = offset - length;
+				if (start >= 0) {
+					const del = document.createRange();
+					del.setStart(range.startContainer, start);
+					del.setEnd(range.startContainer, offset);
+					selection.removeAllRanges();
+					selection.addRange(del);
+					document.execCommand("delete");
+					saveRange();
+				}
+			}
+		}
+		setSuggestions(null);
+		insertPlaceholder(key);
+	};
+
+	const removeAdjacentChip = (direction: "back" | "forward"): boolean => {
+		const selection = window.getSelection();
+		if (
+			!selection ||
+			selection.rangeCount === 0 ||
+			!selection.isCollapsed
+		) {
+			return false;
+		}
+		const range = selection.getRangeAt(0);
+		const container = range.startContainer;
+		const offset = range.startOffset;
+		let candidate: Node | null = null;
+		if (container.nodeType === Node.TEXT_NODE) {
+			const text = container.textContent ?? "";
+			const onlyInvisible = /^\u200B*$/.test(text);
+			if (
+				direction === "back" &&
+				(offset === 0 || (offset === text.length && onlyInvisible))
+			) {
+				candidate = container.previousSibling;
+			}
+			if (
+				direction === "forward" &&
+				(offset === text.length || (offset === 0 && onlyInvisible))
+			) {
+				candidate = container.nextSibling;
+			}
+		} else if (container.nodeType === Node.ELEMENT_NODE) {
+			const children = container.childNodes;
+			candidate =
+				direction === "back"
+					? (children[offset - 1] ?? null)
+					: (children[offset] ?? null);
+		}
+		if (
+			candidate instanceof HTMLElement &&
+			candidate.hasAttribute("data-placeholder")
+		) {
+			candidate.remove();
+			emitChange(true);
+			return true;
+		}
+		return false;
 	};
 
 	const toggleStyle = (
@@ -133,15 +328,92 @@ export function InlineTextEditor({
 		const editor = editorRef.current;
 		if (!editor) return;
 		editor.focus();
+		if (!restoreRange()) focusEditorEnd();
+		// `styleWithCSS=false` produz <b>/<i>/<u>/<strike> (o serializador
+		// entende essas tags) em vez de styles inline.
 		document.execCommand("styleWithCSS", false, "false");
 		document.execCommand(command, false);
-		emitChange();
+		emitChange(true);
+		saveRange();
 	};
 
 	const toggleBold = () => toggleStyle("bold");
 	const toggleItalic = () => toggleStyle("italic");
 	const toggleUnderline = () => toggleStyle("underline");
 	const toggleStrike = () => toggleStyle("strikeThrough");
+
+	const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+		const mod = event.metaKey || event.ctrlKey;
+		if (mod && event.key.toLowerCase() === "b") {
+			event.preventDefault();
+			toggleBold();
+			return;
+		}
+		if (mod && event.key.toLowerCase() === "i") {
+			event.preventDefault();
+			toggleItalic();
+			return;
+		}
+		if (mod && event.key.toLowerCase() === "u") {
+			event.preventDefault();
+			toggleUnderline();
+			return;
+		}
+		if (mod && event.shiftKey && event.key.toLowerCase() === "x") {
+			event.preventDefault();
+			toggleStrike();
+			return;
+		}
+		if (suggestions && filteredSuggestions.length > 0) {
+			if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+				event.preventDefault();
+				const direction = event.key === "ArrowDown" ? 1 : -1;
+				setSuggestions((current) =>
+					current
+						? {
+								...current,
+								index:
+									(current.index +
+										direction +
+										filteredSuggestions.length) %
+									filteredSuggestions.length,
+							}
+						: current,
+				);
+				return;
+			}
+			if (event.key === "Enter" || event.key === "Tab") {
+				event.preventDefault();
+				const item = filteredSuggestions[suggestions.index];
+				if (item) chooseSuggestion(item.key);
+				return;
+			}
+			if (event.key === "Escape") {
+				event.preventDefault();
+				dismissedSuggestionsRef.current = true;
+				setSuggestions(null);
+				return;
+			}
+		}
+		if (event.key === "Escape") {
+			event.preventDefault();
+			onClose();
+			return;
+		}
+		if (event.key === "Backspace" && removeAdjacentChip("back")) {
+			event.preventDefault();
+			return;
+		}
+		if (event.key === "Delete" && removeAdjacentChip("forward")) {
+			event.preventDefault();
+		}
+		if (event.key === "Enter") {
+			event.preventDefault();
+			document.execCommand("insertLineBreak");
+			emitChange();
+			saveRange();
+		}
+	};
 
 	return (
 		<div
@@ -151,6 +423,7 @@ export function InlineTextEditor({
 			onPointerDown={(event) => event.stopPropagation()}
 			onDoubleClick={(event) => event.stopPropagation()}
 		>
+			<style>{`[data-inline-editor] :is(strong, b) { font-weight: ${boldWeight}; }`}</style>
 			<div className="bg-background/95 absolute -top-9 left-0 flex items-center gap-1 rounded-md border px-1 py-0.5 shadow-sm">
 				<Button
 					type="button"
@@ -158,6 +431,7 @@ export function InlineTextEditor({
 					variant="ghost"
 					className="h-6 w-6 p-0"
 					aria-label="Negrito"
+					title="Negrito (Ctrl+B)"
 					onPointerDown={(event) => {
 						event.preventDefault();
 						event.stopPropagation();
@@ -228,6 +502,7 @@ export function InlineTextEditor({
 			</div>
 			<div
 				ref={editorRef}
+				data-inline-editor
 				role="textbox"
 				aria-label="Editar texto no layout"
 				aria-multiline
@@ -248,53 +523,46 @@ export function InlineTextEditor({
 					whiteSpace: "pre-wrap",
 					wordBreak: "break-word",
 				}}
-				onInput={emitChange}
-				onKeyDown={(event) => {
-					if (
-						(event.metaKey || event.ctrlKey) &&
-						event.key.toLowerCase() === "b"
-					) {
-						event.preventDefault();
-						toggleBold();
-						return;
-					}
-					if (
-						(event.metaKey || event.ctrlKey) &&
-						event.key.toLowerCase() === "i"
-					) {
-						event.preventDefault();
-						toggleItalic();
-						return;
-					}
-					if (
-						(event.metaKey || event.ctrlKey) &&
-						event.key.toLowerCase() === "u"
-					) {
-						event.preventDefault();
-						toggleUnderline();
-						return;
-					}
-					if (
-						(event.metaKey || event.ctrlKey) &&
-						event.shiftKey &&
-						event.key.toLowerCase() === "x"
-					) {
-						event.preventDefault();
-						toggleStrike();
-						return;
-					}
-					if (event.key === "Escape") {
-						event.preventDefault();
-						onClose();
-						return;
-					}
-					if (event.key === "Enter") {
-						event.preventDefault();
-						document.execCommand("insertLineBreak");
-						emitChange();
-					}
+				onInput={() => {
+					dismissedSuggestionsRef.current = false;
+					emitChange();
+					saveRange();
+					detectSuggestions();
+				}}
+				onKeyDown={onKeyDown}
+				onKeyUp={() => {
+					saveRange();
+					detectSuggestions();
+				}}
+				onMouseUp={() => {
+					saveRange();
+					detectSuggestions();
+				}}
+				onFocus={saveRange}
+				onBlur={() => {
+					window.setTimeout(() => setSuggestions(null), 120);
+				}}
+				onPaste={(event) => {
+					event.preventDefault();
+					const text = event.clipboardData.getData("text/plain");
+					if (!text) return;
+					document.execCommand(
+						"insertText",
+						false,
+						text.replace(/\r\n/g, "\n"),
+					);
+					emitChange(true);
+					saveRange();
 				}}
 			/>
+			{suggestions && filteredSuggestions.length > 0 ? (
+				<PlaceholderSuggestions
+					items={filteredSuggestions}
+					index={suggestions.index}
+					onChoose={chooseSuggestion}
+					className="absolute top-full left-0 z-50 mt-1 w-72"
+				/>
+			) : null}
 		</div>
 	);
 }

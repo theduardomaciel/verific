@@ -15,11 +15,18 @@ import { Button } from "@/components/ui/button";
 
 import { cn } from "@/lib/utils";
 
-export interface PlaceholderOption {
-	/** Chave sem `{{ }}`, ex.: `participant_name` ou `form:curso`. */
-	key: string;
-	label: string;
-}
+import {
+	createPlaceholderChip,
+	placeholderChipStyle,
+} from "./placeholder-chip";
+import {
+	filterPlaceholders,
+	findSuggestionMatch,
+	PlaceholderSuggestions,
+	type PlaceholderOption,
+} from "./placeholder-suggestions";
+
+export type { PlaceholderOption };
 
 interface SuggestionState {
 	query: string;
@@ -29,7 +36,7 @@ interface SuggestionState {
 
 interface RichTextEditorProps {
 	value: string;
-	onChange: (value: string) => void;
+	onChange: (value: string, options?: { historyBoundary?: boolean }) => void;
 	placeholders: PlaceholderOption[];
 	/** `tabs`: alterna edição/prévia; `inline`: mostra as duas; `none`: só edição. */
 	previewMode?: "tabs" | "inline" | "none";
@@ -42,23 +49,6 @@ interface RichTextEditorProps {
 /* -------------------------------------------------------------------------- */
 /* Chips                                                                      */
 /* -------------------------------------------------------------------------- */
-
-function hueFor(key: string): number {
-	let hash = 0;
-	for (let index = 0; index < key.length; index++) {
-		hash = (hash * 31 + key.charCodeAt(index)) % 360;
-	}
-	return hash;
-}
-
-const CHIP_STYLE = (key: string) => {
-	const hue = hueFor(key);
-	return {
-		background: `hsl(${hue} 85% 91%)`,
-		color: `hsl(${hue} 65% 28%)`,
-		border: `1px solid hsl(${hue} 70% 78%)`,
-	};
-};
 
 function escapeHtml(value: string): string {
 	return value
@@ -78,11 +68,11 @@ function renderInlineHtml(text: string, labels: Map<string, string>): string {
 	for (const part of parts) {
 		if (!part) continue;
 		if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-			html += `<strong>${renderInlineHtml(part.slice(2, -2), labels)}</strong>`;
+			html += `<b>${renderInlineHtml(part.slice(2, -2), labels)}</b>`;
 			continue;
 		}
 		if (part.startsWith("^^") && part.endsWith("^^") && part.length > 4) {
-			html += `<em>${renderInlineHtml(part.slice(2, -2), labels)}</em>`;
+			html += `<i>${renderInlineHtml(part.slice(2, -2), labels)}</i>`;
 			continue;
 		}
 		if (part.startsWith("__") && part.endsWith("__") && part.length > 4) {
@@ -97,7 +87,7 @@ function renderInlineHtml(text: string, labels: Map<string, string>): string {
 		if (placeholder?.[1]) {
 			const key = placeholder[1].toLowerCase();
 			const label = labels.get(key) ?? key;
-			const style = CHIP_STYLE(key);
+			const style = placeholderChipStyle(key);
 			html += `<span contenteditable="false" data-placeholder="${escapeHtml(
 				key,
 			)}" title="{{${escapeHtml(key)}}} — ${escapeHtml(label)}" style="display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-weight:600;font-size:0.95em;background:${style.background};color:${style.color};border:${style.border};">${escapeHtml(label)}</span>`;
@@ -122,44 +112,106 @@ export function valueToHtml(
 /* Serialização do DOM                                                        */
 /* -------------------------------------------------------------------------- */
 
-function serializeNode(node: Node): string {
+interface InlineStyles {
+	bold: boolean;
+	italic: boolean;
+	underline: boolean;
+	strike: boolean;
+}
+
+const NO_STYLES: InlineStyles = {
+	bold: false,
+	italic: false,
+	underline: false,
+	strike: false,
+};
+
+/**
+ * Resolve os estilos efetivos de um elemento. O importante é que um estilo
+ * explícito no descendente possa **desligar** o herdado — é assim que o
+ * browser representa "desnegritar" um trecho dentro de `<strong>`
+ * (`<span style="font-weight: normal">`).
+ */
+function resolveStyles(
+	node: HTMLElement,
+	inherited: InlineStyles,
+): InlineStyles {
+	let { bold, italic, underline, strike } = inherited;
+	const tag = node.tagName;
+	if (tag === "STRONG" || tag === "B") bold = true;
+	if (tag === "EM" || tag === "I") italic = true;
+	if (tag === "U" || tag === "INS") underline = true;
+	if (tag === "S" || tag === "STRIKE" || tag === "DEL") strike = true;
+
+	const weight = Number.parseInt(node.style.fontWeight, 10);
+	if (Number.isFinite(weight)) {
+		bold = weight >= 600;
+	} else {
+		const fontWeight = node.style.fontWeight.toLowerCase();
+		if (fontWeight === "bold" || fontWeight === "bolder") bold = true;
+		else if (fontWeight === "normal" || fontWeight === "lighter") {
+			bold = false;
+		}
+	}
+
+	const fontStyle = node.style.fontStyle.toLowerCase();
+	if (fontStyle === "italic" || fontStyle === "oblique") italic = true;
+	else if (fontStyle === "normal") italic = false;
+
+	const decoration =
+		`${node.style.textDecorationLine} ${node.style.textDecoration}`.toLowerCase();
+	if (decoration.includes("underline")) underline = true;
+	if (decoration.includes("line-through")) strike = true;
+	if (decoration.includes("none")) {
+		underline = false;
+		strike = false;
+	}
+
+	return { bold, italic, underline, strike };
+}
+
+function applyMarkers(text: string, styles: InlineStyles): string {
+	if (!text) return "";
+	let output = text;
+	if (styles.bold) output = `**${output}**`;
+	if (styles.italic) output = `^^${output}^^`;
+	if (styles.underline) output = `__${output}__`;
+	if (styles.strike) output = `~~${output}~~`;
+	return output;
+}
+
+function serializeNode(node: Node, inherited: InlineStyles): string {
 	if (node.nodeType === Node.TEXT_NODE) {
-		return (node.textContent ?? "")
+		const text = (node.textContent ?? "")
 			.replace(/\u200B/g, "")
 			.replace(/\u00A0/g, " ");
+		return applyMarkers(text, inherited);
 	}
 	if (!(node instanceof HTMLElement)) {
-		return Array.from(node.childNodes).map(serializeNode).join("");
+		return Array.from(node.childNodes)
+			.map((child) => serializeNode(child, inherited))
+			.join("");
 	}
 	if (node.hasAttribute("data-placeholder")) {
-		return `{{${node.getAttribute("data-placeholder") ?? ""}}}`;
+		return applyMarkers(
+			`{{${node.getAttribute("data-placeholder") ?? ""}}}`,
+			inherited,
+		);
 	}
 	if (node.tagName === "BR") return "\n";
-	if (node.tagName === "STRONG" || node.tagName === "B") {
-		return `**${Array.from(node.childNodes).map(serializeNode).join("")}**`;
-	}
-	if (node.tagName === "EM" || node.tagName === "I") {
-		return `^^${Array.from(node.childNodes).map(serializeNode).join("")}^^`;
-	}
-	if (node.tagName === "U" || node.tagName === "INS") {
-		return `__${Array.from(node.childNodes).map(serializeNode).join("")}__`;
-	}
-	if (
-		node.tagName === "S" ||
-		node.tagName === "STRIKE" ||
-		node.tagName === "DEL"
-	) {
-		return `~~${Array.from(node.childNodes).map(serializeNode).join("")}~~`;
-	}
+	const styles = resolveStyles(node, inherited);
+	const children = Array.from(node.childNodes)
+		.map((child) => serializeNode(child, styles))
+		.join("");
 	if (node.tagName === "DIV" || node.tagName === "P") {
-		return `\n${Array.from(node.childNodes).map(serializeNode).join("")}`;
+		return `\n${children}`;
 	}
-	return Array.from(node.childNodes).map(serializeNode).join("");
+	return children;
 }
 
 export function serializeEditor(root: HTMLElement): string {
 	return Array.from(root.childNodes)
-		.map(serializeNode)
+		.map((node) => serializeNode(node, NO_STYLES))
 		.join("")
 		.replace(/\n{3,}/g, "\n\n")
 		.replace(/^\n+/, "")
@@ -216,7 +268,7 @@ function PreviewInline({
 		const placeholder = /^\{\{\s*([a-z0-9_:]+)\s*\}\}$/i.exec(part);
 		if (placeholder?.[1]) {
 			const key = placeholder[1].toLowerCase();
-			const style = CHIP_STYLE(key);
+			const style = placeholderChipStyle(key);
 			nodes.push(
 				<span
 					key={index}
@@ -277,6 +329,7 @@ export function RichTextEditor({
 	const editorRef = useRef<HTMLDivElement | null>(null);
 	const lastValueRef = useRef(value);
 	const savedRangeRef = useRef<Range | null>(null);
+	const dismissedSuggestionsRef = useRef(false);
 	const [mode, setMode] = useState<"edit" | "preview">("edit");
 	const [suggestions, setSuggestions] = useState<SuggestionState | null>(
 		null,
@@ -312,14 +365,17 @@ export function RichTextEditor({
 		// oxlint-disable-next-line react-hooks/exhaustive-deps -- only on mount/labels change
 	}, [labels]);
 
-	const emitChange = useCallback(() => {
-		const editor = editorRef.current;
-		if (!editor) return;
-		const next = serializeEditor(editor);
-		if (next === lastValueRef.current) return;
-		lastValueRef.current = next;
-		onChange(next);
-	}, [onChange]);
+	const emitChange = useCallback(
+		(historyBoundary = false) => {
+			const editor = editorRef.current;
+			if (!editor) return;
+			const next = serializeEditor(editor);
+			if (next === lastValueRef.current) return;
+			lastValueRef.current = next;
+			onChange(next, { historyBoundary });
+		},
+		[onChange],
+	);
 
 	const saveRange = useCallback(() => {
 		const selection = window.getSelection();
@@ -364,23 +420,8 @@ export function RichTextEditor({
 		editor.focus();
 		if (!restoreRange()) focusEditorEnd();
 		document.execCommand("insertText", false, text);
-		emitChange();
+		emitChange(true);
 		saveRange();
-	};
-
-	const createChip = (key: string): HTMLSpanElement => {
-		const label = labels.get(key.toLowerCase()) ?? key;
-		const style = CHIP_STYLE(key);
-		const chip = document.createElement("span");
-		chip.contentEditable = "false";
-		chip.dataset.placeholder = key;
-		chip.title = `{{${key}}} — ${label}`;
-		chip.textContent = label;
-		chip.setAttribute(
-			"style",
-			`display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-weight:600;font-size:0.95em;background:${style.background};color:${style.color};border:${style.border};`,
-		);
-		return chip;
 	};
 
 	const insertPlaceholder = (key: string) => {
@@ -392,17 +433,20 @@ export function RichTextEditor({
 		if (!selection || selection.rangeCount === 0) return;
 		const range = selection.getRangeAt(0);
 		range.deleteContents();
-		const chip = createChip(key);
+		const chip = createPlaceholderChip(
+			key,
+			labels.get(key.toLowerCase()) ?? key,
+		);
 		const tail = document.createTextNode("\u200B");
 		range.insertNode(chip);
 		chip.after(tail);
 		const after = document.createRange();
-		after.setStart(tail, 0);
+		after.setStart(tail, tail.length);
 		after.collapse(true);
 		selection.removeAllRanges();
 		selection.addRange(after);
 		savedRangeRef.current = after.cloneRange();
-		emitChange();
+		emitChange(true);
 	};
 
 	const toggleStyle = (
@@ -417,7 +461,7 @@ export function RichTextEditor({
 		// ao snapshot.
 		document.execCommand("styleWithCSS", false, "false");
 		document.execCommand(command, false);
-		emitChange();
+		emitChange(true);
 		saveRange();
 	};
 
@@ -427,6 +471,7 @@ export function RichTextEditor({
 	const toggleStrike = () => toggleStyle("strikeThrough");
 
 	const detectSuggestions = useCallback(() => {
+		if (dismissedSuggestionsRef.current) return;
 		const selection = window.getSelection();
 		if (
 			!selection ||
@@ -445,45 +490,21 @@ export function RichTextEditor({
 			0,
 			range.startOffset,
 		);
-		const braces = /\{\{([a-z0-9_:]*)$/i.exec(before);
-		const slash = /(?:^|\s)\/([a-z0-9_:]*)$/i.exec(before);
-		const match = braces ?? slash;
+		const match = findSuggestionMatch(before);
 		if (!match) {
 			setSuggestions(null);
 			return;
 		}
-		const query = (match[1] ?? "").toLowerCase();
 		setSuggestions((current) => ({
-			query,
-			trigger: braces ? "{{" : "/",
-			index: current?.query === query ? current.index : 0,
+			...match,
+			index: current?.query === match.query ? current.index : 0,
 		}));
 	}, []);
 
 	const filteredSuggestions = useMemo(() => {
 		if (!suggestions) return [] as PlaceholderOption[];
-		const query = suggestions.query;
-		return placeholders
-			.filter(
-				(item) =>
-					!query ||
-					item.key.toLowerCase().includes(query) ||
-					item.label.toLowerCase().includes(query),
-			)
-			.slice(0, 8);
+		return filterPlaceholders(placeholders, suggestions.query);
 	}, [placeholders, suggestions]);
-
-	useEffect(() => {
-		if (!suggestions || filteredSuggestions.length === 0) return;
-		const panel = document.querySelector<HTMLElement>(
-			"[data-field-suggestions]",
-		);
-		panel
-			?.querySelector<HTMLElement>(
-				`[data-suggestion-index="${suggestions.index}"]`,
-			)
-			?.scrollIntoView({ block: "nearest" });
-	}, [suggestions, filteredSuggestions.length]);
 
 	const chooseSuggestion = (key: string) => {
 		const selection = window.getSelection();
@@ -552,7 +573,7 @@ export function RichTextEditor({
 			candidate.hasAttribute("data-placeholder")
 		) {
 			candidate.remove();
-			emitChange();
+			emitChange(true);
 			return true;
 		}
 		return false;
@@ -606,6 +627,7 @@ export function RichTextEditor({
 			}
 			if (event.key === "Escape") {
 				event.preventDefault();
+				dismissedSuggestionsRef.current = true;
 				setSuggestions(null);
 				return;
 			}
@@ -654,6 +676,7 @@ export function RichTextEditor({
 				)}
 				onInput={() => {
 					if (readOnly) return;
+					dismissedSuggestionsRef.current = false;
 					emitChange();
 					detectSuggestions();
 				}}
@@ -680,41 +703,12 @@ export function RichTextEditor({
 				</span>
 			) : null}
 			{suggestions && filteredSuggestions.length > 0 ? (
-				<div
-					data-field-suggestions
-					className="bg-popover mt-1 max-h-60 overflow-auto rounded-md border shadow-md"
-					role="listbox"
-					aria-label="Campos disponíveis"
-				>
-					<div className="text-muted-foreground border-b px-3 py-1.5 text-xs">
-						Campos — digite para filtrar
-					</div>
-					{filteredSuggestions.map((item, index) => (
-						<button
-							key={item.key}
-							type="button"
-							data-suggestion-index={index}
-							role="option"
-							aria-selected={index === suggestions.index}
-							className={cn(
-								"flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-sm",
-								index === suggestions.index &&
-									"bg-accent text-accent-foreground",
-							)}
-							onMouseDown={(event) => event.preventDefault()}
-							onClick={() => chooseSuggestion(item.key)}
-						>
-							<span className="font-mono text-xs">
-								{"{{"}
-								{item.key}
-								{"}}"}
-							</span>
-							<span className="text-muted-foreground truncate text-xs">
-								{item.label}
-							</span>
-						</button>
-					))}
-				</div>
+				<PlaceholderSuggestions
+					items={filteredSuggestions}
+					index={suggestions.index}
+					onChoose={chooseSuggestion}
+					className="mt-1"
+				/>
 			) : null}
 		</div>
 	);
