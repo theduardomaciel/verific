@@ -31,6 +31,7 @@ import { getCatalog } from "@verific/fonts/catalog";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Label } from "@/components/ui/label";
 import { NumberField } from "@/components/ui/number-field";
 import {
@@ -984,7 +985,10 @@ function TemplateForm({
 							</div>
 
 							<div className="flex flex-col gap-2">
-								<Label>Arte de fundo</Label>
+								<Label className="flex items-center gap-1">
+									Arte de fundo
+									<InfoTip text="Ideal 3508 × 2480 px (300 dpi, A4 paisagem). A arte pode conter título, linhas e assinaturas; o app sobrepõe nome, textos e verificação. PNG/JPG viram JPEG otimizado ao salvar." />
+								</Label>
 								<input
 									type="file"
 									accept="image/png,image/jpeg"
@@ -997,13 +1001,6 @@ function TemplateForm({
 									}}
 									className="text-sm"
 								/>
-								<p className="text-muted-foreground text-xs">
-									Ideal 3508 × 2480 px (300 dpi, A4 paisagem).
-									A arte pode conter título, linhas e
-									assinaturas; o app sobrepõe nome, textos e
-									verificação. PNG/JPG viram JPEG otimizado ao
-									salvar.
-								</p>
 								{layout.artworkUrl ? (
 									layout.artworkUrl.endsWith(".pdf") ? (
 										<a
@@ -1689,8 +1686,11 @@ function ElementPanel({
 					Conteúdo
 				</div>
 				{element.type === "text" ? (
-					<div className="flex flex-col gap-1 text-sm sm:col-span-2">
-						Conteúdo
+					<div className="flex flex-col gap-2 text-sm sm:col-span-2">
+						<span className="flex items-center gap-1">
+							Conteúdo
+							<InfoTip text="Digite / ou {{ para inserir campos. O texto aceita **negrito**, ^^itálico^^, __sublinhado__ e ~~riscado~~." />
+						</span>
 						<RichTextEditor
 							value={element.content}
 							onChange={(content) => onChange({ content })}
@@ -1702,7 +1702,7 @@ function ElementPanel({
 					</div>
 				) : null}
 				{element.type === "dynamic_field" ? (
-					<div className="flex flex-col gap-1 text-sm">
+					<div className="flex flex-col gap-2 text-sm">
 						<Label>Campo</Label>
 						<Select
 							value={element.field ?? "participant_name"}
@@ -1727,7 +1727,7 @@ function ElementPanel({
 					</div>
 				) : null}
 				{element.type === "image" ? (
-					<label className="flex flex-col gap-1 text-sm sm:col-span-2">
+					<label className="flex flex-col gap-2 text-sm sm:col-span-2">
 						URL da imagem
 						<input
 							className="border-input bg-background h-9 rounded-md border px-3"
@@ -1737,12 +1737,6 @@ function ElementPanel({
 							}
 						/>
 					</label>
-				) : null}
-				{element.type === "qr" ? (
-					<p className="text-muted-foreground text-sm sm:col-span-2">
-						O QR aponta para a página de verificação do certificado.
-						Redimensione pelo canvas (mínimo 15 mm de lado).
-					</p>
 				) : null}
 				{element.type === "verification_code" ? (
 					<p className="text-muted-foreground text-sm sm:col-span-2">
@@ -1757,7 +1751,7 @@ function ElementPanel({
 							separados. Ele continua funcionando nos modelos
 							antigos.
 						</p>
-						<div className="flex flex-col gap-1 text-sm sm:col-span-2">
+						<div className="flex flex-col gap-2 text-sm sm:col-span-2">
 							Mensagem de verificação
 							<RichTextEditor
 								value={element.message ?? ""}
@@ -1796,10 +1790,13 @@ function ElementPanel({
 							Código impresso
 						</label>
 						<label
-							className="flex flex-col gap-1 text-sm"
+							className="flex flex-col gap-2 text-sm"
 							htmlFor={`qr-size-${element.id}`}
 						>
-							QR (mm)
+							<span className="flex items-center gap-1">
+								QR (mm)
+								<InfoTip text="O QR aponta para a página de verificação do certificado. Redimensione pelo canvas (mínimo 15 mm de lado)." />
+							</span>
 							<NumberField
 								id={`qr-size-${element.id}`}
 								value={element.qrSizeMm ?? 15}
@@ -1811,7 +1808,7 @@ function ElementPanel({
 								onChange={(qrSizeMm) => onChange({ qrSizeMm })}
 							/>
 						</label>
-						<div className="flex flex-col gap-1 text-sm">
+						<div className="flex flex-col gap-2 text-sm">
 							<Label>Canto do QR</Label>
 							<Select
 								value={element.qrCorner}
@@ -1851,32 +1848,7 @@ function ElementPanel({
 						<div className="text-muted-foreground text-xs font-medium tracking-wide uppercase sm:col-span-2">
 							Tipografia
 						</div>
-						<div className="flex flex-col gap-1 text-sm">
-							<Label>Peso</Label>
-							<Select
-								value={String(element.weight)}
-								onValueChange={(value) =>
-									onChange({ weight: Number(value) })
-								}
-							>
-								<SelectTrigger>
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{weightOptions.map((weight) => (
-										<SelectItem
-											key={weight}
-											value={String(weight)}
-										>
-											{WEIGHT_LABELS[weight]
-												? `${weight} · ${WEIGHT_LABELS[weight]}`
-												: String(weight)}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</div>
-						<div className="flex flex-col gap-1 text-sm">
+						<div className="flex flex-col gap-2 text-sm">
 							<Label>Fonte</Label>
 							<FontFamilyPicker
 								value={element.family}
@@ -1900,8 +1872,33 @@ function ElementPanel({
 								}}
 							/>
 						</div>
+						<div className="flex flex-col gap-2 text-sm">
+							<Label>Peso</Label>
+							<Select
+								value={String(element.weight)}
+								onValueChange={(value) =>
+									onChange({ weight: Number(value) })
+								}
+							>
+								<SelectTrigger className="w-full">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{weightOptions.map((weight) => (
+										<SelectItem
+											key={weight}
+											value={String(weight)}
+										>
+											{WEIGHT_LABELS[weight]
+												? `${weight} · ${WEIGHT_LABELS[weight]}`
+												: String(weight)}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
 						<label
-							className="flex flex-col gap-1 text-sm"
+							className="flex flex-col gap-2 text-sm"
 							htmlFor={`font-size-${element.id}`}
 						>
 							Tamanho (pt)
@@ -1925,10 +1922,13 @@ function ElementPanel({
 						</label>
 						{element.boxMode === "fit" ? (
 							<label
-								className="flex flex-col gap-1 text-sm"
+								className="flex flex-col gap-2 text-sm"
 								htmlFor={`min-font-size-${element.id}`}
 							>
-								Tamanho mínimo (pt)
+								<span className="flex items-center gap-1">
+									Tamanho mínimo (pt)
+									<InfoTip text="O ajuste automático reduz até este tamanho antes de aplicar reticências." />
+								</span>
 								<NumberField
 									id={`min-font-size-${element.id}`}
 									value={element.minFontSizePt}
@@ -1941,14 +1941,10 @@ function ElementPanel({
 										onChange({ minFontSizePt })
 									}
 								/>
-								<span className="text-muted-foreground text-xs">
-									O ajuste automático reduz até este tamanho
-									antes de aplicar reticências.
-								</span>
 							</label>
 						) : null}
 						<label
-							className="flex flex-col gap-1 text-sm"
+							className="flex flex-col gap-2 text-sm"
 							htmlFor={`line-height-${element.id}`}
 						>
 							Altura da linha
@@ -1966,8 +1962,13 @@ function ElementPanel({
 								}
 							/>
 						</label>
-						<div className="flex flex-col gap-1 text-sm">
-							<Label>Cor do texto</Label>
+						<div className="flex flex-col gap-2 text-sm">
+							<Label className="flex items-center gap-1">
+								Cor do texto
+								<InfoTip
+									text={`Escolha uma cor com contraste suficiente sobre a arte.${element.type === "verification" ? " O QR permanece preto por legibilidade; a cor vale para a mensagem e o código." : ""}`}
+								/>
+							</Label>
 							<div className="flex flex-wrap items-center gap-2">
 								<ColorPicker
 									key={`${element.id}-${element.color}`}
@@ -1991,19 +1992,21 @@ function ElementPanel({
 									/>
 								))}
 							</div>
-							<p className="text-muted-foreground text-xs">
-								Escolha uma cor com contraste suficiente sobre a
-								arte.
-								{element.type === "verification"
-									? " O QR permanece preto por legibilidade; a cor vale para a mensagem e o código."
-									: ""}
-							</p>
 						</div>
 						<div className="text-muted-foreground text-xs font-medium tracking-wide uppercase sm:col-span-2">
 							Caixa de texto
 						</div>
-						<div className="flex flex-col gap-1 text-sm sm:col-span-2">
-							<Label>Modo da caixa</Label>
+						<div className="flex flex-col gap-2 text-sm sm:col-span-2">
+							<Label className="flex items-center gap-1">
+								Modo da caixa
+								<InfoTip
+									text={
+										element.boxMode === "scale"
+											? "Redimensione pelas alças verticais ou cantos para aumentar/diminuir a fonte. O texto que não couber é cortado com reticências."
+											: "O texto quebra e reduz até o tamanho mínimo para caber na caixa."
+									}
+								/>
+							</Label>
 							<Select
 								value={element.boxMode}
 								onValueChange={(value) => {
@@ -2033,13 +2036,8 @@ function ElementPanel({
 									</SelectItem>
 								</SelectContent>
 							</Select>
-							<span className="text-muted-foreground text-xs">
-								{element.boxMode === "scale"
-									? "Redimensione pelas alças verticais ou cantos para aumentar/diminuir a fonte. O texto que não couber é cortado com reticências."
-									: "O texto quebra e reduz até o tamanho mínimo para caber na caixa."}
-							</span>
 						</div>
-						<div className="flex flex-col gap-1 text-sm">
+						<div className="flex flex-col gap-2 text-sm">
 							<Label>Alinhamento</Label>
 							<Select
 								value={element.align}
@@ -2068,7 +2066,7 @@ function ElementPanel({
 								</SelectContent>
 							</Select>
 						</div>
-						<div className="flex flex-col gap-1 text-sm">
+						<div className="flex flex-col gap-2 text-sm">
 							<Label>Âncora vertical</Label>
 							<Select
 								value={element.anchor}
@@ -2089,8 +2087,11 @@ function ElementPanel({
 						</div>
 						{element.boxMode === "fit" ? (
 							<>
-								<div className="flex flex-col gap-1 text-sm">
-									<Label>Máx. linhas</Label>
+								<div className="flex flex-col gap-2 text-sm">
+									<Label className="flex items-center gap-1">
+										Máx. linhas
+										<InfoTip text="Quando desligado, a altura da caixa decide quantas linhas cabem." />
+									</Label>
 									<label className="flex items-center gap-2 text-sm">
 										<input
 											type="checkbox"
@@ -2118,14 +2119,9 @@ function ElementPanel({
 												onChange({ maxLines })
 											}
 										/>
-									) : (
-										<span className="text-muted-foreground text-xs">
-											Sem limite — a altura da caixa
-											decide quantas linhas cabem.
-										</span>
-									)}
+									) : null}
 								</div>
-								<div className="flex flex-col gap-1 text-sm">
+								<div className="flex flex-col gap-2 text-sm">
 									<Label>Quando o texto não cabe</Label>
 									<Select
 										value={element.overflow}

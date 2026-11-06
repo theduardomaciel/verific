@@ -241,6 +241,39 @@ describe("layoutCertificateText", () => {
 		expect(size).toBeCloseTo(100 / 1.4, 0);
 	});
 
+	it("estima fonte sem reticências para texto longo", () => {
+		const text =
+			"O Instituto de Computação da Universidade Federal de Alagoas concede certificados de participação.";
+		const maxWidth = 300;
+		const maxHeight = 80;
+		const size = estimateFontSizeForBox({
+			text,
+			maxWidth,
+			maxHeight,
+			lineHeight: 1.3,
+			ascent: 1.05,
+			descent: 0.35,
+			minSize: 4,
+			maxSize: 144,
+			measure,
+		});
+		const fitted = layoutCertificateText({
+			text,
+			size,
+			minSize: size,
+			maxWidth,
+			maxHeight,
+			maxLines: null,
+			lineHeight: 1.3,
+			ascent: 1.05,
+			descent: 0.35,
+			measure,
+		});
+		expect(fitted.truncated).toBe(false);
+		const height = ((fitted.lines.length - 1) * 1.3 + 1.4) * size;
+		expect(height).toBeLessThanOrEqual(maxHeight + 1e-6);
+	});
+
 	it("respeita quebras de linha explícitas", () => {
 		const result = layoutCertificateText({
 			text: "Primeira linha\nSegunda linha",

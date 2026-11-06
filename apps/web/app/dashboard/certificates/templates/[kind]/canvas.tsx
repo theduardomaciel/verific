@@ -450,50 +450,111 @@ export function CertificateCanvas({
 
 	// Ao entrar no modo "escalar com a caixa", a altura da caixa passa a
 	// mandar no tamanho da fonte. Sincroniza na troca de modo (e na carga
-	// inicial de layouts já nesse modo), sem refazer o cálculo a cada
-	// movimento de resize.
+	// inicial de layouts já nesse modo). Mudanças diretas de tamanho no
+	// painel redimensionam a caixa para o bloco de texto; resizes pelo
+	// canvas já atualizam os dois e são ignorados aqui.
 	const boxModeRef = useRef<Map<string, string>>(new Map());
+	const fontSizeRef = useRef<Map<string, number>>(new Map());
+	const skipBoxResizeRef = useRef<Set<string>>(new Set());
 	useEffect(() => {
 		if (!measure) return;
-		const updates: { id: string; size: number }[] = [];
+		const updates: {
+			id: string;
+			size?: number;
+			h?: number;
+			y?: number;
+		}[] = [];
 		for (const element of layout.elements) {
-			const previous = boxModeRef.current.get(element.id);
+			const previousMode = boxModeRef.current.get(element.id);
+			const previousSize = fontSizeRef.current.get(element.id);
 			const textLike =
 				element.type === "text" ||
 				element.type === "dynamic_field" ||
 				element.type === "verification" ||
 				element.type === "verification_code";
-			if (
-				element.boxMode === "scale" &&
-				previous !== "scale" &&
-				textLike
-			) {
+			let modeChanged = false;
+			if (element.boxMode === "scale" && textLike) {
 				const family = element.family.trim() || "Poppins";
 				const weight = element.weight;
 				const boldWeight = Math.max(700, Math.min(900, weight + 300));
 				const normal = measure.metrics(family, weight);
 				const bold = measure.metrics(family, boldWeight);
-				const size = estimateFontSizeForBox({
-					text: resolvePreviewText(elementRawText(element)),
-					maxWidth: element.w * PAGE_WIDTH_PT,
-					maxHeight: element.h * PAGE_HEIGHT_PT,
-					lineHeight: element.lineHeight,
-					ascent: Math.max(normal.ascent, bold.ascent),
-					descent: Math.max(normal.descent, bold.descent),
-					minSize: 4,
-					maxSize: 144,
-					measure: (value, isBold, pointSize) =>
-						measure(
-							value,
-							family,
-							isBold ? boldWeight : weight,
-							pointSize,
-						),
-				});
-				if (Math.abs(size - element.fontSizePt) > 0.1) {
-					updates.push({ id: element.id, size });
+				const ascent = Math.max(normal.ascent, bold.ascent);
+				const descent = Math.max(normal.descent, bold.descent);
+				const measureFor = (
+					value: string,
+					isBold: boolean,
+					size: number,
+				) => measure(value, family, isBold ? boldWeight : weight, size);
+
+				if (previousMode !== "scale") {
+					const size = estimateFontSizeForBox({
+						text: resolvePreviewText(elementRawText(element)),
+						maxWidth: element.w * PAGE_WIDTH_PT,
+						maxHeight: element.h * PAGE_HEIGHT_PT,
+						lineHeight: element.lineHeight,
+						ascent,
+						descent,
+						minSize: 4,
+						maxSize: 144,
+						measure: measureFor,
+					});
+					modeChanged = true;
+					if (Math.abs(size - element.fontSizePt) > 0.1) {
+						updates.push({ id: element.id, size });
+					}
+					fontSizeRef.current.set(element.id, size);
+				} else if (
+					previousSize !== undefined &&
+					Math.abs(previousSize - element.fontSizePt) > 0.01 &&
+					!skipBoxResizeRef.current.has(element.id)
+				) {
+					const fitted = layoutCertificateText({
+						text: resolvePreviewText(elementRawText(element)),
+						size: element.fontSizePt,
+						minSize: element.fontSizePt,
+						maxWidth: element.w * PAGE_WIDTH_PT,
+						maxHeight: Number.POSITIVE_INFINITY,
+						maxLines: null,
+						lineHeight: element.lineHeight,
+						ascent,
+						descent,
+						overflow: "ellipsis",
+						measure: measureFor,
+					});
+					const lines = Math.max(1, fitted.lines.length);
+					const heightPt =
+						((lines - 1) * element.lineHeight + ascent + descent) *
+						element.fontSizePt;
+					const bottom = element.y + element.h;
+					const maxHeight =
+						element.anchor === "bottom" ? bottom : 1 - element.y;
+					const nextH = Math.min(
+						maxHeight,
+						Math.max(0.01, heightPt / PAGE_HEIGHT_PT),
+					);
+					const nextY =
+						element.anchor === "bottom"
+							? Math.max(0, bottom - nextH)
+							: element.y;
+					if (
+						Math.abs(nextH - element.h) > 0.001 ||
+						Math.abs(nextY - element.y) > 0.001
+					) {
+						updates.push({
+							id: element.id,
+							h: nextH,
+							y: nextY,
+						});
+					}
 				}
+				if (!modeChanged) {
+					fontSizeRef.current.set(element.id, element.fontSizePt);
+				}
+			} else {
+				fontSizeRef.current.set(element.id, element.fontSizePt);
 			}
+			skipBoxResizeRef.current.delete(element.id);
 			boxModeRef.current.set(element.id, element.boxMode);
 		}
 		if (updates.length > 0) {
@@ -502,7 +563,12 @@ export function CertificateCanvas({
 					const target = draft.elements.find(
 						(item) => item.id === update.id,
 					);
-					if (target) target.fontSizePt = update.size;
+					if (!target) continue;
+					if (update.size !== undefined) {
+						target.fontSizePt = update.size;
+					}
+					if (update.h !== undefined) target.h = update.h;
+					if (update.y !== undefined) target.y = update.y;
 				}
 			}, false);
 		}
@@ -697,6 +763,7 @@ export function CertificateCanvas({
 		if (!id || !origin || !drag.handle) return;
 		const next = resizeRelRect(origin, drag.handle, rawDx, rawDy, 0.02);
 		setGuides([]);
+		if (drag.scaleFont) skipBoxResizeRef.current.add(id);
 		onPatch((draft) => {
 			const target = draft.elements.find((item) => item.id === id);
 			if (!target) return;

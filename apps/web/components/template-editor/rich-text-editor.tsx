@@ -806,12 +806,6 @@ export function RichTextEditor({
 					<RichPreview value={value} labels={labels} />
 				</div>
 			) : null}
-
-			<p className="text-muted-foreground text-xs">
-				Digite <code className="bg-muted rounded px-1">/</code> ou{" "}
-				<code className="bg-muted rounded px-1">{"{{"}</code> para
-				inserir campos.
-			</p>
 		</div>
 	);
 }
