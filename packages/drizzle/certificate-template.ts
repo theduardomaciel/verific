@@ -102,6 +102,11 @@ export const certificateTemplateElementSchema = z.object({
 	lineHeight: z.number().min(0.8).max(3).default(1.3),
 	/** O que fazer quando o texto nao cabe no bloco. */
 	overflow: z.enum(["ellipsis", "shrink"]).default("ellipsis"),
+	/**
+	 * fit = caixa fixa, texto quebra/reduz para caber.
+	 * scale = redimensionar a caixa também escala a fonte.
+	 */
+	boxMode: z.enum(["fit", "scale"]).default("fit"),
 	content: z.string().max(4000).default(""),
 	field: z.string().max(120).optional(),
 	imageUrl: z.string().optional(),

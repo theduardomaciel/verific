@@ -30,6 +30,7 @@ import { getCatalog } from "@verific/fonts/catalog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { NumberField } from "@/components/ui/number-field";
 import {
 	Select,
 	SelectContent,
@@ -86,6 +87,12 @@ const WEIGHT_LABELS: Record<number, string> = {
 	800: "ExtraBold",
 	900: "Black",
 };
+
+const FONT_SIZE_SUGGESTIONS = [
+	8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96,
+];
+const LINE_HEIGHT_SUGGESTIONS = [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 2];
+const MAX_LINES_SUGGESTIONS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24];
 
 const NEUTRAL_TEXT_COLORS = new Set(["#111111", "#000000", "#ffffff"]);
 
@@ -418,6 +425,7 @@ function TemplateForm({
 			maxLines: type === "verification_code" ? 1 : null,
 			lineHeight: 1.3,
 			overflow: "ellipsis",
+			boxMode: "fit",
 			content:
 				type === "text"
 					? "Novo texto do certificado — use {{participant_name}} e **{{workload}}**"
@@ -476,6 +484,7 @@ function TemplateForm({
 				maxLines: 4,
 				lineHeight: 1.3,
 				overflow: "ellipsis",
+				boxMode: "fit",
 				content: DEFAULT_VERIFICATION_MESSAGE,
 				qrCorner: "bottom-right",
 			});
@@ -508,6 +517,7 @@ function TemplateForm({
 				maxLines: 1,
 				lineHeight: 1.3,
 				overflow: "ellipsis",
+				boxMode: "fit",
 				content: "",
 				imageUrl: signature.imageUrl,
 				signatureId: signature.id,
@@ -1612,19 +1622,20 @@ function ElementPanel({
 						/>
 						Código impresso
 					</label>
-					<label className="flex flex-col gap-1 text-sm">
+					<label
+						className="flex flex-col gap-1 text-sm"
+						htmlFor={`qr-size-${element.id}`}
+					>
 						QR (mm)
-						<input
-							type="number"
+						<NumberField
+							id={`qr-size-${element.id}`}
+							value={element.qrSizeMm ?? 15}
 							min={10}
 							max={80}
-							className="border-input bg-background h-9 rounded-md border px-3"
-							value={element.qrSizeMm ?? 15}
-							onChange={(event) =>
-								onChange({
-									qrSizeMm: Number(event.target.value),
-								})
-							}
+							step={1}
+							suggestions={[10, 15, 20, 25, 30, 40, 50, 60]}
+							ariaLabel="tamanho do QR em milímetros"
+							onChange={(qrSizeMm) => onChange({ qrSizeMm })}
 						/>
 					</label>
 					<div className="flex flex-col gap-1 text-sm">
@@ -1716,54 +1727,68 @@ function ElementPanel({
 							}}
 						/>
 					</div>
-					<label className="flex flex-col gap-1 text-sm">
+					<label
+						className="flex flex-col gap-1 text-sm"
+						htmlFor={`font-size-${element.id}`}
+					>
 						Tamanho (pt)
-						<input
-							type="number"
-							min={4}
-							max={144}
-							className="border-input bg-background h-9 rounded-md border px-3"
+						<NumberField
+							id={`font-size-${element.id}`}
 							value={element.fontSizePt}
-							onChange={(event) =>
-								onChange({
-									fontSizePt: Number(event.target.value),
-								})
-							}
-						/>
-					</label>
-					<label className="flex flex-col gap-1 text-sm">
-						Tamanho mínimo (pt)
-						<input
-							type="number"
 							min={4}
 							max={144}
-							className="border-input bg-background h-9 rounded-md border px-3"
-							value={element.minFontSizePt}
-							onChange={(event) =>
+							step={4}
+							suggestions={FONT_SIZE_SUGGESTIONS}
+							ariaLabel="tamanho da fonte em pontos"
+							onChange={(fontSizePt) =>
 								onChange({
-									minFontSizePt: Number(event.target.value),
+									fontSizePt,
+									...(element.minFontSizePt > fontSizePt
+										? { minFontSizePt: fontSizePt }
+										: {}),
 								})
 							}
 						/>
-						<span className="text-muted-foreground text-xs">
-							O ajuste automático reduz até este tamanho antes de
-							aplicar reticências.
-						</span>
 					</label>
-					<label className="flex flex-col gap-1 text-sm">
+					{element.boxMode === "fit" ? (
+						<label
+							className="flex flex-col gap-1 text-sm"
+							htmlFor={`min-font-size-${element.id}`}
+						>
+							Tamanho mínimo (pt)
+							<NumberField
+								id={`min-font-size-${element.id}`}
+								value={element.minFontSizePt}
+								min={4}
+								max={element.fontSizePt}
+								step={2}
+								suggestions={FONT_SIZE_SUGGESTIONS}
+								ariaLabel="tamanho mínimo da fonte"
+								onChange={(minFontSizePt) =>
+									onChange({ minFontSizePt })
+								}
+							/>
+							<span className="text-muted-foreground text-xs">
+								O ajuste automático reduz até este tamanho antes
+								de aplicar reticências.
+							</span>
+						</label>
+					) : null}
+					<label
+						className="flex flex-col gap-1 text-sm"
+						htmlFor={`line-height-${element.id}`}
+					>
 						Altura da linha
-						<input
-							type="number"
+						<NumberField
+							id={`line-height-${element.id}`}
+							value={element.lineHeight}
 							min={0.8}
 							max={3}
-							step={0.05}
-							className="border-input bg-background h-9 rounded-md border px-3"
-							value={element.lineHeight}
-							onChange={(event) =>
-								onChange({
-									lineHeight: Number(event.target.value),
-								})
-							}
+							step={0.1}
+							decimals={2}
+							suggestions={LINE_HEIGHT_SUGGESTIONS}
+							ariaLabel="altura da linha"
+							onChange={(lineHeight) => onChange({ lineHeight })}
 						/>
 					</label>
 					<div className="flex flex-col gap-1 text-sm">
@@ -1799,6 +1824,42 @@ function ElementPanel({
 					</div>
 					<div className="text-muted-foreground text-xs font-medium tracking-wide uppercase sm:col-span-2">
 						Caixa de texto
+					</div>
+					<div className="flex flex-col gap-1 text-sm sm:col-span-2">
+						<Label>Modo da caixa</Label>
+						<Select
+							value={element.boxMode}
+							onValueChange={(value) => {
+								const boxMode = value as "fit" | "scale";
+								onChange({
+									boxMode,
+									...(boxMode === "fit" &&
+									element.minFontSizePt > element.fontSizePt
+										? {
+												minFontSizePt:
+													element.fontSizePt,
+											}
+										: {}),
+								});
+							}}
+						>
+							<SelectTrigger>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="fit">
+									Ajustar o texto à caixa
+								</SelectItem>
+								<SelectItem value="scale">
+									Escalar a fonte com a caixa
+								</SelectItem>
+							</SelectContent>
+						</Select>
+						<span className="text-muted-foreground text-xs">
+							{element.boxMode === "scale"
+								? "Redimensione pelas alças verticais ou cantos para aumentar/diminuir a fonte. O texto que não couber é cortado com reticências."
+								: "O texto quebra e reduz até o tamanho mínimo para caber na caixa."}
+						</span>
 					</div>
 					<div className="flex flex-col gap-1 text-sm">
 						<Label>Alinhamento</Label>
@@ -1839,71 +1900,70 @@ function ElementPanel({
 							</SelectContent>
 						</Select>
 					</div>
-					<div className="flex flex-col gap-1 text-sm">
-						<Label>Máx. linhas</Label>
-						<label className="flex items-center gap-2 text-sm">
-							<input
-								type="checkbox"
-								checked={element.maxLines !== null}
-								onChange={(event) =>
-									onChange({
-										maxLines: event.target.checked
-											? 4
-											: null,
-									})
-								}
-							/>
-							Limitar linhas
-						</label>
-						{element.maxLines !== null ? (
-							<input
-								type="number"
-								min={1}
-								max={1000}
-								className="border-input bg-background h-9 rounded-md border px-3"
-								value={element.maxLines}
-								onChange={(event) =>
-									onChange({
-										maxLines: Math.max(
-											1,
-											Math.min(
-												1000,
-												Number(event.target.value) || 1,
-											),
-										),
-									})
-								}
-							/>
-						) : (
-							<span className="text-muted-foreground text-xs">
-								Sem limite — a altura da caixa decide quantas
-								linhas cabem.
-							</span>
-						)}
-					</div>
-					<div className="flex flex-col gap-1 text-sm">
-						<Label>Quando o texto não cabe</Label>
-						<Select
-							value={element.overflow}
-							onValueChange={(value) =>
-								onChange({
-									overflow: value as "ellipsis" | "shrink",
-								})
-							}
-						>
-							<SelectTrigger>
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="ellipsis">
-									Reticências
-								</SelectItem>
-								<SelectItem value="shrink">
-									Reduzir fonte para caber
-								</SelectItem>
-							</SelectContent>
-						</Select>
-					</div>
+					{element.boxMode === "fit" ? (
+						<>
+							<div className="flex flex-col gap-1 text-sm">
+								<Label>Máx. linhas</Label>
+								<label className="flex items-center gap-2 text-sm">
+									<input
+										type="checkbox"
+										checked={element.maxLines !== null}
+										onChange={(event) =>
+											onChange({
+												maxLines: event.target.checked
+													? 4
+													: null,
+											})
+										}
+									/>
+									Limitar linhas
+								</label>
+								{element.maxLines !== null ? (
+									<NumberField
+										value={element.maxLines}
+										min={1}
+										max={1000}
+										step={1}
+										suggestions={MAX_LINES_SUGGESTIONS}
+										ariaLabel="máximo de linhas"
+										onChange={(maxLines) =>
+											onChange({ maxLines })
+										}
+									/>
+								) : (
+									<span className="text-muted-foreground text-xs">
+										Sem limite — a altura da caixa decide
+										quantas linhas cabem.
+									</span>
+								)}
+							</div>
+							<div className="flex flex-col gap-1 text-sm">
+								<Label>Quando o texto não cabe</Label>
+								<Select
+									value={element.overflow}
+									onValueChange={(value) =>
+										onChange({
+											overflow: value as
+												| "ellipsis"
+												| "shrink",
+										})
+									}
+								>
+									<SelectTrigger>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="ellipsis">
+											Reticências
+										</SelectItem>
+										<SelectItem value="shrink">
+											Reduzir fonte para caber
+										</SelectItem>
+									</SelectContent>
+								</Select>
+							</div>
+						</>
+					) : null}
 				</>
 			) : null}
 		</div>

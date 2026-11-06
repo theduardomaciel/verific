@@ -116,6 +116,9 @@ interface DragState {
 	startY: number;
 	group: RelRect;
 	origins: Map<string, RelRect>;
+	/** Fonte original p/ o modo "escalar com a caixa". */
+	baseFontSizePt?: number;
+	scaleFont?: boolean;
 	pushed: boolean;
 }
 
@@ -214,18 +217,27 @@ function TextBlock({
 		ascent: Math.max(fontMetricsRaw.ascent, boldMetrics.ascent),
 		descent: Math.max(fontMetricsRaw.descent, boldMetrics.descent),
 	};
+	const scaleMode = element.boxMode === "scale";
+	const layoutSize = scaleMode
+		? element.fontSizePt
+		: Math.max(element.minFontSizePt, element.fontSizePt);
+	const layoutMinSize = scaleMode
+		? element.fontSizePt
+		: element.minFontSizePt;
+	const layoutMaxLines = scaleMode ? null : element.maxLines;
+	const layoutOverflow = scaleMode ? "ellipsis" : element.overflow;
 	const layoutAt = (availableWidthPt: number) =>
 		layoutCertificateText({
 			text,
-			size: Math.max(element.minFontSizePt, element.fontSizePt),
-			minSize: element.minFontSizePt,
+			size: layoutSize,
+			minSize: layoutMinSize,
 			maxWidth: availableWidthPt,
 			maxHeight: maxHeightPt,
-			maxLines: element.maxLines,
+			maxLines: layoutMaxLines,
 			lineHeight: element.lineHeight,
 			ascent: fontMetrics.ascent,
 			descent: fontMetrics.descent,
-			overflow: element.overflow,
+			overflow: layoutOverflow,
 			measure: (value, bold, size) =>
 				measure(value, family, bold ? boldWeight : weight, size),
 		});
@@ -470,6 +482,13 @@ export function CertificateCanvas({
 		const group = unionRects([...origins.values()]);
 		if (!group) return;
 		const point = toRel(event.clientX, event.clientY);
+		const scaleFont =
+			mode === "resize" &&
+			element.boxMode === "scale" &&
+			(element.type === "text" ||
+				element.type === "dynamic_field" ||
+				element.type === "verification" ||
+				element.type === "verification_code");
 		dragRef.current = {
 			ids,
 			mode,
@@ -479,6 +498,8 @@ export function CertificateCanvas({
 			startY: point.y,
 			group,
 			origins,
+			baseFontSizePt: element.fontSizePt,
+			scaleFont,
 			pushed: false,
 		};
 	};
@@ -595,6 +616,17 @@ export function CertificateCanvas({
 			target.y = next.y;
 			target.w = next.w;
 			target.h = next.h;
+			if (
+				drag.scaleFont &&
+				drag.baseFontSizePt !== undefined &&
+				origin.h > 1e-6
+			) {
+				const ratio = next.h / origin.h;
+				target.fontSizePt = Math.max(
+					4,
+					Math.min(144, drag.baseFontSizePt * ratio),
+				);
+			}
 		}, pushHistory);
 	};
 

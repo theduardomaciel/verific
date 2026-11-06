@@ -64,13 +64,15 @@ describe("certificate template", () => {
 			elements: [
 				base,
 				{ ...base, id: "e2", maxLines: 23 },
-				{ ...base, id: "e3", maxLines: null },
+				{ ...base, id: "e3", maxLines: null, boxMode: "scale" },
 			],
 		});
 
 		expect(layout.elements[0]?.maxLines).toBeNull();
 		expect(layout.elements[1]?.maxLines).toBe(23);
 		expect(layout.elements[2]?.maxLines).toBeNull();
+		expect(layout.elements[0]?.boxMode).toBe("fit");
+		expect(layout.elements[2]?.boxMode).toBe("scale");
 	});
 
 	it("valida o snapshot mínimo do certificado", () => {

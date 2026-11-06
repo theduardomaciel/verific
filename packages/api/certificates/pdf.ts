@@ -88,6 +88,7 @@ async function drawRichTextBlock(
 		maxLines: number | null;
 		lineHeight?: number;
 		overflow?: "ellipsis" | "shrink";
+		boxMode?: "fit" | "scale";
 		color: string;
 		align: "left" | "center" | "right";
 		anchor: "top" | "bottom";
@@ -119,15 +120,18 @@ async function drawRichTextBlock(
 	};
 	const fitted = layoutCertificateText({
 		text: input.text,
-		size: Math.max(input.minSize, input.size),
-		minSize: input.minSize,
+		size:
+			input.boxMode === "scale"
+				? input.size
+				: Math.max(input.minSize, input.size),
+		minSize: input.boxMode === "scale" ? input.size : input.minSize,
 		maxWidth: input.rect.width,
 		maxHeight: input.rect.height,
-		maxLines: input.maxLines,
+		maxLines: input.boxMode === "scale" ? null : input.maxLines,
 		lineHeight: input.lineHeight,
 		ascent: metrics.ascent,
 		descent: metrics.descent,
-		overflow: input.overflow,
+		overflow: input.boxMode === "scale" ? "ellipsis" : input.overflow,
 		measure,
 	});
 	const lineHeight = fitted.size * fitted.lineHeight;
@@ -343,6 +347,7 @@ async function measureBlock(input: {
 	maxLines: number | null;
 	lineHeight?: number;
 	overflow?: "ellipsis" | "shrink";
+	boxMode?: "fit" | "scale";
 }): Promise<boolean> {
 	const family = input.family.trim() || "Poppins";
 	const normal = await getMeasureFont(family, input.weight);
@@ -354,15 +359,18 @@ async function measureBlock(input: {
 	const boldMetrics = verticalMetrics(bold);
 	const fitted = layoutCertificateText({
 		text: input.text,
-		size: Math.max(input.minSize, input.size),
-		minSize: input.minSize,
+		size:
+			input.boxMode === "scale"
+				? input.size
+				: Math.max(input.minSize, input.size),
+		minSize: input.boxMode === "scale" ? input.size : input.minSize,
 		maxWidth: input.maxWidth,
 		maxHeight: input.maxHeight,
-		maxLines: input.maxLines,
+		maxLines: input.boxMode === "scale" ? null : input.maxLines,
 		lineHeight: input.lineHeight,
 		ascent: Math.max(normalMetrics.ascent, boldMetrics.ascent),
 		descent: Math.max(normalMetrics.descent, boldMetrics.descent),
-		overflow: input.overflow,
+		overflow: input.boxMode === "scale" ? "ellipsis" : input.overflow,
 		measure: (text, isBold, size) =>
 			(isBold ? bold : normal).widthOfTextAtSize(text, size),
 	});
@@ -419,6 +427,7 @@ export async function preflightCertificateLayout(input: {
 							maxLines: element.maxLines,
 							lineHeight: element.lineHeight,
 							overflow: element.overflow,
+							boxMode: element.boxMode,
 						})
 					: false;
 				results.push({ elementId: element.id, truncated });
@@ -448,6 +457,7 @@ export async function preflightCertificateLayout(input: {
 				maxLines: element.maxLines,
 				lineHeight: element.lineHeight,
 				overflow: element.overflow,
+				boxMode: element.boxMode,
 			});
 			results.push({ elementId: element.id, truncated });
 		} catch {
@@ -558,6 +568,7 @@ export async function renderCertificatePdf(input: {
 					maxLines: element.maxLines,
 					lineHeight: element.lineHeight,
 					overflow: element.overflow,
+					boxMode: element.boxMode,
 					color: element.color,
 					align: element.align,
 					anchor: "top",
@@ -649,6 +660,7 @@ export async function renderCertificatePdf(input: {
 			maxLines: element.maxLines,
 			lineHeight: element.lineHeight,
 			overflow: element.overflow,
+			boxMode: element.boxMode,
 			color: element.color,
 			align: element.align,
 			anchor: element.anchor,
