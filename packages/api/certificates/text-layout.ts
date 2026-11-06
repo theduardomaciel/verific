@@ -8,12 +8,15 @@
  * `maxWidth` (pt no renderer, pt também na prévia) e `size` é o tamanho da
  * fonte nessa mesma unidade.
  *
- * Sintaxe suportada: `**negrito**` e quebras de linha explícitas (`\n`).
+ * Sintaxe suportada: `**negrito**`, `__sublinhado__`, `~~riscado~~` e
+ * quebras de linha explícitas (`\n`).
  */
 
 export interface RichRun {
 	text: string;
 	bold: boolean;
+	underline?: boolean;
+	strike?: boolean;
 }
 
 export interface LaidOutRun extends RichRun {
@@ -71,19 +74,84 @@ export const CERTIFICATE_WIDTH_SAFETY_PT = 0.75;
 export const CERTIFICATE_FALLBACK_ASCENT = 1;
 export const CERTIFICATE_FALLBACK_DESCENT = 0.25;
 
-/** Separa `**negrito**` em runs. */
-export function parseBoldRuns(text: string): RichRun[] {
-	return text
-		.split("**")
-		.map((part, index) => ({ text: part, bold: index % 2 === 1 }))
-		.filter((run) => run.text.length > 0);
+type InlineFlags = Pick<RichRun, "bold" | "underline" | "strike">;
+
+const INLINE_MARKERS = [
+	{ token: "**", flag: "bold" },
+	{ token: "__", flag: "underline" },
+	{ token: "~~", flag: "strike" },
+] as const;
+
+function emptyFlags(): InlineFlags {
+	return { bold: false, underline: false, strike: false };
+}
+
+/**
+ * Parser simples de marcações inline. Suporta aninhamento (`**a __b__**`),
+ * marcadores sem fechamento viram texto literal e a formatação é aplicada
+ * por run — mantendo o texto puro serializável no layout.
+ */
+function parseInline(text: string, flags: InlineFlags): RichRun[] {
+	let opening: {
+		token: string;
+		flag: keyof InlineFlags;
+		index: number;
+	} | null = null;
+	for (const marker of INLINE_MARKERS) {
+		const index = text.indexOf(marker.token);
+		if (index < 0) continue;
+		if (!opening || index < opening.index) {
+			opening = { ...marker, index };
+		}
+	}
+	if (!opening) {
+		return text.length > 0 ? [{ text, ...flags }] : [];
+	}
+	const closeIndex = text.indexOf(
+		opening.token,
+		opening.index + opening.token.length,
+	);
+	if (closeIndex < 0) {
+		// Marcador sem par: mantém o token como texto e segue procurando.
+		const literal = text.slice(0, opening.index + opening.token.length);
+		const rest = text.slice(opening.index + opening.token.length);
+		return [
+			...(literal ? [{ text: literal, ...flags }] : []),
+			...parseInline(rest, flags),
+		];
+	}
+	const before = text.slice(0, opening.index);
+	const inner = text.slice(opening.index + opening.token.length, closeIndex);
+	const after = text.slice(closeIndex + opening.token.length);
+	const innerFlags: InlineFlags = { ...flags, [opening.flag]: true };
+	return [
+		...(before ? [{ text: before, ...flags }] : []),
+		...parseInline(inner, innerFlags),
+		...parseInline(after, flags),
+	];
+}
+
+/** Separa negrito, sublinhado e riscado em runs. */
+export function parseRichRuns(text: string): RichRun[] {
+	return parseInline(text, emptyFlags());
+}
+
+/** @deprecated use `parseRichRuns`. */
+export const parseBoldRuns = parseRichRuns;
+
+function sameStyle(a: RichRun, b: RichRun): boolean {
+	return (
+		a.bold === b.bold &&
+		Boolean(a.underline) === Boolean(b.underline) &&
+		Boolean(a.strike) === Boolean(b.strike)
+	);
 }
 
 function mergeRuns(runs: LaidOutRun[]): LaidOutRun[] {
 	const merged: LaidOutRun[] = [];
 	for (const run of runs) {
 		const last = merged[merged.length - 1];
-		if (last && last.bold === run.bold) {
+		if (last && sameStyle(last, run)) {
 			last.text += run.text;
 			last.width += run.width;
 		} else {
@@ -96,13 +164,22 @@ function mergeRuns(runs: LaidOutRun[]): LaidOutRun[] {
 interface Word {
 	text: string;
 	bold: boolean;
+	underline: boolean;
+	strike: boolean;
 }
 
 function wordsOfParagraph(paragraph: string): Word[] {
 	const words: Word[] = [];
-	for (const run of parseBoldRuns(paragraph)) {
+	for (const run of parseRichRuns(paragraph)) {
 		for (const piece of run.text.split(/\s+/)) {
-			if (piece.length > 0) words.push({ text: piece, bold: run.bold });
+			if (piece.length > 0) {
+				words.push({
+					text: piece,
+					bold: run.bold,
+					underline: Boolean(run.underline),
+					strike: Boolean(run.strike),
+				});
+			}
 		}
 	}
 	return words;
@@ -169,7 +246,13 @@ function wrapParagraph(
 				if (index < parts.length - 1) {
 					lines.push({
 						runs: [
-							{ text: part, bold: word.bold, width: partWidth },
+							{
+								text: part,
+								bold: word.bold,
+								underline: word.underline,
+								strike: word.strike,
+								width: partWidth,
+							},
 						],
 						width: partWidth,
 					});
@@ -177,6 +260,8 @@ function wrapParagraph(
 					current.push({
 						text: part,
 						bold: word.bold,
+						underline: word.underline,
+						strike: word.strike,
 						width: partWidth,
 					});
 					currentWidth = partWidth;
@@ -190,15 +275,23 @@ function wrapParagraph(
 			pushLine();
 		}
 		if (current.length > 0) {
-			const lastBold = current[current.length - 1]?.bold ?? false;
+			const last = current[current.length - 1];
 			current.push({
 				text: " ",
-				bold: lastBold,
+				bold: last?.bold ?? false,
+				underline: last?.underline ?? false,
+				strike: last?.strike ?? false,
 				width: spaceWidth,
 			});
 			currentWidth += spaceWidth;
 		}
-		current.push({ text: word.text, bold: word.bold, width });
+		current.push({
+			text: word.text,
+			bold: word.bold,
+			underline: word.underline,
+			strike: word.strike,
+			width,
+		});
 		currentWidth += width;
 	}
 	pushLine();
@@ -247,7 +340,16 @@ function ellipsizeLine(line: RichLine, input: TextLayoutInput): RichLine {
 	const width =
 		trimmed.reduce((total, run) => total + run.width, 0) + ellipsisWidth;
 	return {
-		runs: [...trimmed, { text: "…", bold: false, width: ellipsisWidth }],
+		runs: [
+			...trimmed,
+			{
+				text: "…",
+				bold: false,
+				underline: false,
+				strike: false,
+				width: ellipsisWidth,
+			},
+		],
 		width,
 	};
 }
@@ -330,7 +432,13 @@ export function layoutCertificateText(
 			if (last.width + ellipsisWidth <= maxWidth + 1e-6) {
 				last.runs = [
 					...last.runs,
-					{ text: "…", bold: false, width: ellipsisWidth },
+					{
+						text: "…",
+						bold: false,
+						underline: false,
+						strike: false,
+						width: ellipsisWidth,
+					},
 				];
 				last.width += ellipsisWidth;
 			} else {

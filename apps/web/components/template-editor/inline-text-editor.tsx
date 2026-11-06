@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 
-import { Bold, Check } from "lucide-react";
+import { Bold, Check, Strikethrough, Underline } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -127,14 +127,18 @@ export function InlineTextEditor({
 		onChange(next);
 	};
 
-	const toggleBold = () => {
+	const toggleStyle = (command: "bold" | "underline" | "strikeThrough") => {
 		const editor = editorRef.current;
 		if (!editor) return;
 		editor.focus();
 		document.execCommand("styleWithCSS", false, "false");
-		document.execCommand("bold", false);
+		document.execCommand(command, false);
 		emitChange();
 	};
+
+	const toggleBold = () => toggleStyle("bold");
+	const toggleUnderline = () => toggleStyle("underline");
+	const toggleStrike = () => toggleStyle("strikeThrough");
 
 	return (
 		<div
@@ -158,6 +162,36 @@ export function InlineTextEditor({
 					onClick={toggleBold}
 				>
 					<Bold className="size-3.5" />
+				</Button>
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					className="h-6 px-1.5"
+					aria-label="Sublinhado"
+					title="Sublinhado (Ctrl+U)"
+					onPointerDown={(event) => {
+						event.preventDefault();
+						event.stopPropagation();
+					}}
+					onClick={toggleUnderline}
+				>
+					<Underline className="size-3.5" />
+				</Button>
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					className="h-6 px-1.5"
+					aria-label="Riscado"
+					title="Riscado (Ctrl+Shift+X)"
+					onPointerDown={(event) => {
+						event.preventDefault();
+						event.stopPropagation();
+					}}
+					onClick={toggleStrike}
+				>
+					<Strikethrough className="size-3.5" />
 				</Button>
 				<Button
 					type="button"
@@ -204,6 +238,23 @@ export function InlineTextEditor({
 					) {
 						event.preventDefault();
 						toggleBold();
+						return;
+					}
+					if (
+						(event.metaKey || event.ctrlKey) &&
+						event.key.toLowerCase() === "u"
+					) {
+						event.preventDefault();
+						toggleUnderline();
+						return;
+					}
+					if (
+						(event.metaKey || event.ctrlKey) &&
+						event.shiftKey &&
+						event.key.toLowerCase() === "x"
+					) {
+						event.preventDefault();
+						toggleStrike();
 						return;
 					}
 					if (event.key === "Escape") {

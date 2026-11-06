@@ -73,6 +73,7 @@ describe("certificate template", () => {
 		expect(layout.elements[2]?.maxLines).toBeNull();
 		expect(layout.elements[0]?.boxMode).toBe("fit");
 		expect(layout.elements[2]?.boxMode).toBe("scale");
+		expect(layout.elements[0]?.locked).toBe(false);
 	});
 
 	it("valida o snapshot mínimo do certificado", () => {

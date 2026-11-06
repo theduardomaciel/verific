@@ -2,9 +2,14 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Minus, Plus } from "lucide-react";
+import { ChevronDown, Minus, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@/components/ui/popover";
 
 import { cn } from "@/lib/utils";
 
@@ -62,9 +67,9 @@ export function NumberField({
 }: NumberFieldProps) {
 	const generatedId = useId();
 	const inputId = id ?? generatedId;
-	const listId = `${inputId}-suggestions`;
 	const focusedRef = useRef(false);
 	const [draft, setDraft] = useState(() => format(value, decimals));
+	const [suggestionsOpen, setSuggestionsOpen] = useState(false);
 
 	useEffect(() => {
 		if (!focusedRef.current) setDraft(format(value, decimals));
@@ -122,7 +127,6 @@ export function NumberField({
 				type="text"
 				inputMode="decimal"
 				id={inputId}
-				list={suggestions?.length ? listId : undefined}
 				value={draft}
 				disabled={disabled}
 				aria-label={ariaLabel}
@@ -163,11 +167,57 @@ export function NumberField({
 				<Plus className="size-4" />
 			</Button>
 			{suggestions?.length ? (
-				<datalist id={listId}>
-					{suggestions.map((suggestion) => (
-						<option key={suggestion} value={suggestion} />
-					))}
-				</datalist>
+				<Popover
+					open={suggestionsOpen}
+					onOpenChange={setSuggestionsOpen}
+				>
+					<PopoverTrigger asChild>
+						<Button
+							type="button"
+							variant="outline"
+							size="icon"
+							className="size-9 shrink-0"
+							aria-label={`Sugestões${ariaLabel ? ` para ${ariaLabel}` : ""}`}
+							title="Sugestões"
+							disabled={disabled}
+						>
+							<ChevronDown className="size-4" />
+						</Button>
+					</PopoverTrigger>
+					<PopoverContent className="w-44 p-1" align="end">
+						<div className="grid grid-cols-3 gap-1">
+							{suggestions.map((suggestion) => {
+								const normalized = clamp(
+									round(suggestion, decimals),
+									min,
+									max,
+								);
+								return (
+									<Button
+										key={suggestion}
+										type="button"
+										size="sm"
+										variant={
+											normalized === value
+												? "secondary"
+												: "ghost"
+										}
+										className="h-8 justify-center tabular-nums"
+										onClick={() => {
+											setDraft(
+												format(normalized, decimals),
+											);
+											emit(normalized);
+											setSuggestionsOpen(false);
+										}}
+									>
+										{format(suggestion, decimals)}
+									</Button>
+								);
+							})}
+						</div>
+					</PopoverContent>
+				</Popover>
 			) : null}
 		</div>
 	);

@@ -315,14 +315,25 @@ function TextBlock({
 							fill={element.color}
 							xmlSpace="preserve"
 						>
-							{line.runs.map((run, runIndex) => (
-								<tspan
-									key={runIndex}
-									fontWeight={run.bold ? boldWeight : weight}
-								>
-									{run.text}
-								</tspan>
-							))}
+							{line.runs.map((run, runIndex) => {
+								const decoration = [
+									run.underline ? "underline" : "",
+									run.strike ? "line-through" : "",
+								]
+									.filter(Boolean)
+									.join(" ");
+								return (
+									<tspan
+										key={runIndex}
+										fontWeight={
+											run.bold ? boldWeight : weight
+										}
+										textDecoration={decoration || undefined}
+									>
+										{run.text}
+									</tspan>
+								);
+							})}
 						</text>
 					</g>
 				);
@@ -467,6 +478,10 @@ export function CertificateCanvas({
 		}
 		const element = layout.elements.find((item) => item.id === id);
 		if (!element) return;
+		if (element.locked) {
+			if (!selectedIds.includes(id)) onSelect(id, false);
+			return;
+		}
 		svgRef.current?.focus({ preventScroll: true });
 		const ids =
 			mode === "resize"
@@ -474,10 +489,19 @@ export function CertificateCanvas({
 				: selectedIds.includes(id)
 					? selectedIds
 					: [id];
+		const lockedIds = new Set(
+			layout.elements
+				.filter((item) => item.locked)
+				.map((item) => item.id),
+		);
+		const movableIds = ids.filter((itemId) => !lockedIds.has(itemId));
+		if (movableIds.length === 0) return;
 		if (!selectedIds.includes(id)) onSelect(id, false);
 		const origins = new Map<string, RelRect>();
 		for (const item of layout.elements) {
-			if (ids.includes(item.id)) origins.set(item.id, rectOf(item));
+			if (movableIds.includes(item.id)) {
+				origins.set(item.id, rectOf(item));
+			}
 		}
 		const group = unionRects([...origins.values()]);
 		if (!group) return;
@@ -490,7 +514,7 @@ export function CertificateCanvas({
 				element.type === "verification" ||
 				element.type === "verification_code");
 		dragRef.current = {
-			ids,
+			ids: movableIds,
 			mode,
 			handle,
 			pointerId: event.pointerId,
@@ -687,7 +711,13 @@ export function CertificateCanvas({
 		else if (event.key === "ArrowDown") dy = step;
 		else return;
 		event.preventDefault();
-		const ids = selectedIds;
+		const lockedIds = new Set(
+			layout.elements
+				.filter((item) => item.locked)
+				.map((item) => item.id),
+		);
+		const ids = selectedIds.filter((id) => !lockedIds.has(id));
+		if (ids.length === 0) return;
 		onPatch((draft) => {
 			for (const id of ids) {
 				const target = draft.elements.find((item) => item.id === id);
@@ -755,11 +785,11 @@ export function CertificateCanvas({
 		return (
 			<g
 				key={`hit-${element.id}`}
-				style={{ cursor: "move" }}
+				style={{ cursor: element.locked ? "default" : "move" }}
 				onPointerDown={(event) => begin(event, element.id, "move")}
 				onDoubleClick={(event) => {
 					event.stopPropagation();
-					onEditText?.(element.id);
+					if (!element.locked) onEditText?.(element.id);
 				}}
 				onContextMenu={(event) => {
 					onContextMenu?.(event, element.id);
@@ -804,6 +834,7 @@ export function CertificateCanvas({
 		};
 		const clip = `url(#cert-clip-${index})`;
 		const hidden = editingId === element.id;
+		if (!element.enabled) return null;
 
 		if (element.type === "image") {
 			return element.imageUrl ? (
