@@ -175,7 +175,7 @@ const BUILTIN_FIELDS: CertificateField[] = [
 	{ key: "activity_title", label: "Título da atividade", group: "Atividade" },
 	{ key: "activity_type", label: "Tipo da atividade", group: "Atividade" },
 	{ key: "activity_date", label: "Data da atividade", group: "Atividade" },
-	{ key: "activities", label: "Atividades (títulos)", group: "Atividade" },
+	{ key: "activities", label: "Atividades", group: "Atividade" },
 	{ key: "code", label: "Código", group: "Verificação" },
 	{
 		key: "verification_url",
@@ -185,19 +185,19 @@ const BUILTIN_FIELDS: CertificateField[] = [
 	{ key: "issue_date", label: "Data de emissão", group: "Verificação" },
 	{
 		key: "do_da",
-		label: "do/da (concordância)",
+		label: "do/da",
 		group: "Concordância",
 		plainTextOnly: true,
 	},
 	{
 		key: "no_na",
-		label: "no/na (concordância)",
+		label: "no/na",
 		group: "Concordância",
 		plainTextOnly: true,
 	},
 	{
 		key: "realizado",
-		label: "realizado/realizada (concordância)",
+		label: "realizado/realizada",
 		group: "Concordância",
 		plainTextOnly: true,
 	},
