@@ -1,5 +1,8 @@
 "use client";
 
+import { IMAGE_PURPOSES, type UploadContentType } from "@verific/api/uploads";
+
+/** Finalidades otimizadas (redimensionadas e recodificadas no cliente). */
 export type ImagePurpose =
 	| "event-logo"
 	| "event-logo-wide"
@@ -13,48 +16,16 @@ export interface ProcessedImage {
 	blob: Blob;
 	width: number;
 	height: number;
-	contentType: "image/png" | "image/webp";
+	contentType: UploadContentType;
 }
 
-const PURPOSE_MAX: Record<ImagePurpose, { w: number; h: number }> = {
-	"event-logo": { w: 512, h: 512 },
-	"event-logo-wide": { w: 768, h: 384 },
-	"event-cover": { w: 1920, h: 1080 },
-	"event-thumbnail": { w: 1200, h: 630 },
-	speaker: { w: 512, h: 512 },
-	"activity-banner": { w: 1600, h: 900 },
-};
-
-/**
- * Finalidades cujo arquivo armazenado deve ser quadrado: o canvas é
- * estendido com fundo transparente (`contain` centralizado) em vez de
- * apenas limitado ao máximo. Vale para o logo do evento — o slot é
- * "Logo quadrada" e o favicon/ícones consomem o arquivo cru, então um
- * envio horizontal ficava esticado na aba do navegador.
- */
-const PURPOSE_SQUARE: Record<ImagePurpose, boolean> = {
-	"event-logo": true,
-	"event-logo-wide": false,
-	"event-cover": false,
-	"event-thumbnail": false,
-	speaker: false,
-	"activity-banner": false,
-};
-
-/**
- * Finalidades codificadas como PNG (lossless, alpha preservado). O e-mail de
- * confirmação usa o arquivo armazenado direto: o proxy do Gmail recomprime
- * WebP com perdas e achata o alpha (caixa preta, pixelização) e o Outlook
- * desktop não renderiza WebP. As demais finalidades continuam em WebP.
- */
-const PURPOSE_PNG: Record<ImagePurpose, boolean> = {
-	"event-logo": true,
-	"event-logo-wide": true,
-	"event-cover": false,
-	"event-thumbnail": false,
-	speaker: false,
-	"activity-banner": false,
-};
+function configFor(purpose: ImagePurpose) {
+	const config = IMAGE_PURPOSES[purpose];
+	if (config.kind !== "optimized") {
+		throw new Error("Finalidade de imagem inválida.");
+	}
+	return config;
+}
 
 const WEBP_QUALITY = 0.82;
 
@@ -96,7 +67,7 @@ async function fileToBitmap(file: File | Blob): Promise<ImageBitmap> {
 
 function canvasToBlob(
 	canvas: HTMLCanvasElement,
-	type: "image/png" | "image/webp",
+	type: EncodedImageType,
 	quality?: number,
 ): Promise<Blob> {
 	return new Promise((resolve, reject) => {
@@ -109,6 +80,135 @@ function canvasToBlob(
 			quality,
 		);
 	});
+}
+
+export type EncodedImageType = "image/png" | "image/jpeg" | "image/webp";
+
+export interface EncodedImage<T extends EncodedImageType = EncodedImageType> {
+	blob: Blob;
+	width: number;
+	height: number;
+	contentType: T;
+}
+
+const BUDGET_QUALITIES = [0.9, 0.82, 0.72, 0.62, 0.52, 0.42, 0.32, 0.25];
+const BUDGET_SCALE_STEP = 0.82;
+const BUDGET_MAX_STEPS = 10;
+
+/**
+ * Codifica um canvas tentando caber num teto de bytes. Para PNG só há
+ * redução de dimensões; para WebP/JPEG percorre qualidades e, se ainda
+ * passar, reduz a escala e repete. Retorna `null` se não houver como caber.
+ */
+export async function encodeCanvasUnderBudget<T extends EncodedImageType>(
+	source: HTMLCanvasElement,
+	input: {
+		maxBytes: number;
+		types: readonly T[];
+		qualities?: readonly number[];
+		minSide?: number;
+	},
+): Promise<EncodedImage<T> | null> {
+	const qualities = input.qualities ?? BUDGET_QUALITIES;
+	const minSide = input.minSide ?? 64;
+	let scale = 1;
+
+	for (let step = 0; step < BUDGET_MAX_STEPS; step += 1) {
+		const width = Math.max(1, Math.round(source.width * scale));
+		const height = Math.max(1, Math.round(source.height * scale));
+		if (Math.min(width, height) < minSide) break;
+
+		let canvas = source;
+		if (scale !== 1) {
+			const scaled = document.createElement("canvas");
+			scaled.width = width;
+			scaled.height = height;
+			const ctx = scaled.getContext("2d");
+			if (!ctx) break;
+			ctx.imageSmoothingQuality = "high";
+			ctx.drawImage(source, 0, 0, width, height);
+			canvas = scaled;
+		}
+
+		for (const type of input.types) {
+			if (type === "image/png") {
+				const blob = await canvasToBlob(canvas, "image/png");
+				if (blob.size <= input.maxBytes) {
+					return { blob, width, height, contentType: type };
+				}
+				continue;
+			}
+			for (const quality of qualities) {
+				const blob = await canvasToBlob(canvas, type, quality);
+				if (blob.size <= input.maxBytes) {
+					return { blob, width, height, contentType: type };
+				}
+			}
+		}
+
+		scale *= BUDGET_SCALE_STEP;
+	}
+
+	return null;
+}
+
+async function bitmapHasAlpha(bitmap: ImageBitmap): Promise<boolean> {
+	const canvas = document.createElement("canvas");
+	canvas.width = Math.max(1, Math.min(64, bitmap.width));
+	canvas.height = Math.max(1, Math.min(64, bitmap.height));
+	const ctx = canvas.getContext("2d", { willReadFrequently: true });
+	if (!ctx) return true;
+	ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+	const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+	for (let index = 3; index < data.length; index += 4) {
+		if ((data[index] ?? 255) < 250) return true;
+	}
+	return false;
+}
+
+/**
+ * Reduz uma imagem (PNG/JPEG) para caber num teto de bytes.
+ * `auto` preserva a transparência de PNGs; imagens opacas viram JPEG.
+ */
+export async function compressImageToBudget(
+	source: File | Blob,
+	input: {
+		maxBytes: number;
+		mode: "png" | "jpeg" | "auto";
+		minSide?: number;
+	},
+): Promise<EncodedImage<"image/png" | "image/jpeg"> | null> {
+	const bitmap = await fileToBitmap(source);
+	try {
+		const canvas = document.createElement("canvas");
+		canvas.width = bitmap.width;
+		canvas.height = bitmap.height;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) return null;
+		ctx.imageSmoothingQuality = "high";
+		ctx.drawImage(bitmap, 0, 0);
+
+		let types: ("image/png" | "image/jpeg")[];
+		if (input.mode === "png") {
+			types = ["image/png"];
+		} else if (input.mode === "jpeg") {
+			types = ["image/jpeg"];
+		} else if (source.type === "image/png") {
+			types = (await bitmapHasAlpha(bitmap))
+				? ["image/png"]
+				: ["image/jpeg", "image/png"];
+		} else {
+			types = ["image/jpeg"];
+		}
+
+		return await encodeCanvasUnderBudget(canvas, {
+			maxBytes: input.maxBytes,
+			types,
+			minSide: input.minSide ?? 256,
+		});
+	} finally {
+		bitmap.close?.();
+	}
 }
 
 /**
@@ -144,13 +244,18 @@ export async function processImageFile(
 	if (!file.type.startsWith("image/")) {
 		throw new Error("Selecione um arquivo de imagem.");
 	}
-	const max = PURPOSE_MAX[purpose]!;
+	const config = configFor(purpose);
 	const bitmap = await fileToBitmap(file);
-	const { w, h } = fit(bitmap.width, bitmap.height, max.w, max.h);
+	const { w, h } = fit(
+		bitmap.width,
+		bitmap.height,
+		config.maxWidth,
+		config.maxHeight,
+	);
 	const side = Math.max(w, h);
 	const canvas = document.createElement("canvas");
-	canvas.width = PURPOSE_SQUARE[purpose] ? side : w;
-	canvas.height = PURPOSE_SQUARE[purpose] ? side : h;
+	canvas.width = config.square ? side : w;
+	canvas.height = config.square ? side : h;
 	const ctx = canvas.getContext("2d")!;
 	ctx.imageSmoothingQuality = "high";
 	ctx.drawImage(
@@ -161,16 +266,51 @@ export async function processImageFile(
 		h,
 	);
 	bitmap.close?.();
-	const encoded = PURPOSE_PNG[purpose]
-		? await encodePngOrFallback(canvas)
-		: {
-				blob: await canvasToBlob(canvas, "image/webp", WEBP_QUALITY),
-				contentType: "image/webp" as const,
-			};
+	const encoded =
+		config.outputMime[0] === "image/png"
+			? await encodePngOrFallback(canvas)
+			: {
+					blob: await canvasToBlob(
+						canvas,
+						"image/webp",
+						WEBP_QUALITY,
+					),
+					contentType: "image/webp" as const,
+				};
+
+	let blob = encoded.blob;
+	let contentType = encoded.contentType;
+	let width = canvas.width;
+	let height = canvas.height;
+
+	// O servidor só aceita o arquivo se ele couber no teto da finalidade.
+	// Se a primeira codificação passou, recodifica com menos qualidade
+	// (e, se preciso, menos dimensões) em vez de devolver erro.
+	if (blob.size > config.maxBytes) {
+		const types: UploadContentType[] =
+			config.outputMime[0] === "image/png"
+				? ["image/png", "image/webp"]
+				: ["image/webp"];
+		const fitted = await encodeCanvasUnderBudget(canvas, {
+			maxBytes: config.maxBytes,
+			types,
+			minSide: 64,
+		});
+		if (!fitted) {
+			throw new Error(
+				`Não foi possível reduzir a imagem para ${Math.round(config.maxBytes / 1024)} KB.`,
+			);
+		}
+		blob = fitted.blob;
+		contentType = fitted.contentType;
+		width = fitted.width;
+		height = fitted.height;
+	}
+
 	return {
-		blob: encoded.blob,
-		width: canvas.width,
-		height: canvas.height,
-		contentType: encoded.contentType,
+		blob,
+		width,
+		height,
+		contentType,
 	};
 }

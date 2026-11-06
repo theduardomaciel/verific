@@ -82,6 +82,7 @@ export function buildStarterCertificateLayout(input: {
 		version: 1 as const,
 		page: { size: "a4" as const, orientation: "landscape" as const },
 		artworkUrl: "",
+		artworkName: "",
 		artworkPixels: null,
 		elements: [
 			{

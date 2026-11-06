@@ -11,6 +11,7 @@ function layout(
 		version: 1,
 		page: { size: "a4", orientation: "landscape" },
 		artworkUrl: "",
+		artworkName: "",
 		artworkPixels: null,
 		elements: [
 			{
@@ -45,9 +46,9 @@ describe("certificateWarnings", () => {
 		const warnings = certificateWarnings({
 			layout: layout({ elements: [] }),
 		});
-		expect(warnings.some((warning) => warning.includes("verificação"))).toBe(
-			true,
-		);
+		expect(
+			warnings.some((warning) => warning.includes("verificação")),
+		).toBe(true);
 	});
 
 	it("alerta QR pequeno e arte em baixa resolução", () => {

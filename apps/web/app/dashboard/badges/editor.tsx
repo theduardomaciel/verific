@@ -33,6 +33,8 @@ import {
 	type BadgeLayout,
 } from "@verific/document-editor";
 
+import { ArtworkUpload } from "@/components/ui/artwork-upload";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -218,7 +220,6 @@ export function BadgeEditor({
 
 	const utils = trpc.useUtils();
 	const saveMutation = trpc.saveLayout.useMutation();
-	const uploadMutation = trpc.requestImageUpload.useMutation();
 
 	const draftRef = useRef(draft);
 	const commit = (next: BadgeLayout) => {
@@ -605,95 +606,66 @@ export function BadgeEditor({
 			.catch(() => null);
 	}, [draft.artworkUrl, draft.artworkKind]);
 
-	const uploadArtwork = async (file: File) => {
-		try {
-			let blob: Blob = file;
-			let kind: "png" | "jpg" | "pdf" = "png";
-			if (
-				file.type === "image/svg+xml" ||
-				file.name.toLowerCase().endsWith(".svg")
-			) {
-				// Rasteriza o SVG a ≥300dpi na largura do crachá.
-				const url = URL.createObjectURL(file);
-				try {
-					const img = new Image();
-					img.src = url;
-					await img.decode();
-					const scale = draft.badgeW / 25.4 / (img.width / 300);
-					const w = Math.max(1, Math.round(img.width * scale));
-					const h = Math.max(1, Math.round(img.height * scale));
-					const canvas = document.createElement("canvas");
-					canvas.width = w;
-					canvas.height = h;
-					const g = canvas.getContext("2d");
-					if (!g) throw new Error("Canvas indisponível.");
-					g.drawImage(img, 0, 0, w, h);
-					blob = await new Promise<Blob>((resolve, reject) =>
-						canvas.toBlob(
-							(b) =>
-								b
-									? resolve(b)
-									: reject(new Error("Falha ao rasterizar.")),
-							"image/png",
-						),
-					);
-				} finally {
-					URL.revokeObjectURL(url);
-				}
-				kind = "png";
-			} else if (
-				file.type === "image/jpeg" ||
-				file.name.toLowerCase().match(/\.jpe?g$/)
-			) {
-				kind = "jpg";
-			} else if (file.type === "image/png") {
-				kind = "png";
-			} else if (
-				file.type === "application/pdf" ||
-				file.name.toLowerCase().endsWith(".pdf")
-			) {
-				kind = "pdf";
-			} else {
-				throw new Error("Envie PNG, JPG, SVG ou PDF.");
+	const processArtwork = async (file: File) => {
+		let blob: Blob = file;
+		let kind: "png" | "jpg" | "pdf" = "png";
+		let pixels: { w: number; h: number } | null = null;
+		const name = file.name.toLowerCase();
+		if (file.type === "image/svg+xml" || name.endsWith(".svg")) {
+			// Rasteriza o SVG a ≥300dpi na largura do crachá.
+			const url = URL.createObjectURL(file);
+			try {
+				const img = new Image();
+				img.src = url;
+				await img.decode();
+				const scale = draft.badgeW / 25.4 / (img.width / 300);
+				const w = Math.max(1, Math.round(img.width * scale));
+				const h = Math.max(1, Math.round(img.height * scale));
+				const canvas = document.createElement("canvas");
+				canvas.width = w;
+				canvas.height = h;
+				const g = canvas.getContext("2d");
+				if (!g) throw new Error("Canvas indisponível.");
+				g.drawImage(img, 0, 0, w, h);
+				blob = await new Promise<Blob>((resolve, reject) =>
+					canvas.toBlob(
+						(b) =>
+							b
+								? resolve(b)
+								: reject(new Error("Falha ao rasterizar.")),
+						"image/png",
+					),
+				);
+				pixels = { w, h };
+			} finally {
+				URL.revokeObjectURL(url);
 			}
-			const contentType =
-				kind === "pdf"
-					? "application/pdf"
-					: kind === "jpg"
-						? "image/jpeg"
-						: "image/png";
-			const { uploadUrl, publicUrl } = await uploadMutation.mutateAsync({
-				purpose: "badge-artwork",
-				projectId,
-				contentType,
-				contentLength: blob.size,
-			});
-			const put = await fetch(uploadUrl, { method: "PUT", body: blob });
-			if (!put.ok) throw new Error(`Upload falhou (HTTP ${put.status}).`);
-
-			// A arte anterior é apagada pelo servidor ao salvar o layout
-			patch((d) => {
-				d.artworkUrl = publicUrl;
-				d.artworkKind = kind;
-				d.artworkPixels = null;
-			});
-
-			if (kind !== "pdf") {
-				const probe = new Image();
-				probe.src = publicUrl;
-				await probe.decode().catch(() => null);
-				if (probe.naturalWidth > 0) {
-					setArtworkPixels(
-						probe.naturalWidth,
-						probe.naturalHeight,
-						true,
-					);
-				}
-			}
-			toast.success("Arte enviada.");
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Falha no upload.");
+			kind = "png";
+		} else if (file.type === "image/jpeg" || name.match(/\.jpe?g$/)) {
+			kind = "jpg";
+		} else if (file.type === "image/png") {
+			kind = "png";
+		} else if (file.type === "application/pdf" || name.endsWith(".pdf")) {
+			kind = "pdf";
+		} else {
+			throw new Error("Envie PNG, JPG, SVG ou PDF.");
 		}
+		const contentType =
+			kind === "pdf"
+				? "application/pdf"
+				: kind === "jpg"
+					? "image/jpeg"
+					: "image/png";
+		if (kind !== "pdf" && !pixels) {
+			try {
+				const bitmap = await createImageBitmap(blob);
+				pixels = { w: bitmap.width, h: bitmap.height };
+				bitmap.close();
+			} catch {
+				pixels = null;
+			}
+		}
+		return { blob, contentType, kind, pixels };
 	};
 
 	// Compute bound field IDs from the current draft layout
@@ -886,10 +858,9 @@ export function BadgeEditor({
 									</div>
 								</SelectionContextMenu>
 								<p className="text-muted-foreground mt-2 text-xs">
-									Arraste para mover/redimensionar. Arraste
-									no vazio para selecionar vários; Shift
-									adiciona à seleção. Setas movem 1mm (Shift:
-									5mm).
+									Arraste para mover/redimensionar. Arraste no
+									vazio para selecionar vários; Shift adiciona
+									à seleção. Setas movem 1mm (Shift: 5mm).
 								</p>
 							</CardContent>
 						</Card>
@@ -1462,33 +1433,59 @@ export function BadgeEditor({
 							/>
 							Manter proporção da arte
 						</label>
-						<div className="flex flex-col gap-1 text-xs">
-							<span className="text-muted-foreground">
-								Arte (PNG, JPG, SVG ou PDF)
+						<div className="flex flex-col gap-1">
+							<span className="text-muted-foreground text-xs">
+								Arte do crachá
 							</span>
-							<Input
-								type="file"
-								accept=".png,.jpg,.jpeg,.svg,.pdf"
-								onChange={(e) => {
-									const f = e.target.files?.[0];
-									if (f) void uploadArtwork(f);
-									e.target.value = "";
+							<ArtworkUpload
+								projectId={projectId}
+								purpose="badge-artwork"
+								value={draft.artworkUrl}
+								name={draft.artworkName}
+								kind={draft.artworkKind}
+								pixels={draft.artworkPixels}
+								hint="SVG é rasterizado a 300 dpi na largura do crachá."
+								quality={
+									draft.artworkPixels &&
+									(draft.artworkKind === "png" ||
+										draft.artworkKind === "jpg") ? (
+										isLowResolution(
+											draft.artworkPixels.w,
+											draft.badgeW,
+										) ? (
+											<Badge variant="warning">
+												Baixa resolução
+											</Badge>
+										) : (
+											<Badge variant="secondary">
+												300 dpi
+											</Badge>
+										)
+									) : null
+								}
+								processFile={processArtwork}
+								onUploaded={({
+									url,
+									fileName,
+									kind,
+									pixels,
+								}) => {
+									patch((d) => {
+										d.artworkUrl = url;
+										d.artworkKind = kind;
+										d.artworkPixels = pixels;
+										d.artworkName = fileName;
+									}, true);
+									toast.success("Arte enviada.");
+								}}
+								onRemove={() => {
+									patch((d) => {
+										d.artworkUrl = "";
+										d.artworkPixels = null;
+										d.artworkName = "";
+									}, true);
 								}}
 							/>
-							{draft.artworkUrl ? (
-								<Button
-									size="sm"
-									variant="outline"
-									onClick={() => {
-										patch((d) => {
-											d.artworkUrl = "";
-											d.artworkPixels = null;
-										}, true);
-									}}
-								>
-									Remover arte
-								</Button>
-							) : null}
 						</div>
 					</CollapsibleCard>
 

@@ -137,6 +137,7 @@ export const certificateTemplateLayoutSchema = z.object({
 		})
 		.default({ size: "a4", orientation: "landscape" }),
 	artworkUrl: z.string().default(""),
+	artworkName: z.string().max(200).default(""),
 	artworkPixels: z
 		.object({
 			w: z.number().int().positive(),
