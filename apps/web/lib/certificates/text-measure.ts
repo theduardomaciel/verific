@@ -209,6 +209,11 @@ export async function loadCertificateMeasure(
 		),
 		ensureFont("Poppins", 400).catch(() => undefined),
 	]);
+	if (typeof document !== "undefined" && document.fonts?.ready) {
+		// Garante que a conferência final (SVG) enxergue as mesmas faces
+		// que o canvas acabou de registrar.
+		await document.fonts.ready;
+	}
 	// Medição com o motor do navegador (canvas 2D + FontFace carregada): é
 	// o que o SVG realmente renderiza, então a quebra de linhas da prévia
 	// acompanha o que se vê — sem cortes nem buracos entre runs. O PDF usa
