@@ -827,7 +827,7 @@ export function BadgeCanvas({
 					<text
 						x={abs.x + px(4)}
 						y={abs.y + px(14)}
-						fontSize={px(11)}
+						fontSize={`${px(11)}px`}
 						fill="#475569"
 						pointerEvents="none"
 					>
@@ -892,7 +892,7 @@ export function BadgeCanvas({
 						x={W / 2}
 						y={H / 2}
 						textAnchor="middle"
-						fontSize={4}
+						fontSize="4px"
 						fill="#64748b"
 					>
 						Arte PDF
@@ -906,7 +906,7 @@ export function BadgeCanvas({
 						x={W / 2}
 						y={3.6}
 						textAnchor="middle"
-						fontSize={2.8}
+						fontSize="2.8px"
 						fontWeight={700}
 						fill="#000"
 					>
@@ -1025,7 +1025,7 @@ export function BadgeCanvas({
 				<text
 					x={F.x + px(7)}
 					y={tabY + tabH / 2}
-					fontSize={tabFont}
+					fontSize={`${tabFont}px`}
 					fontWeight={600}
 					fill="#fff"
 					dominantBaseline="central"
@@ -1059,7 +1059,7 @@ export function BadgeCanvas({
 						<text
 							x={chip.x + px(6)}
 							y={chip.y + tabH / 2}
-							fontSize={tabFont}
+							fontSize={`${tabFont}px`}
 							fontWeight={600}
 							fill="#fff"
 							dominantBaseline="central"

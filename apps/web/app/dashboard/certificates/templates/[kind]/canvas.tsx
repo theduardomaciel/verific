@@ -59,6 +59,54 @@ const SAMPLE_URL = "https://verific.app.br/validar/ABCDEFGHJKLM";
  */
 const CLIP_SAFETY = 0.75 / PAGE_WIDTH_PT;
 
+/**
+ * Firefox/Zen quantiza `font-size` de SVG para 1/60 de unidade (1 app
+ * unit). Neste viewBox, fontes pequenas eram arredondadas para ~14pt e
+ * pintadas fora do tamanho ajustado. Para evitar isso, o texto é pintado
+ * em um múltiplo exato de 1/60 e o grupo aplica a escala final.
+ */
+const SVG_FONT_UNITS_PER_USER = 60;
+
+function svgFontBase(fontSize: number): {
+	base: number;
+	scale: number;
+} {
+	const units = Math.max(1, Math.round(fontSize * SVG_FONT_UNITS_PER_USER));
+	const base = units / SVG_FONT_UNITS_PER_USER;
+	return { base, scale: fontSize / base };
+}
+
+function ScaledSvgText({
+	x,
+	y,
+	fontSize,
+	children,
+	...props
+}: React.SVGProps<SVGTextElement> & {
+	x: number;
+	y: number;
+	fontSize: number;
+}) {
+	const { base, scale } = svgFontBase(fontSize);
+	const scaled = Math.abs(scale - 1) > 1e-4;
+	return (
+		<g
+			transform={
+				scaled ? `translate(${x} ${y}) scale(${scale})` : undefined
+			}
+		>
+			<text
+				x={scaled ? 0 : x}
+				y={scaled ? 0 : y}
+				fontSize={`${base.toFixed(8)}px`}
+				{...props}
+			>
+				{children}
+			</text>
+		</g>
+	);
+}
+
 interface DragState {
 	ids: string[];
 	mode: "move" | "resize";
@@ -235,25 +283,36 @@ function TextBlock({
 							? Math.max(0, box.w - lineWidth)
 							: 0);
 				const y = firstBaseline + lineIndex * lineHeight;
+				const { base: baseFontSize, scale: textScale } =
+					svgFontBase(fontSize);
+				const scaled = Math.abs(textScale - 1) > 1e-4;
 				return (
-					<text
+					<g
 						key={lineIndex}
-						x={x0}
-						y={y}
-						fontFamily={family}
-						fontSize={fontSize}
-						fill={element.color}
-						xmlSpace="preserve"
+						transform={
+							scaled
+								? `translate(${x0} ${y}) scale(${textScale})`
+								: undefined
+						}
 					>
-						{line.runs.map((run, runIndex) => (
-							<tspan
-								key={runIndex}
-								fontWeight={run.bold ? boldWeight : weight}
-							>
-								{run.text}
-							</tspan>
-						))}
-					</text>
+						<text
+							x={scaled ? 0 : x0}
+							y={scaled ? 0 : y}
+							fontFamily={family}
+							fontSize={`${baseFontSize.toFixed(8)}px`}
+							fill={element.color}
+							xmlSpace="preserve"
+						>
+							{line.runs.map((run, runIndex) => (
+								<tspan
+									key={runIndex}
+									fontWeight={run.bold ? boldWeight : weight}
+								>
+									{run.text}
+								</tspan>
+							))}
+						</text>
+					</g>
 				);
 			})}
 			{fitted.truncated ? (
@@ -725,7 +784,7 @@ export function CertificateCanvas({
 					preserveAspectRatio="none"
 				/>
 			) : (
-				<text
+				<ScaledSvgText
 					x={box.x + box.w / 2}
 					y={box.y + box.h / 2}
 					textAnchor="middle"
@@ -733,7 +792,7 @@ export function CertificateCanvas({
 					fill="#475569"
 				>
 					Imagem
-				</text>
+				</ScaledSvgText>
 			);
 		}
 
@@ -787,6 +846,16 @@ export function CertificateCanvas({
 			const messageX = qrOnLeft
 				? box.x + qrSide + gapPt / PAGE_WIDTH_PT
 				: box.x;
+			const codeFontSize = size / PAGE_WIDTH_PT;
+			const { base: codeBaseFontSize, scale: codeFontScale } =
+				svgFontBase(codeFontSize);
+			const codeScaled = Math.abs(codeFontScale - 1) > 1e-4;
+			const codeAnchorX =
+				element.align === "center"
+					? messageX + codeWidth / 2
+					: element.align === "right"
+						? messageX + codeWidth
+						: messageX;
 			return (
 				<g clipPath={clip}>
 					{showQr ? (
@@ -818,29 +887,31 @@ export function CertificateCanvas({
 						/>
 					) : null}
 					{!hidden && (element.showCode ?? true) ? (
-						<text
-							x={
-								element.align === "center"
-									? messageX + codeWidth / 2
-									: element.align === "right"
-										? messageX + codeWidth
-										: messageX
+						<g
+							transform={
+								codeScaled
+									? `translate(${codeAnchorX} ${codeY}) scale(${codeFontScale})`
+									: undefined
 							}
-							y={codeY}
-							textAnchor={
-								element.align === "center"
-									? "middle"
-									: element.align === "right"
-										? "end"
-										: "start"
-							}
-							fontFamily={element.family || "Poppins"}
-							fontWeight={element.weight >= 600 ? 700 : 400}
-							fontSize={size / PAGE_WIDTH_PT}
-							fill={element.color}
 						>
-							ABCD-EFGH-JKLM
-						</text>
+							<text
+								x={codeScaled ? 0 : codeAnchorX}
+								y={codeScaled ? 0 : codeY}
+								textAnchor={
+									element.align === "center"
+										? "middle"
+										: element.align === "right"
+											? "end"
+											: "start"
+								}
+								fontFamily={element.family || "Poppins"}
+								fontWeight={element.weight >= 600 ? 700 : 400}
+								fontSize={`${codeBaseFontSize.toFixed(8)}px`}
+								fill={element.color}
+							>
+								ABCD-EFGH-JKLM
+							</text>
+						</g>
 					) : null}
 				</g>
 			);
@@ -914,7 +985,7 @@ export function CertificateCanvas({
 						height={1 / ASPECT}
 						fill="#f1f5f9"
 					/>
-					<text
+					<ScaledSvgText
 						x={0.5}
 						y={0.5 / ASPECT}
 						textAnchor="middle"
@@ -922,10 +993,10 @@ export function CertificateCanvas({
 						fill="#64748b"
 					>
 						Arte em PDF — use “Gerar amostra” para ver o resultado
-					</text>
+					</ScaledSvgText>
 				</>
 			) : (
-				<text
+				<ScaledSvgText
 					x={0.5}
 					y={0.5 / ASPECT}
 					textAnchor="middle"
@@ -933,7 +1004,7 @@ export function CertificateCanvas({
 					fill="#64748b"
 				>
 					Envie a arte de fundo para começar
-				</text>
+				</ScaledSvgText>
 			)}
 			<g>{gridLines}</g>
 
@@ -1073,7 +1144,7 @@ export function CertificateCanvas({
 			) : null}
 
 			{measureError ? (
-				<text
+				<ScaledSvgText
 					x={0.5}
 					y={1 / ASPECT - 0.01}
 					textAnchor="middle"
@@ -1081,9 +1152,9 @@ export function CertificateCanvas({
 					fill="#b91c1c"
 				>
 					Falha ao carregar fontes: {measureError}
-				</text>
+				</ScaledSvgText>
 			) : !measure ? (
-				<text
+				<ScaledSvgText
 					x={0.5}
 					y={1 / ASPECT - 0.01}
 					textAnchor="middle"
@@ -1091,7 +1162,7 @@ export function CertificateCanvas({
 					fill="#64748b"
 				>
 					Carregando fontes…
-				</text>
+				</ScaledSvgText>
 			) : null}
 		</svg>
 	);
