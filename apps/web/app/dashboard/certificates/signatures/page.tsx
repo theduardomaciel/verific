@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
-
 import Link from "next/link";
+import { useState } from "react";
 
 import { toast } from "sonner";
 
@@ -62,7 +61,8 @@ export default function SignaturesPage() {
 				body: file,
 				headers: { "Content-Type": "image/png" },
 			});
-			if (!response.ok) throw new Error(`Upload falhou (${response.status}).`);
+			if (!response.ok)
+				throw new Error(`Upload falhou (${response.status}).`);
 			await create.mutateAsync({
 				projectId,
 				name: name.trim(),
@@ -114,7 +114,10 @@ export default function SignaturesPage() {
 							setFile(event.target.files?.[0] ?? null)
 						}
 					/>
-					<Button onClick={() => void handleCreate()} disabled={create.isPending}>
+					<Button
+						onClick={() => void handleCreate()}
+						disabled={create.isPending}
+					>
 						{create.isPending ? "Salvando…" : "Salvar"}
 					</Button>
 				</CardContent>
@@ -147,7 +150,7 @@ export default function SignaturesPage() {
 							</div>
 							<Button
 								size="sm"
-								variant="outline"
+								variant="destructive"
 								onClick={() =>
 									remove.mutate({ signatureId: signature.id })
 								}
