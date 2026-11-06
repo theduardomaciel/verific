@@ -48,6 +48,12 @@ const HANDLES: { key: ResizeHandle; fx: number; fy: number; cursor: string }[] =
 
 const SAMPLE_URL = "https://verific.app.br/validar/ABCDEFGHJKLM";
 
+/**
+ * Folga do recorte do QR, em unidades do viewBox. Cobre o antialiasing
+ * das bordas do código sem deixá-lo invadir elementos vizinhos.
+ */
+const CLIP_SAFETY = 0.75 / PAGE_WIDTH_PT;
+
 interface DragState {
 	ids: string[];
 	mode: "move" | "resize";
@@ -147,6 +153,14 @@ function TextBlock({
 	const weight = element.weight;
 	const boldWeight = Math.max(700, Math.min(900, weight + 300));
 	const family = element.family.trim() || "Poppins";
+	const fontMetricsRaw = measure.metrics(family, weight);
+	const boldMetrics = measure.metrics(family, boldWeight);
+	// Runs em negrito podem ter tinta mais alta/baixa; usa o envelope das
+	// duas variantes para que nenhuma linha seja cortada.
+	const fontMetrics = {
+		ascent: Math.max(fontMetricsRaw.ascent, boldMetrics.ascent),
+		descent: Math.max(fontMetricsRaw.descent, boldMetrics.descent),
+	};
 	const fitted = layoutCertificateText({
 		text,
 		size: Math.max(element.minFontSizePt, element.fontSizePt),
@@ -155,22 +169,23 @@ function TextBlock({
 		maxHeight: maxHeightPt,
 		maxLines: element.maxLines,
 		lineHeight: element.lineHeight,
+		ascent: fontMetrics.ascent,
+		descent: fontMetrics.descent,
 		overflow: element.overflow,
 		measure: (value, bold, size) =>
 			measure(value, family, bold ? boldWeight : weight, size),
 	});
 	const fontSize = fitted.size / PAGE_WIDTH_PT;
 	const lineHeight = (fitted.size * fitted.lineHeight) / PAGE_WIDTH_PT;
+	const ascent = (fontMetrics.ascent * fitted.size) / PAGE_WIDTH_PT;
+	const descent = (fontMetrics.descent * fitted.size) / PAGE_WIDTH_PT;
 	const firstBaseline =
 		anchor === "bottom"
 			? box.y +
 				box.h -
-				(fitted.size * 0.25 +
-					Math.max(0, fitted.lines.length - 1) *
-						fitted.size *
-						fitted.lineHeight) /
-					PAGE_WIDTH_PT
-			: box.y + fontSize;
+				descent -
+				Math.max(0, fitted.lines.length - 1) * lineHeight
+			: box.y + ascent;
 
 	return (
 		<>
@@ -737,14 +752,16 @@ export function CertificateCanvas({
 				? box.x + qrSide + gapPt / PAGE_WIDTH_PT
 				: box.x;
 			return (
-				<g clipPath={clip}>
+				<g>
 					{showQr ? (
-						<QrPattern
-							x={qrX}
-							y={qrY}
-							size={qrSide}
-							payload={SAMPLE_URL}
-						/>
+						<g clipPath={clip}>
+							<QrPattern
+								x={qrX}
+								y={qrY}
+								size={qrSide}
+								payload={SAMPLE_URL}
+							/>
+						</g>
 					) : null}
 					{!hidden && measure && message ? (
 						<TextBlock
@@ -797,7 +814,7 @@ export function CertificateCanvas({
 
 		if (hidden) return null;
 		return measure ? (
-			<g clipPath={clip}>
+			<g>
 				<TextBlock
 					element={element}
 					text={resolvePreviewText(elementRawText(element))}
@@ -834,10 +851,10 @@ export function CertificateCanvas({
 				{layout.elements.map((element, index) => (
 					<clipPath key={element.id} id={`cert-clip-${index}`}>
 						<rect
-							x={element.x}
-							y={toViewY(element.y)}
-							width={element.w}
-							height={toViewHeight(element.h)}
+							x={element.x - CLIP_SAFETY}
+							y={toViewY(element.y) - CLIP_SAFETY}
+							width={element.w + CLIP_SAFETY * 2}
+							height={toViewHeight(element.h) + CLIP_SAFETY * 2}
 						/>
 					</clipPath>
 				))}

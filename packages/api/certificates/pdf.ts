@@ -22,7 +22,11 @@ import {
 	formatDateRangePhrase,
 	formatWorkloadMinutes,
 } from "./format";
-import { layoutCertificateText } from "./text-layout";
+import {
+	CERTIFICATE_FALLBACK_ASCENT,
+	CERTIFICATE_FALLBACK_DESCENT,
+	layoutCertificateText,
+} from "./text-layout";
 
 const loader = new FontLoader(
 	createMemoryFontStore(),
@@ -35,6 +39,43 @@ function hexToRgb(hex: string) {
 		Number.parseInt(hex.slice(3, 5), 16) / 255,
 		Number.parseInt(hex.slice(5, 7), 16) / 255,
 	);
+}
+
+interface PdfMeasureFont {
+	widthOfTextAtSize(text: string, size: number): number;
+	descriptor?: { ascent: number; descent: number } | null;
+}
+
+/**
+ * Métricas verticais do descriptor do PDF (normalizado para 1000 unidades
+ * por em). O fallback reproduz o comportamento antigo quando a fonte não
+ * expõe o descriptor.
+ */
+function verticalMetrics(font: PdfMeasureFont): {
+	ascent: number;
+	descent: number;
+} {
+	const descriptor = font.descriptor;
+	if (!descriptor) {
+		return {
+			ascent: CERTIFICATE_FALLBACK_ASCENT,
+			descent: CERTIFICATE_FALLBACK_DESCENT,
+		};
+	}
+	const ascent = descriptor.ascent / 1000;
+	const descent = -descriptor.descent / 1000;
+	if (
+		!Number.isFinite(ascent) ||
+		!Number.isFinite(descent) ||
+		ascent <= 0 ||
+		descent < 0
+	) {
+		return {
+			ascent: CERTIFICATE_FALLBACK_ASCENT,
+			descent: CERTIFICATE_FALLBACK_DESCENT,
+		};
+	}
+	return { ascent, descent };
 }
 
 async function drawRichTextBlock(
@@ -68,6 +109,14 @@ async function drawRichTextBlock(
 	);
 	const measure = (text: string, bold: boolean, size: number) =>
 		measureText(text, bold ? boldFont : normalFont, size);
+	const normalMetrics = verticalMetrics(
+		normalFont as unknown as PdfMeasureFont,
+	);
+	const boldMetrics = verticalMetrics(boldFont as unknown as PdfMeasureFont);
+	const metrics = {
+		ascent: Math.max(normalMetrics.ascent, boldMetrics.ascent),
+		descent: Math.max(normalMetrics.descent, boldMetrics.descent),
+	};
 	const fitted = layoutCertificateText({
 		text: input.text,
 		size: Math.max(input.minSize, input.size),
@@ -76,16 +125,21 @@ async function drawRichTextBlock(
 		maxHeight: input.rect.height,
 		maxLines: input.maxLines,
 		lineHeight: input.lineHeight,
+		ascent: metrics.ascent,
+		descent: metrics.descent,
 		overflow: input.overflow,
 		measure,
 	});
 	const lineHeight = fitted.size * fitted.lineHeight;
+	// No PDF o eixo Y cresce para cima e `rect.y` é a base da caixa. A
+	// primeira linha (mais alta) começa em `top - ascent`; no anchor
+	// "bottom" a última linha fica com a descendente encostada na base.
 	const firstBaseline =
 		input.anchor === "bottom"
 			? input.rect.y +
-				fitted.size * 0.25 +
+				metrics.descent * fitted.size +
 				Math.max(0, fitted.lines.length - 1) * lineHeight
-			: input.rect.y + input.rect.height - fitted.size;
+			: input.rect.y + input.rect.height - metrics.ascent * fitted.size;
 
 	fitted.lines.forEach((line, index) => {
 		const lineWidth = line.runs.reduce(
@@ -264,19 +318,16 @@ async function drawBackground(
  * corresponde ao PDF final, sem aproxima��es.
  */
 const measureDocument = PDF.create();
-const measureFonts = new Map<
-	string,
-	{ widthOfTextAtSize(text: string, size: number): number }
->();
+const measureFonts = new Map<string, PdfMeasureFont>();
 
 async function getMeasureFont(family: string, weight: number) {
 	const key = `${family.toLowerCase()}@${weight}`;
 	const cached = measureFonts.get(key);
 	if (cached) return cached;
 	const bytes = await loader.getFontBytes(family, weight);
-	const font = (await measureDocument.embedFont(bytes)) as unknown as {
-		widthOfTextAtSize(text: string, size: number): number;
-	};
+	const font = (await measureDocument.embedFont(
+		bytes,
+	)) as unknown as PdfMeasureFont;
 	measureFonts.set(key, font);
 	return font;
 }
@@ -299,6 +350,8 @@ async function measureBlock(input: {
 		family,
 		Math.max(700, Math.min(900, input.weight + 300)),
 	);
+	const normalMetrics = verticalMetrics(normal);
+	const boldMetrics = verticalMetrics(bold);
 	const fitted = layoutCertificateText({
 		text: input.text,
 		size: Math.max(input.minSize, input.size),
@@ -307,6 +360,8 @@ async function measureBlock(input: {
 		maxHeight: input.maxHeight,
 		maxLines: input.maxLines,
 		lineHeight: input.lineHeight,
+		ascent: Math.max(normalMetrics.ascent, boldMetrics.ascent),
+		descent: Math.max(normalMetrics.descent, boldMetrics.descent),
 		overflow: input.overflow,
 		measure: (text, isBold, size) =>
 			(isBold ? bold : normal).widthOfTextAtSize(text, size),

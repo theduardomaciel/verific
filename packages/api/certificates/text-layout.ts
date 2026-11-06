@@ -38,6 +38,14 @@ export interface TextLayoutInput {
 	maxLines: number;
 	/** Multiplicador de altura de linha. Padrão: 1.3 (mesmo do PDF). */
 	lineHeight?: number;
+	/**
+	 * Métricas verticais da fonte, em múltiplos de `size` (1 = um em).
+	 * Quando informadas, a altura do bloco inclui a tinta real da primeira
+	 * e da última linha (`ascent + descent`) em vez de contar apenas
+	 * `lineHeight`, evitando que o SVG corte acentos e descendentes.
+	 */
+	ascent?: number;
+	descent?: number;
 	/** Margem horizontal de segurança, na unidade de maxWidth. */
 	widthSafety?: number;
 	/** "ellipsis" para no mínimo e corta; "shrink" reduz até o piso. */
@@ -59,6 +67,9 @@ export const CERTIFICATE_LINE_HEIGHT = 1.3;
 export const CERTIFICATE_MIN_SHRINK_PT = 4;
 /** Folga horizontal para evitar corte de antialiasing no SVG/PDF. */
 export const CERTIFICATE_WIDTH_SAFETY_PT = 0.75;
+/** Métricas verticais de fallback (sem acesso à fonte real). */
+export const CERTIFICATE_FALLBACK_ASCENT = 1;
+export const CERTIFICATE_FALLBACK_DESCENT = 0.25;
 
 /** Separa `**negrito**` em runs. */
 export function parseBoldRuns(text: string): RichRun[] {
@@ -256,8 +267,23 @@ export function layoutCertificateText(
 		input.maxWidth - (input.widthSafety ?? CERTIFICATE_WIDTH_SAFETY_PT),
 	);
 	const effective: TextLayoutInput = { ...input, maxWidth };
+	const hasMetrics =
+		Number.isFinite(input.ascent) &&
+		Number.isFinite(input.descent) &&
+		(input.ascent ?? 0) + (input.descent ?? 0) > 0;
+	const ascent = hasMetrics ? Math.max(0, input.ascent!) : 0;
+	const descent = hasMetrics ? Math.max(0, input.descent!) : 0;
+	/**
+	 * Altura ocupada por `lineCount` linhas. Sem métricas, mantém o
+	 * comportamento histórico (`lineCount * lineHeight`). Com métricas, a
+	 * primeira linha contribui com `ascent` e a última com `descent`, e as
+	 * demais apenas com o espaçamento `lineHeight`.
+	 */
 	const heightFor = (lineCount: number, size: number) =>
-		lineCount * size * lineHeight;
+		hasMetrics
+			? (Math.max(0, lineCount - 1) * lineHeight + ascent + descent) *
+				size
+			: lineCount * size * lineHeight;
 	const shrinkFloor =
 		input.overflow === "shrink"
 			? Math.min(input.minSize, CERTIFICATE_MIN_SHRINK_PT)

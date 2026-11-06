@@ -175,4 +175,51 @@ describe("layoutCertificateText", () => {
 		expect(result.lines[0]?.runs[0]?.text).toBe("Primeira linha");
 		expect(result.lines[1]?.runs[0]?.text).toBe("Segunda linha");
 	});
+
+	it("inclui ascent/descent da fonte na altura de uma linha", () => {
+		const base = {
+			text: "Uma linha",
+			size: 20,
+			minSize: 8,
+			maxWidth: 500,
+			maxHeight: 27,
+			maxLines: 1,
+			lineHeight: 1.3,
+			measure,
+		};
+		// Sem métricas: 1 * 20 * 1.3 = 26pt, cabe em 27pt.
+		expect(layoutCertificateText(base).size).toBe(20);
+		// Com métricas: (1.05 + 0.35) * 20 = 28pt, precisa reduzir.
+		const withMetrics = layoutCertificateText({
+			...base,
+			ascent: 1.05,
+			descent: 0.35,
+		});
+		expect(withMetrics.size).toBeLessThan(20);
+		expect(withMetrics.size).toBeGreaterThan(18);
+		expect(withMetrics.size).toBeLessThanOrEqual(27 / 1.4);
+	});
+
+	it("inclui ascent/descent apenas nas pontas do bloco de várias linhas", () => {
+		const base = {
+			text: "Primeira linha\nSegunda linha",
+			size: 10,
+			minSize: 8,
+			maxWidth: 500,
+			maxHeight: 24,
+			maxLines: 2,
+			lineHeight: 1.2,
+			measure,
+		};
+		// Sem métricas: 2 * 10 * 1.2 = 24pt, cabe exatamente.
+		expect(layoutCertificateText(base).size).toBe(10);
+		// Com métricas: (1 * 1.2 + 1.05 + 0.35) * 10 = 26pt.
+		const withMetrics = layoutCertificateText({
+			...base,
+			ascent: 1.05,
+			descent: 0.35,
+		});
+		expect(withMetrics.size).toBeLessThan(10);
+		expect(withMetrics.lines).toHaveLength(2);
+	});
 });
