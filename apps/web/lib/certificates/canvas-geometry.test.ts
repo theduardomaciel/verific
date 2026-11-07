@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_VERIFICATION_MESSAGE } from "@verific/drizzle/certificate-template";
 
 import {
+	CERT_ASPECT,
 	CERT_PAD,
 	CERT_PAGE_WIDTH_PT,
 	certificateOverlayGeometry,
 	elementRawText,
+	toViewUnits,
 } from "./canvas-geometry";
 
 const base = {
@@ -57,6 +59,14 @@ describe("elementRawText", () => {
 				field: "participant_name",
 			}),
 		).toBe("{{participant_name}}");
+	});
+});
+
+describe("toViewUnits", () => {
+	it("converte frações de página para unidades do viewBox", () => {
+		expect(toViewUnits(0)).toBe(0);
+		expect(toViewUnits(1)).toBeCloseTo(1 / CERT_ASPECT);
+		expect(toViewUnits(CERT_ASPECT)).toBeCloseTo(1);
 	});
 });
 

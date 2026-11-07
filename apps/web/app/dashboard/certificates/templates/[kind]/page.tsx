@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { alignRects, fitView, type AlignAxis } from "@verific/document-editor";
+import { alignRects, type AlignAxis } from "@verific/document-editor";
 import {
 	DEFAULT_VERIFICATION_MESSAGE,
 	parseCertificateTemplateLayout,
@@ -53,7 +53,6 @@ import { useDashboard } from "@/components/dashboard/dashboard-context";
 import { FontFamilyPicker } from "@/components/fonts/font-family-picker";
 import { ColorPicker } from "@/components/pickers/color-picker";
 import { certificateWarnings } from "@/components/template-editor/certificate-warnings";
-import { InlineTextEditor } from "@/components/template-editor/inline-text-editor";
 import { KeybindingsDialog } from "@/components/template-editor/keybindings-dialog";
 import { MultiSelectionPanel } from "@/components/template-editor/multi-selection-panel";
 import { RichTextEditor } from "@/components/template-editor/rich-text-editor";
@@ -65,14 +64,11 @@ import { useEditorSelection } from "@/components/template-editor/use-editor-sele
 import { useEditorShortcuts } from "@/components/template-editor/use-editor-shortcuts";
 import { useHistoryDraft } from "@/components/template-editor/use-history-draft";
 
-import {
-	CERT_PAD,
-	certificateOverlayGeometry,
-} from "@/lib/certificates/canvas-geometry";
 import { trpc } from "@/lib/trpc/react";
 import { cn } from "@/lib/utils";
 
 import { CertificateCanvas } from "./canvas";
+import { SelectionActionsOverlay } from "./selection-actions-overlay";
 
 type Kind = "participant" | "monitor" | "speaker";
 
@@ -284,7 +280,6 @@ function TemplateForm({
 	const artworkDarkRef = useRef<boolean | null>(null);
 	const [duplicateSource, setDuplicateSource] = useState("");
 	const [editingId, setEditingId] = useState<string | null>(null);
-	const [canvasView, setCanvasView] = useState(() => fitView(CERT_PAD));
 	const revisionRef = useRef(0);
 
 	const fieldOptions = trpc.getCertificateFieldOptions.useQuery({
@@ -727,12 +722,6 @@ function TemplateForm({
 						(item.type === "text" || item.type === "verification"),
 				) ?? null)
 			: null;
-	const overlayGeometry = editingElement
-		? certificateOverlayGeometry(editingElement, canvasView)
-		: null;
-	const selectedGeometry = selected
-		? certificateOverlayGeometry(selected, canvasView)
-		: null;
 
 	const allFields = useMemo<CertificateField[]>(() => {
 		const custom: CertificateField[] = (
@@ -1094,184 +1083,69 @@ function TemplateForm({
 								onDuplicate={duplicateSelection}
 								onRemove={deleteSelection}
 							>
-								<div
-									className="relative"
-									style={{ containerType: "inline-size" }}
+								<CertificateCanvas
+									layout={layout}
+									selectedIds={selectedIds}
+									onSelect={selection.select}
+									onSelectMany={selection.set}
+									onContextMenu={selectForContextMenu}
+									onEditText={(id) => {
+										const element = layout.elements.find(
+											(item) => item.id === id,
+										);
+										if (
+											element &&
+											!element.locked &&
+											(element.type === "text" ||
+												element.type === "verification")
+										) {
+											selection.set([id]);
+											setEditingId(id);
+										}
+									}}
+									editingId={editingId}
+									onPatch={(fn, pushHistory) => {
+										patch(fn, pushHistory ?? false);
+										touch();
+									}}
+									showGrid={showGrid}
 								>
-									<CertificateCanvas
-										layout={layout}
-										selectedIds={selectedIds}
-										onSelect={selection.select}
-										onSelectMany={selection.set}
-										onContextMenu={selectForContextMenu}
-										onEditText={(id) => {
-											const element =
-												layout.elements.find(
-													(item) => item.id === id,
-												);
-											if (
-												element &&
-												!element.locked &&
-												(element.type === "text" ||
-													element.type ===
-														"verification")
-											) {
-												selection.set([id]);
-												setEditingId(id);
-											}
-										}}
-										editingId={editingId}
-										onPatch={(fn, pushHistory) => {
-											patch(fn, pushHistory ?? false);
-											touch();
-										}}
-										showGrid={showGrid}
-										view={canvasView}
-										onViewChange={setCanvasView}
+									<SelectionActionsOverlay
+										selected={selected ?? null}
+										editingElement={editingElement}
+										placeholders={allFields}
+										onToggleEnabled={(element) =>
+											updateElement(element.id, {
+												enabled: !element.enabled,
+											})
+										}
+										onToggleLocked={(element) =>
+											updateElement(element.id, {
+												locked: !element.locked,
+											})
+										}
+										onRemove={(element) =>
+											removeElement(element.id)
+										}
+										onTextChange={(
+											element,
+											value,
+											options,
+										) =>
+											updateElement(
+												element.id,
+												element.type === "text"
+													? { content: value }
+													: { message: value },
+												true,
+												options?.historyBoundary,
+											)
+										}
+										onCloseEditing={() =>
+											setEditingId(null)
+										}
 									/>
-									{selected &&
-									selectedGeometry &&
-									!editingElement ? (
-										<div
-											className="bg-background/95 absolute z-20 flex items-center gap-0.5 rounded-md border p-1 shadow-md"
-											style={{
-												left: `calc(${selectedGeometry.left} + ${selectedGeometry.width} / 2)`,
-												top: selectedGeometry.top,
-												transform:
-													"translate(-50%, calc(-100% - 16px))",
-											}}
-											onPointerDown={(event) =>
-												event.stopPropagation()
-											}
-										>
-											<Button
-												type="button"
-												size="icon-sm"
-												variant="ghost"
-												title={
-													selected.enabled
-														? "Ocultar elemento"
-														: "Mostrar elemento"
-												}
-												aria-label={
-													selected.enabled
-														? "Ocultar elemento"
-														: "Mostrar elemento"
-												}
-												onClick={() =>
-													updateElement(selected.id, {
-														enabled:
-															!selected.enabled,
-													})
-												}
-											>
-												{selected.enabled ? (
-													<Eye className="size-4" />
-												) : (
-													<EyeOff className="size-4" />
-												)}
-											</Button>
-											<Button
-												type="button"
-												size="icon-sm"
-												variant={
-													selected.locked
-														? "secondary"
-														: "ghost"
-												}
-												className={
-													selected.locked
-														? "text-primary size-8"
-														: "size-8"
-												}
-												aria-pressed={selected.locked}
-												title={
-													selected.locked
-														? "Desbloquear elemento"
-														: "Bloquear elemento"
-												}
-												aria-label={
-													selected.locked
-														? "Desbloquear elemento"
-														: "Bloquear elemento"
-												}
-												onClick={() =>
-													updateElement(selected.id, {
-														locked: !selected.locked,
-													})
-												}
-											>
-												{selected.locked ? (
-													<Lock className="size-4" />
-												) : (
-													<Unlock className="size-4" />
-												)}
-											</Button>
-											<Button
-												type="button"
-												size="icon-sm"
-												variant="ghost"
-												className="text-destructive"
-												title={
-													selected.locked
-														? "Desbloqueie para remover"
-														: "Remover elemento"
-												}
-												aria-label="Remover elemento"
-												disabled={selected.locked}
-												onClick={() =>
-													removeElement(selected.id)
-												}
-											>
-												<Trash2 className="size-4" />
-											</Button>
-										</div>
-									) : null}
-									{editingElement && overlayGeometry ? (
-										<InlineTextEditor
-											key={editingElement.id}
-											className="absolute z-30"
-											style={{
-												left: overlayGeometry.left,
-												top: overlayGeometry.top,
-												width: overlayGeometry.width,
-											}}
-											height={overlayGeometry.minHeight}
-											fontSize={
-												overlayGeometry.fontSizeCqw
-											}
-											fontFamily={
-												editingElement.family ||
-												"Poppins"
-											}
-											fontWeight={editingElement.weight}
-											lineHeight={
-												editingElement.lineHeight
-											}
-											color={editingElement.color}
-											textAlign={editingElement.align}
-											value={
-												editingElement.type === "text"
-													? editingElement.content
-													: (editingElement.message ??
-														"")
-											}
-											onChange={(value, options) =>
-												updateElement(
-													editingElement.id,
-													editingElement.type ===
-														"text"
-														? { content: value }
-														: { message: value },
-													true,
-													options?.historyBoundary,
-												)
-											}
-											onClose={() => setEditingId(null)}
-											placeholders={allFields}
-										/>
-									) : null}
-								</div>
+								</CertificateCanvas>
 							</SelectionContextMenu>
 							<div className="flex flex-wrap gap-2">
 								<Button

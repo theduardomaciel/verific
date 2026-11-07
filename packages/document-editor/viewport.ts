@@ -1,3 +1,5 @@
+import type { Rect } from "./coords";
+
 /**
  * Viewport for a page stored in normalized coordinates.
  *
@@ -12,6 +14,14 @@ export interface Viewport {
 	x: number;
 	y: number;
 	w: number;
+}
+
+/** Rect in fractions of the rendered canvas (0..1 on both axes). */
+export interface ViewportFrame {
+	left: number;
+	top: number;
+	width: number;
+	height: number;
 }
 
 export interface ViewClampOptions {
@@ -63,6 +73,58 @@ export function pageToView(
 ): { fx: number; fy: number } {
 	if (view.w <= 0) return { fx: 0, fy: 0 };
 	return { fx: (x - view.x) / view.w, fy: (y - view.y) / view.w };
+}
+
+/**
+ * Page rect to fractions of the rendered canvas, without clipping.
+ *
+ * Both axes divide by `view.w` because the visible height in page
+ * fractions equals the visible width (the canvas keeps the page aspect).
+ */
+export function pageRectToViewport(rect: Rect, view: Viewport): ViewportFrame {
+	if (view.w <= 0) return { left: 0, top: 0, width: 0, height: 0 };
+	return {
+		left: (rect.x - view.x) / view.w,
+		top: (rect.y - view.y) / view.w,
+		width: rect.w / view.w,
+		height: rect.h / view.w,
+	};
+}
+
+/**
+ * Part of the page rect that is currently visible, in page fractions.
+ * Returns `null` when the rect is completely outside the viewport.
+ */
+export function visiblePageRect(rect: Rect, view: Viewport): Rect | null {
+	const left = Math.max(rect.x, view.x);
+	const top = Math.max(rect.y, view.y);
+	const right = Math.min(rect.x + rect.w, view.x + view.w);
+	const bottom = Math.min(rect.y + rect.h, view.y + view.w);
+	if (right <= left || bottom <= top) return null;
+	return { x: left, y: top, w: right - left, h: bottom - top };
+}
+
+/**
+ * Visible portion of a page rect in fractions of the rendered canvas.
+ * `null` when the rect is completely outside the viewport.
+ */
+export function visibleViewportFrame(
+	rect: Rect,
+	view: Viewport,
+): ViewportFrame | null {
+	const visible = visiblePageRect(rect, view);
+	if (!visible) return null;
+	return pageRectToViewport(visible, view);
+}
+
+/** Whether the rect extends past the visible page area. */
+export function isPageRectClipped(rect: Rect, view: Viewport): boolean {
+	return (
+		rect.x < view.x ||
+		rect.y < view.y ||
+		rect.x + rect.w > view.x + view.w ||
+		rect.y + rect.h > view.y + view.w
+	);
 }
 
 /**

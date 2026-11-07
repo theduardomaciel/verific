@@ -1,3 +1,4 @@
+import { pageRectToViewport, type Viewport } from "@verific/document-editor";
 import {
 	DEFAULT_VERIFICATION_MESSAGE,
 	type CertificateTemplateElement,
@@ -12,6 +13,22 @@ export const CERT_PAGE_HEIGHT_PT = (210 / 25.4) * 72;
 export const CERT_MM_TO_PT = 72 / 25.4;
 /** Largura física da página a 96 DPI (297 mm). */
 export const CERT_PAGE_WIDTH_PX = (297 / 25.4) * 96;
+
+/**
+ * Folga do recorte, em unidades do viewBox. Mantém a tinta dos textos
+ * (ascendentes, descendentes e antialiasing) dentro do recorte mesmo
+ * quando a métrica da fonte e o desenho divergem por uma fração de ponto.
+ */
+export const CERT_CLIP_SAFETY = 0.75 / CERT_PAGE_WIDTH_PT;
+
+/**
+ * Fração da página (0..1) para unidade do viewBox. A página usa a largura
+ * como unidade nos dois eixos, então y e altura são divididos pela razão
+ * de aspecto.
+ */
+export function toViewUnits(pageFraction: number): number {
+	return pageFraction / CERT_ASPECT;
+}
 
 /** Texto-fonte do elemento, com fallback para a mensagem de verificação. */
 export function elementRawText(element: CertificateTemplateElement): string {
@@ -39,7 +56,7 @@ export function certificateOverlayGeometry(
 		h: number;
 		fontSizePt: number;
 	},
-	view: { x: number; y: number; w: number } = {
+	view: Viewport = {
 		x: -CERT_PAD,
 		y: -CERT_PAD,
 		w: 1 + CERT_PAD * 2,
@@ -51,12 +68,12 @@ export function certificateOverlayGeometry(
 	minHeight: string;
 	fontSizeCqw: string;
 } {
-	const visible = view.w;
+	const frame = pageRectToViewport(element, view);
 	return {
-		left: `${((element.x - view.x) / visible) * 100}%`,
-		top: `${((element.y - view.y) / visible) * 100}%`,
-		width: `${(element.w / visible) * 100}%`,
-		minHeight: `${(element.h / visible) * 100}%`,
-		fontSizeCqw: `${(element.fontSizePt / CERT_PAGE_WIDTH_PT / visible) * 100}cqw`,
+		left: `${frame.left * 100}%`,
+		top: `${frame.top * 100}%`,
+		width: `${frame.width * 100}%`,
+		minHeight: `${frame.height * 100}%`,
+		fontSizeCqw: `${(element.fontSizePt / CERT_PAGE_WIDTH_PT / view.w) * 100}cqw`,
 	};
 }

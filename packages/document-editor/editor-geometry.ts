@@ -10,6 +10,27 @@ export function clamp(value: number, min: number, max: number): number {
 
 export type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
+export interface ResizeHandleDescriptor {
+	key: ResizeHandle;
+	/** Horizontal anchor inside the element rect (0 = left, 1 = right). */
+	fx: number;
+	/** Vertical anchor inside the element rect (0 = top, 1 = bottom). */
+	fy: number;
+	cursor: string;
+}
+
+/** Handles in clockwise order, shared by the document editors. */
+export const RESIZE_HANDLES: readonly ResizeHandleDescriptor[] = [
+	{ key: "nw", fx: 0, fy: 0, cursor: "nwse-resize" },
+	{ key: "n", fx: 0.5, fy: 0, cursor: "ns-resize" },
+	{ key: "ne", fx: 1, fy: 0, cursor: "nesw-resize" },
+	{ key: "e", fx: 1, fy: 0.5, cursor: "ew-resize" },
+	{ key: "se", fx: 1, fy: 1, cursor: "nwse-resize" },
+	{ key: "s", fx: 0.5, fy: 1, cursor: "ns-resize" },
+	{ key: "sw", fx: 0, fy: 1, cursor: "nesw-resize" },
+	{ key: "w", fx: 0, fy: 0.5, cursor: "ew-resize" },
+];
+
 export function resizeRelRect(
 	rect: RelRect,
 	handle: ResizeHandle,
