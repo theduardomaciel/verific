@@ -6,7 +6,20 @@ import { Bold, Check, Italic, Strikethrough, Underline } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
-import { createPlaceholderChip, findAdjacentChip } from "./placeholder-chip";
+import {
+	chipAtCaret,
+	chipFromNode,
+	createPlaceholderChip,
+	findAdjacentChip,
+	insertSpaceAfterChip,
+	moveCaretOutsideChip,
+	placeCaretAfterChip,
+	placeCaretBeforeChip,
+	removePlaceholderChip,
+	selectPlaceholderChip,
+	selectedPlaceholderChips,
+	togglePlaceholderStyle,
+} from "./placeholder-chip";
 import {
 	filterPlaceholders,
 	findSuggestionMatch,
@@ -77,6 +90,22 @@ export function InlineTextEditor({
 	const [suggestions, setSuggestions] = useState<SuggestionState | null>(
 		null,
 	);
+
+	// O chip é atômico: se o navegador colocar o caret dentro dele, move para
+	// depois do chip. A seleção do chip inteiro (duplo clique) é preservada.
+	useEffect(() => {
+		const onSelectionChange = () => {
+			const editor = editorRef.current;
+			if (!editor) return;
+			const selection = window.getSelection();
+			if (!selection || selection.rangeCount === 0) return;
+			if (!editor.contains(selection.anchorNode)) return;
+			moveCaretOutsideChip();
+		};
+		document.addEventListener("selectionchange", onSelectionChange);
+		return () =>
+			document.removeEventListener("selectionchange", onSelectionChange);
+	}, []);
 
 	const editorBackground = isLightColor(color)
 		? "rgba(0,0,0,0.72)"
@@ -278,21 +307,29 @@ export function InlineTextEditor({
 
 	const removeAdjacentChip = (direction: "back" | "forward"): boolean => {
 		const selection = window.getSelection();
-		if (
-			!selection ||
-			selection.rangeCount === 0 ||
-			!selection.isCollapsed
-		) {
-			return false;
-		}
+		if (!selection || selection.rangeCount === 0) return false;
 		const range = selection.getRangeAt(0);
+		const inside = chipFromNode(range.startContainer);
+		if (inside) {
+			removePlaceholderChip(inside);
+			emitChange(true);
+			return true;
+		}
+		if (!selection.isCollapsed) {
+			const editor = editorRef.current;
+			const chips = editor ? selectedPlaceholderChips(editor) : [];
+			if (chips.length === 0) return false;
+			for (const chip of chips) removePlaceholderChip(chip);
+			emitChange(true);
+			return true;
+		}
 		const chip = findAdjacentChip(
 			range.startContainer,
 			range.startOffset,
 			direction,
 		);
 		if (!chip) return false;
-		chip.remove();
+		removePlaceholderChip(chip);
 		emitChange(true);
 		return true;
 	};
@@ -304,6 +341,11 @@ export function InlineTextEditor({
 		if (!editor) return;
 		editor.focus();
 		if (!restoreRange()) focusEditorEnd();
+		if (togglePlaceholderStyle(editor, command)) {
+			emitChange(true);
+			saveRange();
+			return;
+		}
 		// `styleWithCSS=false` produz <b>/<i>/<u>/<strike> (o serializador
 		// entende essas tags) em vez de styles inline.
 		document.execCommand("styleWithCSS", false, "false");
@@ -338,6 +380,55 @@ export function InlineTextEditor({
 			event.preventDefault();
 			toggleStrike();
 			return;
+		}
+		if (
+			!event.shiftKey &&
+			(event.key === "ArrowLeft" || event.key === "ArrowRight")
+		) {
+			const selection = window.getSelection();
+			if (
+				selection &&
+				selection.rangeCount > 0 &&
+				selection.isCollapsed
+			) {
+				const range = selection.getRangeAt(0);
+				const inside = chipFromNode(range.startContainer);
+				if (inside) {
+					event.preventDefault();
+					if (event.key === "ArrowLeft") {
+						placeCaretBeforeChip(inside);
+					} else {
+						placeCaretAfterChip(inside);
+					}
+					saveRange();
+					return;
+				}
+				const adjacent = findAdjacentChip(
+					range.startContainer,
+					range.startOffset,
+					event.key === "ArrowLeft" ? "back" : "forward",
+				);
+				if (adjacent) {
+					event.preventDefault();
+					if (event.key === "ArrowLeft") {
+						placeCaretBeforeChip(adjacent);
+					} else {
+						placeCaretAfterChip(adjacent);
+					}
+					saveRange();
+					return;
+				}
+			}
+		}
+		if (event.key === " ") {
+			const chip = chipAtCaret();
+			if (chip) {
+				event.preventDefault();
+				insertSpaceAfterChip(chip);
+				emitChange();
+				saveRange();
+				return;
+			}
 		}
 		if (suggestions && filteredSuggestions.length > 0) {
 			if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -506,12 +597,21 @@ export function InlineTextEditor({
 				}}
 				onKeyDown={onKeyDown}
 				onKeyUp={() => {
+					moveCaretOutsideChip();
 					saveRange();
 					detectSuggestions();
 				}}
 				onMouseUp={() => {
+					moveCaretOutsideChip();
 					saveRange();
 					detectSuggestions();
+				}}
+				onDoubleClick={(event) => {
+					const chip = chipFromNode(event.target as Node);
+					if (!chip) return;
+					event.preventDefault();
+					event.stopPropagation();
+					selectPlaceholderChip(chip);
 				}}
 				onFocus={saveRange}
 				onBlur={() => {

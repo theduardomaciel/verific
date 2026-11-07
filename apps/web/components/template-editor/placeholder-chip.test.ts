@@ -1,7 +1,18 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { createPlaceholderChip, findAdjacentChip } from "./placeholder-chip";
+import {
+	chipAtCaret,
+	createPlaceholderChip,
+	chipFromNode,
+	findAdjacentChip,
+	insertSpaceAfterChip,
+	moveCaretOutsideChip,
+	removePlaceholderChip,
+	selectPlaceholderChip,
+	togglePlaceholderStyle,
+} from "./placeholder-chip";
+import { serializeEditor } from "./rich-text-editor";
 
 function chip(): HTMLSpanElement {
 	return createPlaceholderChip("participant_name", "Nome");
@@ -46,5 +57,99 @@ describe("findAdjacentChip", () => {
 		expect(
 			findAdjacentChip(root, root.childNodes.length, "back"),
 		).toBeNull();
+	});
+});
+
+function mountRoot() {
+	const root = document.createElement("div");
+	document.body.append(root);
+	return root;
+}
+
+function selectInsideChip(node: HTMLElement) {
+	const text = node.firstChild;
+	if (!text) throw new Error("chip sem texto");
+	const range = document.createRange();
+	range.setStart(text, 0);
+	range.collapse(true);
+	const selection = window.getSelection();
+	selection?.removeAllRanges();
+	selection?.addRange(range);
+}
+
+describe("chip sob o caret", () => {
+	it("detecta o chip quando o caret está dentro dele", () => {
+		const root = mountRoot();
+		const node = chip();
+		root.append(node);
+		selectInsideChip(node);
+
+		expect(chipFromNode(node.firstChild)).toBe(node);
+		expect(chipAtCaret()).toBe(node);
+		expect(moveCaretOutsideChip()).toBe(true);
+		expect(chipAtCaret()).toBeNull();
+		root.remove();
+	});
+
+	it("Backspace dentro do chip remove o placeholder", () => {
+		const root = mountRoot();
+		const node = chip();
+		root.append(node);
+		removePlaceholderChip(node);
+
+		expect(root.contains(node)).toBe(false);
+		root.remove();
+	});
+
+	it("espaço dentro do chip sai dele e insere o espaço depois", () => {
+		const root = mountRoot();
+		const node = chip();
+		root.append(node);
+
+		expect(insertSpaceAfterChip(node)).toBe(true);
+		expect(serializeEditor(root)).toBe("{{participant_name}} ");
+		root.remove();
+	});
+});
+
+describe("decoração de chips", () => {
+	it("aplica e remove negrito em um placeholder", () => {
+		const root = mountRoot();
+		const node = chip();
+		root.append(node);
+		selectInsideChip(node);
+		expect(togglePlaceholderStyle(root, "bold")).toBe(true);
+		expect(serializeEditor(root)).toBe("**{{participant_name}}**");
+
+		selectInsideChip(node);
+		expect(togglePlaceholderStyle(root, "bold")).toBe(true);
+		expect(serializeEditor(root)).toBe("{{participant_name}}");
+		root.remove();
+	});
+
+	it("aplica estilo no chip selecionado inteiro (duplo clique)", () => {
+		const root = mountRoot();
+		const node = chip();
+		root.append(node);
+		selectPlaceholderChip(node);
+		expect(togglePlaceholderStyle(root, "bold")).toBe(true);
+		expect(serializeEditor(root)).toBe("**{{participant_name}}**");
+		root.remove();
+	});
+
+	it.each([
+		["italic", "^^"],
+		["underline", "__"],
+		["strikeThrough", "~~"],
+	] as const)("aplica %s no placeholder", (command, marker) => {
+		const root = mountRoot();
+		const node = chip();
+		root.append(node);
+		selectInsideChip(node);
+		expect(togglePlaceholderStyle(root, command)).toBe(true);
+		expect(serializeEditor(root)).toBe(
+			`${marker}{{participant_name}}${marker}`,
+		);
+		root.remove();
 	});
 });

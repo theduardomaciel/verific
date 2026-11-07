@@ -48,6 +48,22 @@ describe("resolveCertificatePlaceholders", () => {
 		);
 	});
 
+	it("resolve a URL base e completa de verificação", () => {
+		const text = resolveCertificatePlaceholders(
+			"{{verification_url_base}}|{{verification_url}}|{{code}}",
+			{
+				snapshot,
+				code: "ABCDEFGHJKLM",
+				verificationUrl: "https://verific.app.br/validar/ABCDEFGHJKLM",
+				issuedAt: "2026-11-01T12:00:00.000Z",
+			},
+		);
+
+		expect(text).toBe(
+			"https://verific.app.br/validar|https://verific.app.br/validar/ABCDEFGHJKLM|ABCD-EFGH-JKLM",
+		);
+	});
+
 	it("deriva artigos e concordância do tipo da atividade", () => {
 		const text = resolveCertificatePlaceholders(
 			"{{no_na}} {{activity_type}} {{do_da}} {{realizado}}",
