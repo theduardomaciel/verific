@@ -29,7 +29,7 @@ export function createPlaceholderChip(
 	chip.textContent = label;
 	chip.setAttribute(
 		"style",
-		`display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-size:0.95em;background:${style.background};color:${style.color};border:${style.border};`,
+		`display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-size:0.95em;user-select:none;background:${style.background};color:${style.color};border:${style.border};`,
 	);
 	return chip;
 }
@@ -78,13 +78,44 @@ export function placeCaretBeforeChip(chip: HTMLElement): void {
 	selection?.addRange(range);
 }
 
-/** Seleciona o chip inteiro (usado no duplo clique). */
+/** Marca visualmente o chip como uma caixa selecionada. */
+function markPlaceholderChip(chip: HTMLElement, selected: boolean): void {
+	if (selected) {
+		chip.setAttribute("data-chip-selected", "true");
+		chip.style.outline = "2px solid #2563eb";
+		chip.style.outlineOffset = "1px";
+		chip.style.boxShadow = "0 0 0 2px rgba(37,99,235,0.18)";
+	} else {
+		chip.removeAttribute("data-chip-selected");
+		chip.style.outline = "";
+		chip.style.outlineOffset = "";
+		chip.style.boxShadow = "";
+	}
+}
+
+/** Seleciona o chip inteiro (clique/duplo clique) e mostra a caixa. */
 export function selectPlaceholderChip(chip: HTMLElement): void {
+	chip.ownerDocument
+		.querySelectorAll<HTMLElement>("[data-placeholder]")
+		.forEach((other) => {
+			if (other !== chip) markPlaceholderChip(other, false);
+		});
+	markPlaceholderChip(chip, true);
 	const range = document.createRange();
 	range.selectNode(chip);
 	const selection = window.getSelection();
 	selection?.removeAllRanges();
 	selection?.addRange(range);
+}
+
+/** Mantém o destaque visual alinhado com a seleção atual do editor. */
+export function syncPlaceholderChipSelection(editor: HTMLElement): void {
+	const selected = new Set(selectedPlaceholderChips(editor));
+	editor
+		.querySelectorAll<HTMLElement>("[data-placeholder]")
+		.forEach((chip) => {
+			markPlaceholderChip(chip, selected.has(chip));
+		});
 }
 
 /** Sai do chip se o caret tiver ficado dentro dele. */
@@ -228,17 +259,7 @@ export function togglePlaceholderStyle(
 		}
 	}
 	const last = chips[chips.length - 1];
-	if (last) {
-		let anchor: Node = last;
-		while (
-			anchor.parentElement &&
-			anchor.parentElement !== editor &&
-			tags.includes(anchor.parentElement.tagName)
-		) {
-			anchor = anchor.parentElement;
-		}
-		placeCaretAfterNode(anchor);
-	}
+	if (last) selectPlaceholderChip(last);
 	return true;
 }
 

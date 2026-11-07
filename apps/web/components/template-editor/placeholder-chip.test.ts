@@ -10,6 +10,7 @@ import {
 	moveCaretOutsideChip,
 	removePlaceholderChip,
 	selectPlaceholderChip,
+	syncPlaceholderChipSelection,
 	togglePlaceholderStyle,
 } from "./placeholder-chip";
 import { serializeEditor } from "./rich-text-editor";
@@ -108,6 +109,28 @@ describe("chip sob o caret", () => {
 
 		expect(insertSpaceAfterChip(node)).toBe(true);
 		expect(serializeEditor(root)).toBe("{{participant_name}} ");
+		root.remove();
+	});
+});
+
+describe("seleção em caixa do chip", () => {
+	it("marca o chip selecionado e limpa ao sair", () => {
+		const root = mountRoot();
+		const node = chip();
+		root.append(node);
+		selectPlaceholderChip(node);
+		expect(node.getAttribute("data-chip-selected")).toBe("true");
+
+		const text = document.createTextNode("texto");
+		root.append(text);
+		const range = document.createRange();
+		range.setStart(text, 0);
+		range.collapse(true);
+		const selection = window.getSelection();
+		selection?.removeAllRanges();
+		selection?.addRange(range);
+		syncPlaceholderChipSelection(root);
+		expect(node.getAttribute("data-chip-selected")).toBeNull();
 		root.remove();
 	});
 });
