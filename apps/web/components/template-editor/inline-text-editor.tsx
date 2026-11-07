@@ -46,17 +46,6 @@ interface SuggestionState {
  * Compartilha a serialização/chips/sugestões do `RichTextEditor`, mas sem a
  * barra completa: o objetivo é corrigir o texto olhando para o layout real.
  */
-function isLightColor(hex: string): boolean {
-	const r = Number.parseInt(hex.slice(1, 3), 16) / 255;
-	const g = Number.parseInt(hex.slice(3, 5), 16) / 255;
-	const b = Number.parseInt(hex.slice(5, 7), 16) / 255;
-	const toLinear = (c: number) =>
-		c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-	const l =
-		0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
-	return l > 0.5;
-}
-
 export function InlineTextEditor({
 	value,
 	onChange,
@@ -70,6 +59,8 @@ export function InlineTextEditor({
 	lineHeight,
 	color,
 	textAlign,
+	toolbarPlacement = "above",
+	toolbarAlign = "left",
 	className,
 }: {
 	value: string;
@@ -86,6 +77,8 @@ export function InlineTextEditor({
 	lineHeight: number;
 	color: string;
 	textAlign: "left" | "center" | "right";
+	toolbarPlacement?: "above" | "below" | "inside";
+	toolbarAlign?: "left" | "right";
 	className?: string;
 }) {
 	const editorRef = useRef<HTMLDivElement | null>(null);
@@ -131,10 +124,6 @@ export function InlineTextEditor({
 			document.removeEventListener("selectionchange", onSelectionChange);
 	}, [syncStyleState]);
 
-	const editorBackground = isLightColor(color)
-		? "rgba(0,0,0,0.72)"
-		: "rgba(255,255,255,0.92)";
-	const editorColor = isLightColor(color) ? "#ffffff" : color;
 	// Mesmo cálculo do canvas/PDF: o negrito sintetiza um peso mais forte.
 	const boldWeight = Math.max(700, Math.min(900, fontWeight + 300));
 	const labels = useMemo(
@@ -534,7 +523,23 @@ export function InlineTextEditor({
 			onDoubleClick={(event) => event.stopPropagation()}
 		>
 			<style>{`[data-inline-editor] :is(strong, b) { font-weight: ${boldWeight}; }`}</style>
-			<div className="bg-background/95 absolute -top-10 left-0 flex items-center gap-1 rounded-md border p-1 shadow-sm">
+			<div
+				className={`bg-background/95 absolute flex items-center gap-1 rounded-md border p-1 shadow-sm ${
+					toolbarPlacement === "below"
+						? "top-full mt-1"
+						: toolbarPlacement === "inside"
+							? "top-1"
+							: "-top-10"
+				} ${
+					toolbarAlign === "right"
+						? toolbarPlacement === "inside"
+							? "right-1"
+							: "right-0"
+						: toolbarPlacement === "inside"
+							? "left-1"
+							: "left-0"
+				}`}
+			>
 				<Button
 					type="button"
 					size="sm"
@@ -636,15 +641,15 @@ export function InlineTextEditor({
 				contentEditable
 				suppressContentEditableWarning
 				spellCheck={false}
-				className="w-full overflow-y-auto rounded-sm ring-2 ring-blue-500/70 outline-none"
+				className="w-full overflow-y-auto outline-none"
 				style={{
-					background: editorBackground,
+					background: "transparent",
 					height,
 					fontFamily,
 					fontSize,
 					fontWeight,
 					lineHeight,
-					color: editorColor,
+					color,
 					textAlign,
 					whiteSpace: "pre-wrap",
 					wordBreak: "break-word",

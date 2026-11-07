@@ -2,6 +2,7 @@
 
 import { Eye, EyeOff, Lock, Trash2, Unlock } from "lucide-react";
 
+import { pageRectToViewport } from "@verific/document-editor";
 import type { CertificateTemplateElement } from "@verific/drizzle/certificate-template";
 
 import { Button } from "@/components/ui/button";
@@ -42,24 +43,55 @@ export function SelectionActionsOverlay({
 	onCloseEditing: () => void;
 }) {
 	const view = useCanvasView();
-	const selectedGeometry = selected
-		? certificateOverlayGeometry(selected, view)
+	const selectedFrame = selected ? pageRectToViewport(selected, view) : null;
+	const editingFrame = editingElement
+		? pageRectToViewport(editingElement, view)
 		: null;
+	const editingToolbarPlacement: "above" | "below" | "inside" = editingFrame
+		? editingFrame.top >= 0.18
+			? "above"
+			: editingFrame.top + editingFrame.height <= 0.82
+				? "below"
+				: "inside"
+		: "above";
+	const editingToolbarAlign: "left" | "right" = editingFrame
+		? editingFrame.left + editingFrame.width / 2 > 0.5
+			? "right"
+			: "left"
+		: "left";
 	const editingGeometry = editingElement
 		? certificateOverlayGeometry(editingElement, view)
+		: null;
+	const toolbarPlacement = selectedFrame
+		? (() => {
+				const above = selectedFrame.top >= 0.18;
+				const below = selectedFrame.top + selectedFrame.height <= 0.82;
+				const top = above
+					? `${selectedFrame.top * 100}%`
+					: below
+						? `${(selectedFrame.top + selectedFrame.height) * 100}%`
+						: "8px";
+				const transform = above
+					? "translate(-50%, calc(-100% - 12px))"
+					: below
+						? "translate(-50%, 12px)"
+						: "translate(-50%, 0)";
+				const center = selectedFrame.left + selectedFrame.width / 2;
+				return {
+					left: `clamp(4.5rem, ${center * 100}%, calc(100% - 4.5rem))`,
+					top,
+					transform,
+				};
+			})()
 		: null;
 
 	return (
 		<>
-			{selected && selectedGeometry && !editingElement ? (
+			{selected && toolbarPlacement && !editingElement ? (
 				<div
 					data-canvas-ui
 					className="bg-background/95 absolute z-20 flex items-center gap-0.5 rounded-md border p-1 shadow-md"
-					style={{
-						left: `calc(${selectedGeometry.left} + ${selectedGeometry.width} / 2)`,
-						top: selectedGeometry.top,
-						transform: "translate(-50%, calc(-100% - 16px))",
-					}}
+					style={toolbarPlacement}
 					onPointerDown={(event) => event.stopPropagation()}
 				>
 					<Button
@@ -145,6 +177,8 @@ export function SelectionActionsOverlay({
 						lineHeight={editingElement.lineHeight}
 						color={editingElement.color}
 						textAlign={editingElement.align}
+						toolbarPlacement={editingToolbarPlacement}
+						toolbarAlign={editingToolbarAlign}
 						value={
 							editingElement.type === "text"
 								? editingElement.content

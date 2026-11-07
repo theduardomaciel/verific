@@ -245,7 +245,7 @@ export function CertificateCanvas({
 		<CanvasViewProvider value={liveView}>
 			<div
 				ref={viewportRef}
-				className="relative w-full touch-none rounded-md bg-slate-200 select-none"
+				className="relative w-full touch-none overflow-hidden rounded-md bg-slate-200 select-none"
 				style={{
 					aspectRatio: "297 / 210",
 					containerType: "inline-size",
