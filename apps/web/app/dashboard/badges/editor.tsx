@@ -76,8 +76,10 @@ import {
 import { contrastRatio } from "@/lib/theme/resolve";
 import { trpc } from "@/lib/trpc/react";
 
-import { BadgeCanvas, type SnapSettings } from "./canvas";
+import { BadgeCanvas } from "./canvas";
 import { BadgePreviewSvg } from "./preview";
+
+import type { SnapSettings } from "./badge-canvas-types";
 
 interface Props {
 	projectId: string;
@@ -834,7 +836,6 @@ export function BadgeEditor({
 									<div>
 										<BadgeCanvas
 											layout={draft}
-											roles={roles}
 											sample={samples[sampleKey]}
 											primitives={canvasPrimitives}
 											fieldLabels={fieldLabels}

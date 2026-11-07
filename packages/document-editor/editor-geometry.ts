@@ -31,29 +31,151 @@ export const RESIZE_HANDLES: readonly ResizeHandleDescriptor[] = [
 	{ key: "w", fx: 0, fy: 0.5, cursor: "ew-resize" },
 ];
 
+/** Corner handles, used by square/aspect-locked elements such as QR codes. */
+export const RESIZE_CORNER_KEYS: readonly ResizeHandle[] = [
+	"nw",
+	"ne",
+	"se",
+	"sw",
+];
+
+export interface ResizeRectOptions {
+	/** Minimum width/height in the rect's coordinate space. */
+	min?: number;
+	/** Bounds the result must stay inside. Defaults to the unit square. */
+	bounds?: Rect;
+	/** Width/height ratio to preserve. Omit to resize freely. */
+	aspect?: number;
+}
+
+/**
+ * Resize a rect by dragging `handle`. The opposite corner/edge stays fixed.
+ *
+ * With `aspect`, corner handles grow to satisfy both axes (matching the
+ * badge editor's QR behavior); edge handles keep the perpendicular center.
+ * Works for page fractions (bounds 0..1) and millimetre layouts alike.
+ */
+export function resizeRect(
+	rect: Rect,
+	handle: ResizeHandle,
+	dx: number,
+	dy: number,
+	options: ResizeRectOptions = {},
+): Rect {
+	const min = Math.max(0, options.min ?? 0);
+	const bounds = options.bounds ?? { x: 0, y: 0, w: 1, h: 1 };
+	const aspect =
+		options.aspect !== undefined &&
+		options.aspect > 0 &&
+		Number.isFinite(options.aspect)
+			? options.aspect
+			: undefined;
+
+	const west = handle.includes("w");
+	const east = handle.includes("e");
+	const north = handle.includes("n");
+	const south = handle.includes("s");
+	const maxRight = bounds.x + bounds.w;
+	const maxBottom = bounds.y + bounds.h;
+
+	if (!aspect) {
+		let left = rect.x;
+		let top = rect.y;
+		let right = rect.x + rect.w;
+		let bottom = rect.y + rect.h;
+
+		if (west) left = Math.min(left + dx, right - min);
+		if (east) right = Math.max(right + dx, left + min);
+		if (north) top = Math.min(top + dy, bottom - min);
+		if (south) bottom = Math.max(bottom + dy, top + min);
+
+		left = clamp(left, bounds.x, maxRight - min);
+		top = clamp(top, bounds.y, maxBottom - min);
+		right = clamp(right, left + min, maxRight);
+		bottom = clamp(bottom, top + min, maxBottom);
+
+		return { x: left, y: top, w: right - left, h: bottom - top };
+	}
+
+	const anchorX = west
+		? rect.x + rect.w
+		: east
+			? rect.x
+			: rect.x + rect.w / 2;
+	const anchorY = north
+		? rect.y + rect.h
+		: south
+			? rect.y
+			: rect.y + rect.h / 2;
+
+	let desiredW = rect.w;
+	let desiredH = rect.h;
+	if (west) desiredW = anchorX - (rect.x + dx);
+	else if (east) desiredW = rect.x + rect.w + dx - anchorX;
+	if (north) desiredH = anchorY - (rect.y + dy);
+	else if (south) desiredH = rect.y + rect.h + dy - anchorY;
+
+	let width: number;
+	let height: number;
+	if (west || east) {
+		if (north || south) {
+			// Corner: satisfy both axes, like the badge editor's square resize.
+			width = Math.max(desiredW, desiredH * aspect, min, min * aspect);
+			height = width / aspect;
+		} else {
+			// Side: width drives; keep the vertical center.
+			width = Math.max(desiredW, min, min * aspect);
+			height = width / aspect;
+		}
+	} else {
+		// Top/bottom: height drives; keep the horizontal center.
+		height = Math.max(desiredH, min, min / aspect);
+		width = height * aspect;
+	}
+
+	// Shrink around the anchor if the aspect-locked rect would leave the bounds.
+	const maxWidth = west
+		? anchorX - bounds.x
+		: east
+			? maxRight - anchorX
+			: 2 * Math.min(anchorX - bounds.x, maxRight - anchorX);
+	const maxHeight = north
+		? anchorY - bounds.y
+		: south
+			? maxBottom - anchorY
+			: 2 * Math.min(anchorY - bounds.y, maxBottom - anchorY);
+	const scale = Math.min(
+		1,
+		maxWidth > 0 ? maxWidth / width : 0,
+		maxHeight > 0 ? maxHeight / height : 0,
+	);
+	if (scale < 1) {
+		width *= scale;
+		height *= scale;
+	}
+
+	const x = clamp(
+		west ? anchorX - width : east ? anchorX : anchorX - width / 2,
+		bounds.x,
+		maxRight - width,
+	);
+	const y = clamp(
+		north ? anchorY - height : south ? anchorY : anchorY - height / 2,
+		bounds.y,
+		maxBottom - height,
+	);
+	return { x, y, w: width, h: height };
+}
+
 export function resizeRelRect(
 	rect: RelRect,
 	handle: ResizeHandle,
 	dx: number,
 	dy: number,
 	min: number,
+	options: Omit<ResizeRectOptions, "min"> = {},
 ): RelRect {
-	let left = rect.x;
-	let top = rect.y;
-	let right = rect.x + rect.w;
-	let bottom = rect.y + rect.h;
-
-	if (handle.includes("w")) left = Math.min(left + dx, right - min);
-	if (handle.includes("e")) right = Math.max(right + dx, left + min);
-	if (handle.includes("n")) top = Math.min(top + dy, bottom - min);
-	if (handle.includes("s")) bottom = Math.max(bottom + dy, top + min);
-
-	left = clamp(left, 0, 1 - min);
-	top = clamp(top, 0, 1 - min);
-	right = clamp(right, left + min, 1);
-	bottom = clamp(bottom, top + min, 1);
-
-	return { x: left, y: top, w: right - left, h: bottom - top };
+	return resizeRect(rect, handle, dx, dy, { ...options, min });
 }
 
 export function moveRelRect(rect: RelRect, dx: number, dy: number): RelRect {

@@ -4,6 +4,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 
 import {
 	isPageRectClipped,
+	RESIZE_CORNER_KEYS,
 	RESIZE_HANDLES,
 	visibleViewportFrame,
 	type ResizeHandle,
@@ -32,6 +33,13 @@ export function SelectionOverlay({
 	const frame = visibleViewportFrame(element, view);
 	if (!frame || frame.width <= 0 || frame.height <= 0) return null;
 	const clipped = isPageRectClipped(element, view);
+	// QR is a physical square: only corners, matching the shared resize constraint.
+	const handles =
+		element.type === "qr"
+			? RESIZE_HANDLES.filter((handle) =>
+					RESIZE_CORNER_KEYS.includes(handle.key),
+				)
+			: RESIZE_HANDLES;
 
 	return (
 		<div className="pointer-events-none absolute inset-0 z-20">
@@ -47,7 +55,7 @@ export function SelectionOverlay({
 				/>
 			) : null}
 			{!element.locked
-				? RESIZE_HANDLES.map((handle) => (
+				? handles.map((handle) => (
 						<div
 							key={`handle-${handle.key}`}
 							className="pointer-events-auto absolute flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center"

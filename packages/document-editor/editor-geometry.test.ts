@@ -6,6 +6,7 @@ import {
 	rectFromPoints,
 	rectsInMarquee,
 	rectsIntersect,
+	resizeRect,
 	resizeRelRect,
 	snapRelRect,
 	snapRelRects,
@@ -36,6 +37,99 @@ describe("template-editor geometry", () => {
 		expect(next.x).toBe(0.1);
 		expect(next.w).toBeLessThanOrEqual(0.9);
 		expect(next.h).toBeLessThanOrEqual(0.9);
+	});
+
+	it("resize com aspect mantém a proporção e ancora no canto oposto", () => {
+		const next = resizeRelRect(
+			{ x: 0.3, y: 0.3, w: 0.2, h: 0.2 },
+			"nw",
+			-0.1,
+			0,
+			0.02,
+			{ aspect: 1 },
+		);
+		expect(next.w).toBeCloseTo(0.3);
+		expect(next.h).toBeCloseTo(0.3);
+		expect(next.x).toBeCloseTo(0.2);
+		expect(next.y).toBeCloseTo(0.2);
+	});
+
+	it("resize com aspect usa o maior eixo no canto", () => {
+		const next = resizeRelRect(
+			{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 },
+			"se",
+			0.3,
+			0.05,
+			0.02,
+			{ aspect: 1 },
+		);
+		expect(next.w).toBeCloseTo(0.5);
+		expect(next.h).toBeCloseTo(0.5);
+	});
+
+	it("resize com aspect respeita os limites", () => {
+		const next = resizeRelRect(
+			{ x: 0.7, y: 0.7, w: 0.2, h: 0.2 },
+			"se",
+			0.5,
+			0.5,
+			0.02,
+			{ aspect: 1 },
+		);
+		expect(next.w).toBeCloseTo(0.3);
+		expect(next.h).toBeCloseTo(0.3);
+		expect(next.x + next.w).toBeCloseTo(1);
+		expect(next.y + next.h).toBeCloseTo(1);
+	});
+
+	it("resize em milímetros mantém quadrado dentro do bounds", () => {
+		const next = resizeRect({ x: 10, y: 10, w: 20, h: 20 }, "se", 15, 0, {
+			min: 2,
+			bounds: { x: 0, y: 0, w: 100, h: 100 },
+			aspect: 1,
+		});
+		expect(next).toEqual({ x: 10, y: 10, w: 35, h: 35 });
+	});
+
+	it("resize em milímetros respeita bounds customizados", () => {
+		const next = resizeRect(
+			{ x: 10, y: 10, w: 20, h: 10 },
+			"se",
+			200,
+			200,
+			{
+				min: 2,
+				bounds: { x: 0, y: 0, w: 50, h: 50 },
+			},
+		);
+		expect(next).toEqual({ x: 10, y: 10, w: 40, h: 40 });
+	});
+
+	it("resize com aspect em handle de borda mantém o centro perpendicular", () => {
+		const next = resizeRelRect(
+			{ x: 0.2, y: 0.2, w: 0.2, h: 0.1 },
+			"e",
+			0.1,
+			0,
+			0.02,
+			{ aspect: 2 },
+		);
+		expect(next.w).toBeCloseTo(0.3);
+		expect(next.h).toBeCloseTo(0.15);
+		expect(next.y + next.h / 2).toBeCloseTo(0.25);
+	});
+
+	it("mantém o quadrado físico em frações de página", () => {
+		const aspect = 297 / 210;
+		const next = resizeRelRect(
+			{ x: 0.1, y: 0.1, w: 0.05, h: 0.05 * aspect },
+			"se",
+			0.01,
+			0.01,
+			0.02,
+			{ aspect: 1 / aspect },
+		);
+		expect(next.h).toBeCloseTo(next.w * aspect);
 	});
 
 	it("snap aproxima da grade dentro da tolerância", () => {

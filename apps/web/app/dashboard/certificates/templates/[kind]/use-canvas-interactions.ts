@@ -25,6 +25,7 @@ import type {
 } from "@verific/drizzle/certificate-template";
 
 import { useStableCallback } from "@/hooks/use-stable-callback";
+import { CERT_ASPECT } from "@/lib/certificates/canvas-geometry";
 
 /** Distâncias de encaixe/arraste medidas em pixels de tela. */
 const SNAP_PX = 6;
@@ -387,7 +388,14 @@ export function useCanvasInteractions(
 		});
 		const adjDx = rawDx + (west || east ? snap.dx : 0);
 		const adjDy = rawDy + (north || south ? snap.dy : 0);
-		const next = resizeRelRect(origin, handle, adjDx, adjDy, 0.02);
+		const resizingElement = options.layout.elements.find(
+			(item) => item.id === id,
+		);
+		const next = resizeRelRect(origin, handle, adjDx, adjDy, 0.02, {
+			// QR codes are physical squares: stored h/w = 1/ASPECT.
+			aspect:
+				resizingElement?.type === "qr" ? 1 / CERT_ASPECT : undefined,
+		});
 		setGuides(
 			snap.guides.filter(
 				(guide) =>
