@@ -805,6 +805,24 @@ export function CertificateCanvas({
 		);
 	};
 
+	/**
+	 * Retângulo visível do elemento em fração do viewport. Quando o elemento
+	 * é maior que a área visível, corta nas bordas — é a moldura em que as
+	 * alças ficam para continuarem alcançáveis.
+	 */
+	const visibleFrame = (element: CertificateTemplateElement) => {
+		const left = Math.max(element.x, view.x);
+		const top = Math.max(element.y, view.y);
+		const right = Math.min(element.x + element.w, view.x + view.w);
+		const bottom = Math.min(element.y + element.h, view.y + view.w);
+		return {
+			left: (left - view.x) / view.w,
+			top: (top - view.y) / view.w,
+			width: Math.max(0, right - left) / view.w,
+			height: Math.max(0, bottom - top) / view.w,
+		};
+	};
+
 	const beginPan = (event: React.PointerEvent) => {
 		if (event.button !== 0 && event.button !== 1) return;
 		event.preventDefault();
@@ -895,7 +913,12 @@ export function CertificateCanvas({
 	) => {
 		if (event.button !== 0) return;
 		event.stopPropagation();
-		const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+		// Alças sempre redimensionam. Ctrl/Cmd/Shift só fazem seleção
+		// aditiva no corpo do elemento e podem ficar presos depois do
+		// zoom com Ctrl+roda.
+		const additive =
+			mode === "move" &&
+			(event.shiftKey || event.metaKey || event.ctrlKey);
 		if (additive) {
 			event.preventDefault();
 			onSelect(id, true);
@@ -965,7 +988,7 @@ export function CertificateCanvas({
 			additive: event.shiftKey || event.metaKey || event.ctrlKey,
 			moved: false,
 		};
-		svgRef.current?.setPointerCapture(event.pointerId);
+		viewportRef.current?.setPointerCapture(event.pointerId);
 	};
 
 	const move = (event: React.PointerEvent) => {
@@ -1003,7 +1026,7 @@ export function CertificateCanvas({
 		// sequestra o ponteiro, então o onDoubleClick do elemento dispara.
 		if (!drag.pushed) {
 			try {
-				svgRef.current?.setPointerCapture(drag.pointerId);
+				viewportRef.current?.setPointerCapture(drag.pointerId);
 			} catch {
 				// Ponteiro já liberado (ex.: duplo clique rápido).
 			}
@@ -1130,8 +1153,8 @@ export function CertificateCanvas({
 	};
 
 	const end = (event: React.PointerEvent) => {
-		if (svgRef.current?.hasPointerCapture(event.pointerId)) {
-			svgRef.current.releasePointerCapture(event.pointerId);
+		if (viewportRef.current?.hasPointerCapture(event.pointerId)) {
+			viewportRef.current.releasePointerCapture(event.pointerId);
 		}
 		const marqueeState = marqueeRef.current;
 		marqueeRef.current = null;
@@ -1533,18 +1556,24 @@ export function CertificateCanvas({
 				// Evita o autoscroll do botão do meio antes do pan.
 				if (event.button === 1) event.preventDefault();
 			}}
-			onPointerMove={movePan}
-			onPointerUp={endPan}
-			onPointerCancel={endPan}
+			onPointerMove={(event) => {
+				movePan(event);
+				move(event);
+			}}
+			onPointerUp={(event) => {
+				endPan(event);
+				end(event);
+			}}
+			onPointerCancel={(event) => {
+				endPan(event);
+				end(event);
+			}}
 		>
 			<div className="absolute inset-0 overflow-hidden rounded-md">
 				<svg
 					ref={svgRef}
 					viewBox={`${frame.x} ${frame.y} ${frame.w} ${frame.h}`}
 					className="block h-full w-full touch-none outline-none select-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-					onPointerMove={move}
-					onPointerUp={end}
-					onPointerCancel={end}
 					onPointerDown={beginMarquee}
 					onContextMenu={(event) => {
 						onContextMenu?.(event, null);
@@ -1675,58 +1704,6 @@ export function CertificateCanvas({
 						/>
 					) : null}
 
-					{selectedElements.length === 1 &&
-					!selectedElements[0]?.locked
-						? HANDLES.map((handle) => {
-								const element = selectedElements[0]!;
-								const box = {
-									x: element.x,
-									y: toViewY(element.y),
-									w: element.w,
-									h: toViewHeight(element.h),
-								};
-								const cx = box.x + box.w * handle.fx;
-								const cy = box.y + box.h * handle.fy;
-								return (
-									<g
-										key={handle.key}
-										style={{
-											cursor: panning
-												? "grabbing"
-												: spaceReady
-													? "grab"
-													: handle.cursor,
-										}}
-										onPointerDown={(event) =>
-											begin(
-												event,
-												element.id,
-												"resize",
-												handle.key,
-											)
-										}
-									>
-										<rect
-											x={cx - 12 * unit}
-											y={cy - 12 * unit}
-											width={24 * unit}
-											height={24 * unit}
-											fill="transparent"
-										/>
-										<rect
-											x={cx - 6 * unit}
-											y={cy - 6 * unit}
-											width={12 * unit}
-											height={12 * unit}
-											fill="#fff"
-											stroke="#2563eb"
-											strokeWidth={2 * unit}
-										/>
-									</g>
-								);
-							})
-						: null}
-
 					<g pointerEvents="none">
 						{guides.map((guide, index) =>
 							guide.axis === "v" ? (
@@ -1848,6 +1825,62 @@ export function CertificateCanvas({
 					100%
 				</Button>
 			</div>
+			{selectedElements.length === 1
+				? (() => {
+						const element = selectedElements[0]!;
+						const frame = visibleFrame(element);
+						if (frame.width <= 0 || frame.height <= 0) {
+							return null;
+						}
+						const clipped =
+							element.x < view.x - 1e-9 ||
+							element.y < view.y - 1e-9 ||
+							element.x + element.w > view.x + view.w + 1e-9 ||
+							element.y + element.h > view.y + view.w + 1e-9;
+						return (
+							<div className="pointer-events-none absolute inset-0 z-30">
+								{clipped ? (
+									<div
+										className="pointer-events-none absolute border-2 border-dashed border-blue-500/70"
+										style={{
+											left: `${frame.left * 100}%`,
+											top: `${frame.top * 100}%`,
+											width: `${frame.width * 100}%`,
+											height: `${frame.height * 100}%`,
+										}}
+									/>
+								) : null}
+								{!element.locked
+									? HANDLES.map((handle) => (
+											<div
+												key={`handle-${handle.key}`}
+												className="pointer-events-auto absolute flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+												style={{
+													left: `${(frame.left + frame.width * handle.fx) * 100}%`,
+													top: `${(frame.top + frame.height * handle.fy) * 100}%`,
+													cursor: panning
+														? "grabbing"
+														: spaceReady
+															? "grab"
+															: handle.cursor,
+												}}
+												onPointerDown={(event) =>
+													begin(
+														event,
+														element.id,
+														"resize",
+														handle.key,
+													)
+												}
+											>
+												<div className="pointer-events-none size-3 rounded-[2px] border-2 border-blue-500 bg-white" />
+											</div>
+										))
+									: null}
+							</div>
+						);
+					})()
+				: null}
 		</div>
 	);
 }
