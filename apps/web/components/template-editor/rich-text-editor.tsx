@@ -101,9 +101,9 @@ function renderInlineHtml(text: string, labels: Map<string, string>): string {
 			const style = placeholderChipStyle(key);
 			// O \u200B depois do chip é o ponto de caret: sem ele, um campo
 			// no fim do texto não aceita digitação/Backspace nem seleção.
-			html += `<span contenteditable="false" data-placeholder="${escapeHtml(
+			html += `<span class="placeholder-chip" contenteditable="false" data-placeholder="${escapeHtml(
 				key,
-			)}" title="{{${escapeHtml(key)}}} — ${escapeHtml(label)}" style="display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:0.95em;text-decoration:inherit;user-select:none;background:${style.background};color:${style.color};border:${style.border};">${escapeHtml(label)}</span>\u200B`;
+			)}" title="{{${escapeHtml(key)}}} — ${escapeHtml(label)}" style="display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:0.95em;user-select:none;background:${style.background};color:${style.color};border:${style.border};">${escapeHtml(label)}</span>\u200B`;
 			continue;
 		}
 		html += escapeHtml(part);
@@ -245,6 +245,23 @@ export const EMPTY_RICH_TEXT_STYLE: RichTextStyleState = {
 	strike: false,
 };
 
+function resolveStylesAtNode(
+	editor: HTMLElement,
+	target: HTMLElement,
+): InlineStyles {
+	const path: HTMLElement[] = [];
+	let node: HTMLElement | null = target;
+	while (node && node !== editor) {
+		path.unshift(node);
+		node = node.parentElement;
+	}
+	let styles = NO_STYLES;
+	for (const element of path) {
+		styles = resolveStyles(element, styles);
+	}
+	return styles;
+}
+
 /** Estilos ativos na seleção atual (chip ou texto), para a toolbar. */
 export function readRichTextStyleState(
 	editor: HTMLElement,
@@ -256,36 +273,18 @@ export function readRichTextStyleState(
 		return EMPTY_RICH_TEXT_STYLE;
 	}
 	const chips = selectedPlaceholderChips(editor);
-	const target = chips[0];
-	if (target) {
-		const computed = window.getComputedStyle(target);
-		const decoration =
-			`${computed.textDecorationLine} ${computed.textDecoration}`.toLowerCase();
-		const weight = Number.parseInt(computed.fontWeight, 10);
-		return {
-			bold:
-				(Number.isFinite(weight) && weight >= 600) ||
-				computed.fontWeight === "bold" ||
-				computed.fontWeight === "bolder",
-			italic:
-				computed.fontStyle === "italic" ||
-				computed.fontStyle === "oblique",
-			underline: decoration.includes("underline"),
-			strike: decoration.includes("line-through"),
-		};
-	}
-	const commandState = (command: string) => {
-		try {
-			return document.queryCommandState(command);
-		} catch {
-			return false;
-		}
-	};
+	const target =
+		chips[0] ??
+		(range.startContainer instanceof HTMLElement
+			? range.startContainer
+			: (range.startContainer.parentElement ?? null));
+	if (!target || !editor.contains(target)) return EMPTY_RICH_TEXT_STYLE;
+	const styles = resolveStylesAtNode(editor, target);
 	return {
-		bold: commandState("bold"),
-		italic: commandState("italic"),
-		underline: commandState("underline"),
-		strike: commandState("strikeThrough"),
+		bold: styles.bold,
+		italic: styles.italic,
+		underline: styles.underline,
+		strike: styles.strike,
 	};
 }
 

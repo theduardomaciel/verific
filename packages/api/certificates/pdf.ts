@@ -251,8 +251,7 @@ export function resolveCertificatePlaceholders(
 		modality: snapshot.event.modality,
 		workload: formatWorkloadMinutes(snapshot.workloadMinutes),
 		code: groupCertificateCode(input.code),
-		verification_url: input.verificationUrl,
-		verification_url_base: verificationBaseUrl,
+		verification_url: verificationBaseUrl,
 		issue_date: formatInstant(input.issuedAt, DEFAULT_TIME_ZONE, {
 			day: "2-digit",
 			month: "long",

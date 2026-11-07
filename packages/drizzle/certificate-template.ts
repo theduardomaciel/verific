@@ -163,4 +163,4 @@ export function parseCertificateTemplateLayout(
 
 /** Mensagem inicial do bloco de verificacao (usada tambem como fallback). */
 export const DEFAULT_VERIFICATION_MESSAGE =
-	"Para verificar a validade deste certificado, acesse {{verification_url_base}} e insira o código abaixo.";
+	"Para verificar a validade deste certificado, acesse {{verification_url}} e insira o código abaixo.";

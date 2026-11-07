@@ -139,7 +139,7 @@ export function buildStarterCertificateLayout(input: {
 				w: 0.17,
 				h: 0.1,
 				content:
-					"Para verificar a validade deste certificado, acesse {{verification_url_base}} e insira o código abaixo.",
+					"Para verificar a validade deste certificado, acesse {{verification_url}} e insira o código abaixo.",
 				fontSizePt: 7,
 				minFontSizePt: 7,
 				weight: 400,

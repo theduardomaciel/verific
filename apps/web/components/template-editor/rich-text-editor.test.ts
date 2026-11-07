@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { serializeEditor, valueToHtml } from "./rich-text-editor";
+import { selectPlaceholderChip } from "./placeholder-chip";
+import {
+	readRichTextStyleState,
+	serializeEditor,
+	valueToHtml,
+} from "./rich-text-editor";
 
 function serialize(html: string): string {
 	const root = document.createElement("div");
@@ -99,5 +104,49 @@ describe("serializeEditor", () => {
 				'<span style="text-decoration: line-through">risco</span>',
 			),
 		).toBe("~~risco~~");
+	});
+});
+
+describe("readRichTextStyleState", () => {
+	function mount(html: string) {
+		const root = document.createElement("div");
+		root.innerHTML = html;
+		document.body.append(root);
+		return root;
+	}
+
+	function selectInside(node: Node, offset: number) {
+		const range = document.createRange();
+		range.setStart(node, offset);
+		range.collapse(true);
+		const selection = window.getSelection();
+		selection?.removeAllRanges();
+		selection?.addRange(range);
+	}
+
+	it("detecta estilo no texto em volta do caret", () => {
+		const root = mount("<b>negrito</b>");
+		selectInside(root.querySelector("b")!.firstChild!, 2);
+		expect(readRichTextStyleState(root)).toEqual({
+			bold: true,
+			italic: false,
+			underline: false,
+			strike: false,
+		});
+		window.getSelection()?.removeAllRanges();
+		root.remove();
+	});
+
+	it("detecta estilo no chip selecionado", () => {
+		const root = mount('<u><span data-placeholder="x">Nome</span></u>');
+		selectPlaceholderChip(root.querySelector("[data-placeholder]")!);
+		expect(readRichTextStyleState(root)).toEqual({
+			bold: false,
+			italic: false,
+			underline: true,
+			strike: false,
+		});
+		window.getSelection()?.removeAllRanges();
+		root.remove();
 	});
 });

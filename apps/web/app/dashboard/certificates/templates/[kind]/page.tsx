@@ -177,13 +177,8 @@ const BUILTIN_FIELDS: CertificateField[] = [
 	{ key: "activities", label: "Atividades", group: "Atividade" },
 	{ key: "code", label: "Código", group: "Verificação" },
 	{
-		key: "verification_url_base",
-		label: "URL base de verificação",
-		group: "Verificação",
-	},
-	{
 		key: "verification_url",
-		label: "URL completa de verificação",
+		label: "URL de verificação",
 		group: "Verificação",
 	},
 	{ key: "issue_date", label: "Data de emissão", group: "Verificação" },
