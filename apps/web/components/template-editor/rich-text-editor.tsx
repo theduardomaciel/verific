@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import {
-	chipAtCaret,
 	chipFromNode,
 	createPlaceholderChip,
 	findAdjacentChip,
@@ -28,6 +27,7 @@ import {
 	removePlaceholderChip,
 	selectPlaceholderChip,
 	selectedPlaceholderChips,
+	syncPlaceholderChipSelection,
 	togglePlaceholderStyle,
 } from "./placeholder-chip";
 import {
@@ -103,7 +103,7 @@ function renderInlineHtml(text: string, labels: Map<string, string>): string {
 			// no fim do texto não aceita digitação/Backspace nem seleção.
 			html += `<span contenteditable="false" data-placeholder="${escapeHtml(
 				key,
-			)}" title="{{${escapeHtml(key)}}} — ${escapeHtml(label)}" style="display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-size:0.95em;background:${style.background};color:${style.color};border:${style.border};">${escapeHtml(label)}</span>\u200B`;
+			)}" title="{{${escapeHtml(key)}}} — ${escapeHtml(label)}" style="display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-size:0.95em;user-select:none;background:${style.background};color:${style.color};border:${style.border};">${escapeHtml(label)}</span>\u200B`;
 			continue;
 		}
 		html += escapeHtml(part);
@@ -359,6 +359,7 @@ export function RichTextEditor({
 			if (!selection || selection.rangeCount === 0) return;
 			if (!editor.contains(selection.anchorNode)) return;
 			moveCaretOutsideChip();
+			syncPlaceholderChipSelection(editor);
 		};
 		document.addEventListener("selectionchange", onSelectionChange);
 		return () =>
@@ -623,6 +624,22 @@ export function RichTextEditor({
 			!event.shiftKey &&
 			(event.key === "ArrowLeft" || event.key === "ArrowRight")
 		) {
+			const editor = editorRef.current;
+			const selectedChips = editor
+				? selectedPlaceholderChips(editor)
+				: [];
+			if (selectedChips.length > 0) {
+				event.preventDefault();
+				if (event.key === "ArrowLeft") {
+					placeCaretBeforeChip(selectedChips[0]!);
+				} else {
+					placeCaretAfterChip(
+						selectedChips[selectedChips.length - 1]!,
+					);
+				}
+				saveRange();
+				return;
+			}
 			const selection = window.getSelection();
 			if (
 				selection &&
@@ -659,7 +676,11 @@ export function RichTextEditor({
 			}
 		}
 		if (event.key === " ") {
-			const chip = chipAtCaret();
+			const editor = editorRef.current;
+			const selectedChips = editor
+				? selectedPlaceholderChips(editor)
+				: [];
+			const chip = selectedChips[selectedChips.length - 1];
 			if (chip) {
 				event.preventDefault();
 				insertSpaceAfterChip(chip);
@@ -741,6 +762,15 @@ export function RichTextEditor({
 					minHeightClassName,
 					className,
 				)}
+				onPointerDown={(event) => {
+					if (readOnly) return;
+					const chip = chipFromNode(event.target as Node);
+					if (!chip) return;
+					event.preventDefault();
+					editorRef.current?.focus({ preventScroll: true });
+					selectPlaceholderChip(chip);
+					saveRange();
+				}}
 				onInput={() => {
 					if (readOnly) return;
 					dismissedSuggestionsRef.current = false;

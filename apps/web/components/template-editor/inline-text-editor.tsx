@@ -7,7 +7,6 @@ import { Bold, Check, Italic, Strikethrough, Underline } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 import {
-	chipAtCaret,
 	chipFromNode,
 	createPlaceholderChip,
 	findAdjacentChip,
@@ -18,6 +17,7 @@ import {
 	removePlaceholderChip,
 	selectPlaceholderChip,
 	selectedPlaceholderChips,
+	syncPlaceholderChipSelection,
 	togglePlaceholderStyle,
 } from "./placeholder-chip";
 import {
@@ -101,6 +101,7 @@ export function InlineTextEditor({
 			if (!selection || selection.rangeCount === 0) return;
 			if (!editor.contains(selection.anchorNode)) return;
 			moveCaretOutsideChip();
+			syncPlaceholderChipSelection(editor);
 		};
 		document.addEventListener("selectionchange", onSelectionChange);
 		return () =>
@@ -385,6 +386,22 @@ export function InlineTextEditor({
 			!event.shiftKey &&
 			(event.key === "ArrowLeft" || event.key === "ArrowRight")
 		) {
+			const editor = editorRef.current;
+			const selectedChips = editor
+				? selectedPlaceholderChips(editor)
+				: [];
+			if (selectedChips.length > 0) {
+				event.preventDefault();
+				if (event.key === "ArrowLeft") {
+					placeCaretBeforeChip(selectedChips[0]!);
+				} else {
+					placeCaretAfterChip(
+						selectedChips[selectedChips.length - 1]!,
+					);
+				}
+				saveRange();
+				return;
+			}
 			const selection = window.getSelection();
 			if (
 				selection &&
@@ -421,7 +438,11 @@ export function InlineTextEditor({
 			}
 		}
 		if (event.key === " ") {
-			const chip = chipAtCaret();
+			const editor = editorRef.current;
+			const selectedChips = editor
+				? selectedPlaceholderChips(editor)
+				: [];
+			const chip = selectedChips[selectedChips.length - 1];
 			if (chip) {
 				event.preventDefault();
 				insertSpaceAfterChip(chip);
@@ -588,6 +609,14 @@ export function InlineTextEditor({
 					textAlign,
 					whiteSpace: "pre-wrap",
 					wordBreak: "break-word",
+				}}
+				onPointerDown={(event) => {
+					const chip = chipFromNode(event.target as Node);
+					if (!chip) return;
+					event.preventDefault();
+					editorRef.current?.focus({ preventScroll: true });
+					selectPlaceholderChip(chip);
+					saveRange();
 				}}
 				onInput={() => {
 					dismissedSuggestionsRef.current = false;
