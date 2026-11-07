@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 
 import { cn } from "@/lib/utils";
 
+import { editorStyleButtonClass } from "./editor-style-button";
 import {
 	chipFromNode,
 	createPlaceholderChip,
@@ -907,9 +908,12 @@ export function RichTextEditor({
 			<div className="bg-muted/40 flex flex-wrap items-center gap-1 rounded-md border p-1.5">
 				<Button
 					type="button"
-					size="sm"
-					variant={activeStyles.bold ? "secondary" : "ghost"}
-					className="h-8 px-2"
+					size="icon-sm"
+					variant="ghost"
+					className={editorStyleButtonClass(
+						activeStyles.bold,
+						"h-8 px-2",
+					)}
 					aria-pressed={activeStyles.bold}
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={toggleBold}
@@ -920,9 +924,12 @@ export function RichTextEditor({
 				</Button>
 				<Button
 					type="button"
-					size="sm"
-					variant={activeStyles.italic ? "secondary" : "ghost"}
-					className="h-8 px-2"
+					size="icon-sm"
+					variant="ghost"
+					className={editorStyleButtonClass(
+						activeStyles.italic,
+						"h-8 px-2",
+					)}
 					aria-pressed={activeStyles.italic}
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={toggleItalic}
@@ -933,9 +940,12 @@ export function RichTextEditor({
 				</Button>
 				<Button
 					type="button"
-					size="sm"
-					variant={activeStyles.underline ? "secondary" : "ghost"}
-					className="h-8 px-2"
+					size="icon-sm"
+					variant="ghost"
+					className={editorStyleButtonClass(
+						activeStyles.underline,
+						"h-8 px-2",
+					)}
 					aria-pressed={activeStyles.underline}
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={toggleUnderline}
@@ -946,7 +956,7 @@ export function RichTextEditor({
 				</Button>
 				<Button
 					type="button"
-					size="sm"
+					size="icon-sm"
 					variant={activeStyles.strike ? "secondary" : "ghost"}
 					className="h-8 px-2"
 					aria-pressed={activeStyles.strike}
@@ -961,7 +971,7 @@ export function RichTextEditor({
 					<div className="ml-auto flex items-center gap-1">
 						<Button
 							type="button"
-							size="sm"
+							size="icon-sm"
 							variant={mode === "edit" ? "secondary" : "ghost"}
 							className="h-8 px-2 text-xs"
 							onClick={() => setMode("edit")}
@@ -970,7 +980,7 @@ export function RichTextEditor({
 						</Button>
 						<Button
 							type="button"
-							size="sm"
+							size="icon-sm"
 							variant={mode === "preview" ? "secondary" : "ghost"}
 							className="h-8 px-2 text-xs"
 							onClick={() => setMode("preview")}

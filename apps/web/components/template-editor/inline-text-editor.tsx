@@ -6,6 +6,7 @@ import { Bold, Check, Italic, Strikethrough, Underline } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
+import { editorStyleButtonClass } from "./editor-style-button";
 import {
 	chipFromNode,
 	createPlaceholderChip,
@@ -533,12 +534,15 @@ export function InlineTextEditor({
 			onDoubleClick={(event) => event.stopPropagation()}
 		>
 			<style>{`[data-inline-editor] :is(strong, b) { font-weight: ${boldWeight}; }`}</style>
-			<div className="bg-background/95 absolute -top-9 left-0 flex items-center gap-1 rounded-md border px-1 py-0.5 shadow-sm">
+			<div className="bg-background/95 absolute -top-10 left-0 flex items-center gap-1 rounded-md border p-1 shadow-sm">
 				<Button
 					type="button"
 					size="sm"
-					variant={activeStyles.bold ? "secondary" : "ghost"}
-					className="h-6 w-6 p-0"
+					variant="ghost"
+					className={editorStyleButtonClass(
+						activeStyles.bold,
+						"h-6 w-6 p-0",
+					)}
 					aria-pressed={activeStyles.bold}
 					aria-label="Negrito"
 					title="Negrito (Ctrl+B)"
@@ -553,8 +557,11 @@ export function InlineTextEditor({
 				<Button
 					type="button"
 					size="sm"
-					variant={activeStyles.italic ? "secondary" : "ghost"}
-					className="h-6 w-6 p-0"
+					variant="ghost"
+					className={editorStyleButtonClass(
+						activeStyles.italic,
+						"h-6 w-6 p-0",
+					)}
 					aria-pressed={activeStyles.italic}
 					aria-label="Itálico"
 					title="Itálico (Ctrl+I)"
@@ -569,8 +576,11 @@ export function InlineTextEditor({
 				<Button
 					type="button"
 					size="sm"
-					variant={activeStyles.underline ? "secondary" : "ghost"}
-					className="h-6 w-6 p-0"
+					variant="ghost"
+					className={editorStyleButtonClass(
+						activeStyles.underline,
+						"h-6 w-6 p-0",
+					)}
 					aria-pressed={activeStyles.underline}
 					aria-label="Sublinhado"
 					title="Sublinhado (Ctrl+U)"
@@ -585,8 +595,11 @@ export function InlineTextEditor({
 				<Button
 					type="button"
 					size="sm"
-					variant={activeStyles.strike ? "secondary" : "ghost"}
-					className="h-6 w-6 p-0"
+					variant="ghost"
+					className={editorStyleButtonClass(
+						activeStyles.strike,
+						"h-6 w-6 p-0",
+					)}
 					aria-pressed={activeStyles.strike}
 					aria-label="Riscado"
 					title="Riscado (Ctrl+Shift+X)"
