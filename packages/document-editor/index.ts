@@ -11,3 +11,4 @@ export * from "./pdf-writer";
 export * from "./sheet";
 export * from "./batch";
 export * from "./editor-geometry";
+export * from "./viewport";

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+
+import { Maximize2, Minus, Plus } from "lucide-react";
 
 import {
 	CERTIFICATE_WIDTH_SAFETY_PT,
@@ -8,21 +10,32 @@ import {
 	layoutCertificateText,
 } from "@verific/api/certificates/text-layout";
 import {
+	clampView,
 	encodeQrModules,
+	fitView,
 	moveRelRect,
+	panByPixels,
 	rectFromPoints,
 	rectsInMarquee,
 	resizeRelRect,
-	snapRelRect,
+	snapRelRects,
 	unionRects,
+	viewBoxOf,
+	viewToPage,
+	widthForZoom,
+	zoomAt,
+	zoomPercent,
 	type Guide,
 	type RelRect,
 	type ResizeHandle,
+	type Viewport,
 } from "@verific/document-editor";
 import type {
 	CertificateTemplateElement,
 	CertificateTemplateLayout,
 } from "@verific/drizzle/certificate-template";
+
+import { Button } from "@/components/ui/button";
 
 import {
 	CERT_ASPECT as ASPECT,
@@ -30,6 +43,7 @@ import {
 	CERT_PAD as PAD,
 	CERT_PAGE_HEIGHT_PT as PAGE_HEIGHT_PT,
 	CERT_PAGE_WIDTH_PT as PAGE_WIDTH_PT,
+	CERT_PAGE_WIDTH_PX,
 	elementRawText,
 } from "@/lib/certificates/canvas-geometry";
 import {
@@ -67,6 +81,27 @@ const CLIP_SAFETY = 0.75 / PAGE_WIDTH_PT;
  * em um múltiplo exato de 1/60 e o grupo aplica a escala final.
  */
 const SVG_FONT_UNITS_PER_USER = 60;
+
+/** Limites de zoom em relação ao tamanho físico da página. */
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 4;
+
+/** Distâncias de encaixe/arraste medidas em pixels de tela. */
+const SNAP_PX = 6;
+const GRID_SNAP_PX = 4;
+const DRAG_THRESHOLD_PX = 2;
+const MARQUEE_THRESHOLD_PX = 4;
+
+/** Larguras visíveis mínima/máxima para o viewport atual. */
+function viewLimits(viewportWidth: number) {
+	const minW =
+		viewportWidth > 0
+			? viewportWidth / (CERT_PAGE_WIDTH_PX * MAX_ZOOM)
+			: 0.1;
+	const maxW =
+		viewportWidth > 0 ? viewportWidth / (CERT_PAGE_WIDTH_PX * MIN_ZOOM) : 4;
+	return { minW, maxW };
+}
 
 function svgFontBase(fontSize: number): {
 	base: number;
@@ -130,6 +165,13 @@ interface MarqueeState {
 	currentY: number;
 	additive: boolean;
 	moved: boolean;
+}
+
+interface PanState {
+	pointerId: number;
+	startX: number;
+	startY: number;
+	view: Viewport;
 }
 
 const SAMPLE_VALUES: Record<string, string> = {
@@ -197,6 +239,7 @@ function TextBlock({
 	maxWidthPt,
 	maxHeightPt,
 	anchor,
+	pxUnit,
 }: {
 	element: CertificateTemplateElement;
 	text: string;
@@ -206,6 +249,8 @@ function TextBlock({
 	maxWidthPt: number;
 	maxHeightPt: number;
 	anchor: "top" | "bottom";
+	/** Unidade do viewBox por pixel de tela (mantém o ponto constante). */
+	pxUnit: number;
 }) {
 	const weight = element.weight;
 	const boldWeight = Math.max(700, Math.min(900, weight + 300));
@@ -344,12 +389,12 @@ function TextBlock({
 			})}
 			{fitted.truncated ? (
 				<circle
-					cx={box.x + box.w - 0.008}
-					cy={box.y + 0.008}
-					r={0.006}
+					cx={box.x + box.w - 8 * pxUnit}
+					cy={box.y + 8 * pxUnit}
+					r={6 * pxUnit}
 					fill="#dc2626"
 					stroke="#ffffff"
-					strokeWidth={0.0015}
+					strokeWidth={1.5 * pxUnit}
 					pointerEvents="none"
 				>
 					<title>Texto truncado neste bloco</title>
@@ -359,7 +404,7 @@ function TextBlock({
 	);
 }
 
-function QrPattern({
+const QrPattern = memo(function QrPattern({
 	x,
 	y,
 	size,
@@ -392,7 +437,7 @@ function QrPattern({
 			)}
 		</>
 	);
-}
+});
 
 export function CertificateCanvas({
 	layout,
@@ -405,6 +450,8 @@ export function CertificateCanvas({
 	editingId,
 	showGrid = true,
 	gridStep = 0.02,
+	view,
+	onViewChange,
 }: {
 	layout: CertificateTemplateLayout;
 	selectedIds: string[];
@@ -419,13 +466,172 @@ export function CertificateCanvas({
 	editingId?: string | null;
 	showGrid?: boolean;
 	gridStep?: number;
+	/** Estado do viewport (pan/zoom) controlado pelo pai. */
+	view: Viewport;
+	onViewChange: (view: Viewport) => void;
 }) {
 	const svgRef = useRef<SVGSVGElement | null>(null);
+	const viewportRef = useRef<HTMLDivElement | null>(null);
 	const dragRef = useRef<DragState | null>(null);
 	const marqueeRef = useRef<MarqueeState | null>(null);
+	const panRef = useRef<PanState | null>(null);
 	const [hoverId, setHoverId] = useState<string | null>(null);
 	const [guides, setGuides] = useState<Guide[]>([]);
 	const [marquee, setMarquee] = useState<RelRect | null>(null);
+	const [viewportSize, setViewportSize] = useState({ w: 0, h: 0 });
+	const [viewMode, setViewMode] = useState<"fit" | "custom">("fit");
+	const [spaceReady, setSpaceReady] = useState(false);
+	const [panning, setPanning] = useState(false);
+
+	const viewRef = useRef(view);
+	const onViewChangeRef = useRef(onViewChange);
+	const viewportSizeRef = useRef(viewportSize);
+	const viewModeRef = useRef(viewMode);
+	const spaceReadyRef = useRef(false);
+	const hoveringRef = useRef(false);
+
+	/** Atualiza o viewport e mantém a ref em sincronia imediata. */
+	const commitView = (next: Viewport) => {
+		viewRef.current = next;
+		onViewChangeRef.current(next);
+	};
+
+	useEffect(() => {
+		viewRef.current = view;
+		onViewChangeRef.current = onViewChange;
+		viewportSizeRef.current = viewportSize;
+		viewModeRef.current = viewMode;
+	});
+
+	// Mede o viewport e mantém o "ajustar à tela" sincronizado. Fora do
+	// modo fit, só reaplica o clamp para a página não sumir ao redimensionar.
+	useEffect(() => {
+		const el = viewportRef.current;
+		if (!el) return;
+		const update = () => {
+			const rect = el.getBoundingClientRect();
+			if (rect.width <= 0 || rect.height <= 0) return;
+			const nextSize = { w: rect.width, h: rect.height };
+			viewportSizeRef.current = nextSize;
+			setViewportSize(nextSize);
+			if (viewModeRef.current === "fit") {
+				commitView(fitView(PAD));
+			} else {
+				commitView(clampView(viewRef.current, viewLimits(rect.width)));
+			}
+		};
+		update();
+		const observer = new ResizeObserver(update);
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, []);
+
+	// Wheel precisa de listener nativo não-passivo para poder chamar
+	// preventDefault sem cair no aviso de listener passivo do React.
+	useEffect(() => {
+		const el = viewportRef.current;
+		if (!el) return;
+		const onWheel = (event: WheelEvent) => {
+			const target = event.target as HTMLElement | null;
+			if (target?.closest("[data-canvas-ui]")) return;
+			if (dragRef.current || marqueeRef.current) return;
+			const width = viewportSizeRef.current.w;
+			if (width <= 0) return;
+			const rect = el.getBoundingClientRect();
+			const fx = (event.clientX - rect.left) / rect.width;
+			const fy = (event.clientY - rect.top) / rect.height;
+			const scale =
+				event.deltaMode === 1
+					? 16
+					: event.deltaMode === 2
+						? rect.height
+						: 1;
+			const rawDeltaY = event.deltaY * scale;
+
+			if (event.ctrlKey || event.metaKey) {
+				event.preventDefault();
+				const factor = Math.exp(-rawDeltaY * 0.0025);
+				const limits = viewLimits(width);
+				viewModeRef.current = "custom";
+				setViewMode("custom");
+				commitView(
+					zoomAt(
+						viewRef.current,
+						factor,
+						fx,
+						fy,
+						limits.minW,
+						limits.maxW,
+					),
+				);
+				return;
+			}
+
+			const current = viewRef.current;
+			if (current.w >= 1 + PAD * 2 - 1e-6) {
+				// A página inteira já está visível: deixa o scroll da
+				// página funcionar normalmente.
+				return;
+			}
+			event.preventDefault();
+			const deltaX =
+				event.shiftKey && event.deltaX === 0
+					? event.deltaY * scale
+					: event.deltaX * scale;
+			const deltaY =
+				event.shiftKey && event.deltaX === 0 ? 0 : event.deltaY * scale;
+			const perPx = current.w / width;
+			commitView(
+				clampView(
+					{
+						...current,
+						x: current.x + deltaX * perPx,
+						y: current.y + deltaY * perPx,
+					},
+					viewLimits(width),
+				),
+			);
+		};
+		el.addEventListener("wheel", onWheel, { passive: false });
+		return () => el.removeEventListener("wheel", onWheel);
+	}, []);
+
+	// Segurar espaço arma o pan, mas nunca enquanto o foco está em um
+	// campo editável ou botão.
+	useEffect(() => {
+		const isTypingTarget = (target: EventTarget | null) => {
+			const el = target as HTMLElement | null;
+			return Boolean(
+				el?.closest(
+					"input, textarea, select, button, [contenteditable='true'], [role='textbox']",
+				),
+			);
+		};
+		const down = (event: KeyboardEvent) => {
+			if (event.code !== "Space" || event.repeat) return;
+			if (!hoveringRef.current || isTypingTarget(event.target)) return;
+			event.preventDefault();
+			spaceReadyRef.current = true;
+			setSpaceReady(true);
+		};
+		const up = (event: KeyboardEvent) => {
+			if (event.code !== "Space") return;
+			spaceReadyRef.current = false;
+			setSpaceReady(false);
+		};
+		const blur = () => {
+			spaceReadyRef.current = false;
+			setSpaceReady(false);
+		};
+		window.addEventListener("keydown", down);
+		window.addEventListener("keyup", up);
+		window.addEventListener("blur", blur);
+		return () => {
+			window.removeEventListener("keydown", down);
+			window.removeEventListener("keyup", up);
+			window.removeEventListener("blur", blur);
+		};
+	}, []);
 
 	const requirements = useMemo(
 		() =>
@@ -581,15 +787,104 @@ export function CertificateCanvas({
 		h: element.h,
 	});
 
+	const viewportWidth = viewportSize.w;
+	const unit = view.w / (viewportWidth > 0 ? viewportWidth : 1000);
+	const snapTolerance = SNAP_PX * unit;
+	const gridTolerance = GRID_SNAP_PX * unit;
+	const dragThreshold = DRAG_THRESHOLD_PX * unit;
+	const marqueeThreshold = MARQUEE_THRESHOLD_PX * unit;
+
 	const toRel = (clientX: number, clientY: number) => {
-		const el = svgRef.current;
+		const el = viewportRef.current;
 		if (!el) return { x: 0, y: 0 };
 		const rect = el.getBoundingClientRect();
-		// viewBox inclui PAD ao redor, simétrico em x e y (proporção exata).
-		return {
-			x: ((clientX - rect.left) / rect.width) * (1 + PAD * 2) - PAD,
-			y: ((clientY - rect.top) / rect.height) * (1 + PAD * 2) - PAD,
+		return viewToPage(
+			viewRef.current,
+			(clientX - rect.left) / rect.width,
+			(clientY - rect.top) / rect.height,
+		);
+	};
+
+	const beginPan = (event: React.PointerEvent) => {
+		if (event.button !== 0 && event.button !== 1) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const el = viewportRef.current;
+		if (!el) return;
+		panRef.current = {
+			pointerId: event.pointerId,
+			startX: event.clientX,
+			startY: event.clientY,
+			view: viewRef.current,
 		};
+		setPanning(true);
+		el.setPointerCapture(event.pointerId);
+	};
+
+	const movePan = (event: React.PointerEvent) => {
+		const pan = panRef.current;
+		if (!pan || pan.pointerId !== event.pointerId) return;
+		event.preventDefault();
+		const width = viewportSizeRef.current.w;
+		if (width <= 0) return;
+		commitView(
+			clampView(
+				panByPixels(
+					pan.view,
+					event.clientX - pan.startX,
+					event.clientY - pan.startY,
+					width,
+				),
+				viewLimits(width),
+			),
+		);
+	};
+
+	const endPan = (event: React.PointerEvent) => {
+		const pan = panRef.current;
+		if (!pan || pan.pointerId !== event.pointerId) return;
+		panRef.current = null;
+		setPanning(false);
+		const el = viewportRef.current;
+		if (el?.hasPointerCapture(event.pointerId)) {
+			el.releasePointerCapture(event.pointerId);
+		}
+	};
+
+	const fitToView = () => {
+		viewModeRef.current = "fit";
+		setViewMode("fit");
+		commitView(fitView(PAD));
+	};
+
+	const zoomBy = (factor: number) => {
+		const width = viewportSizeRef.current.w;
+		const limits = viewLimits(width);
+		viewModeRef.current = "custom";
+		setViewMode("custom");
+		commitView(
+			zoomAt(viewRef.current, factor, 0.5, 0.5, limits.minW, limits.maxW),
+		);
+	};
+
+	const zoomToPercent = (percent: number) => {
+		const width = viewportSizeRef.current.w;
+		if (width <= 0) return;
+		const targetW = widthForZoom(percent, width, CERT_PAGE_WIDTH_PX);
+		const limits = viewLimits(width);
+		const current = viewRef.current;
+		viewModeRef.current = "custom";
+		setViewMode("custom");
+		commitView(
+			zoomAt(
+				current,
+				current.w / targetW,
+				0.5,
+				0.5,
+				limits.minW,
+				limits.maxW,
+			),
+		);
 	};
 
 	const begin = (
@@ -660,6 +955,7 @@ export function CertificateCanvas({
 
 	const beginMarquee = (event: React.PointerEvent) => {
 		if (event.button !== 0) return;
+		svgRef.current?.focus({ preventScroll: true });
 		const point = toRel(event.clientX, event.clientY);
 		marqueeRef.current = {
 			startX: point.x,
@@ -684,7 +980,7 @@ export function CertificateCanvas({
 				point.x,
 				point.y,
 			);
-			if (rect.w > 0.004 || rect.h > 0.004) {
+			if (rect.w > marqueeThreshold || rect.h > marqueeThreshold) {
 				marqueeState.moved = true;
 			}
 			setMarquee(rect);
@@ -696,7 +992,11 @@ export function CertificateCanvas({
 		const point = toRel(event.clientX, event.clientY);
 		const rawDx = point.x - drag.startX;
 		const rawDy = point.y - drag.startY;
-		if (Math.abs(rawDx) < 0.002 && Math.abs(rawDy) < 0.002 && !drag.pushed)
+		if (
+			Math.abs(rawDx) < dragThreshold &&
+			Math.abs(rawDy) < dragThreshold &&
+			!drag.pushed
+		)
 			return;
 
 		// Captura tardia: um clique simples (e o duplo clique) nunca
@@ -712,32 +1012,40 @@ export function CertificateCanvas({
 		drag.pushed = true;
 
 		if (drag.mode === "move") {
-			const moved = {
+			const rawGroup = {
 				...drag.group,
-				x: Math.max(
-					0,
-					Math.min(1 - drag.group.w, drag.group.x + rawDx),
-				),
-				y: Math.max(
-					0,
-					Math.min(1 - drag.group.h, drag.group.y + rawDy),
-				),
+				x: drag.group.x + rawDx,
+				y: drag.group.y + rawDy,
 			};
+			const moving: RelRect[] = [];
+			for (const id of drag.ids) {
+				const origin = drag.origins.get(id);
+				if (!origin) continue;
+				moving.push({
+					x: origin.x + rawDx,
+					y: origin.y + rawDy,
+					w: origin.w,
+					h: origin.h,
+				});
+			}
+			// O grupo entra além de cada item: o centro do grupo pode não
+			// coincidir com nenhuma borda individual.
+			moving.push(rawGroup);
 			const others = layout.elements
 				.filter(
 					(element) =>
 						element.enabled && !drag.ids.includes(element.id),
 				)
 				.map(rectOf);
-			const snap = snapRelRect(moved, {
+			const snap = snapRelRects(moving, {
 				others,
-				tolerance: 0.006,
+				tolerance: snapTolerance,
 				gridStep: showGrid ? gridStep : undefined,
-				gridTolerance: 0.004,
+				gridTolerance,
 			});
 			setGuides(snap.guides);
-			const dx = moved.x - drag.group.x + snap.dx;
-			const dy = moved.y - drag.group.y + snap.dy;
+			const dx = rawDx + snap.dx;
+			const dy = rawDy + snap.dy;
 			onPatch((draft) => {
 				for (const id of drag.ids) {
 					const origin = drag.origins.get(id);
@@ -761,8 +1069,44 @@ export function CertificateCanvas({
 		const id = drag.ids[0];
 		const origin = id ? drag.origins.get(id) : undefined;
 		if (!id || !origin || !drag.handle) return;
-		const next = resizeRelRect(origin, drag.handle, rawDx, rawDy, 0.02);
-		setGuides([]);
+		const handle = drag.handle;
+		const west = handle.includes("w");
+		const east = handle.includes("e");
+		const north = handle.includes("n");
+		const south = handle.includes("s");
+		const probe = {
+			x: west
+				? origin.x + rawDx
+				: east
+					? origin.x + origin.w + rawDx
+					: origin.x,
+			y: north
+				? origin.y + rawDy
+				: south
+					? origin.y + origin.h + rawDy
+					: origin.y,
+			w: 0,
+			h: 0,
+		};
+		const others = layout.elements
+			.filter((element) => element.enabled && element.id !== id)
+			.map(rectOf);
+		const snap = snapRelRects([probe], {
+			others,
+			tolerance: snapTolerance,
+			gridStep: showGrid ? gridStep : undefined,
+			gridTolerance,
+		});
+		const adjDx = rawDx + (west || east ? snap.dx : 0);
+		const adjDy = rawDy + (north || south ? snap.dy : 0);
+		const next = resizeRelRect(origin, handle, adjDx, adjDy, 0.02);
+		setGuides(
+			snap.guides.filter(
+				(guide) =>
+					((west || east) && guide.axis === "v") ||
+					((north || south) && guide.axis === "h"),
+			),
+		);
 		if (drag.scaleFont) skipBoxResizeRef.current.add(id);
 		onPatch((draft) => {
 			const target = draft.elements.find((item) => item.id === id);
@@ -832,6 +1176,24 @@ export function CertificateCanvas({
 			onSelect(null);
 			return;
 		}
+		if (
+			!event.ctrlKey &&
+			!event.metaKey &&
+			!event.altKey &&
+			(event.key === "+" ||
+				event.key === "=" ||
+				event.key === "-" ||
+				event.key === "_" ||
+				event.key === "0" ||
+				event.key === "1")
+		) {
+			event.preventDefault();
+			if (event.key === "+" || event.key === "=") zoomBy(1.25);
+			else if (event.key === "-" || event.key === "_") zoomBy(1 / 1.25);
+			else if (event.key === "0") fitToView();
+			else zoomToPercent(100);
+			return;
+		}
 		if (selectedIds.length === 0) return;
 		const step = event.shiftKey ? 0.02 : 0.005;
 		let dx = 0;
@@ -872,7 +1234,7 @@ export function CertificateCanvas({
 					y2={1 / ASPECT}
 					stroke="#64748b"
 					strokeOpacity={0.18}
-					strokeWidth={0.0015}
+					strokeWidth={1.25 * unit}
 				/>,
 			);
 		}
@@ -887,7 +1249,7 @@ export function CertificateCanvas({
 					y2={y}
 					stroke="#64748b"
 					strokeOpacity={0.18}
-					strokeWidth={0.0015}
+					strokeWidth={1.25 * unit}
 				/>,
 			);
 		}
@@ -916,7 +1278,15 @@ export function CertificateCanvas({
 		return (
 			<g
 				key={`hit-${element.id}`}
-				style={{ cursor: element.locked ? "default" : "move" }}
+				style={{
+					cursor: panning
+						? "grabbing"
+						: spaceReady
+							? "grab"
+							: element.locked
+								? "default"
+								: "move",
+				}}
 				onPointerDown={(event) => begin(event, element.id, "move")}
 				onDoubleClick={(event) => {
 					event.stopPropagation();
@@ -948,8 +1318,10 @@ export function CertificateCanvas({
 					fill="none"
 					stroke={selected ? "#2563eb" : "#475569"}
 					strokeOpacity={selected ? 1 : hovered ? 0.9 : 0.5}
-					strokeWidth={selected ? 0.003 : 0.0015}
-					strokeDasharray={selected ? undefined : "0.008 0.006"}
+					strokeWidth={selected ? 3 * unit : 1.5 * unit}
+					strokeDasharray={
+						selected ? undefined : `${8 * unit} ${6 * unit}`
+					}
 					pointerEvents="none"
 				/>
 			</g>
@@ -1078,6 +1450,7 @@ export function CertificateCanvas({
 							maxWidthPt={messageWidthPt}
 							maxHeightPt={messageHeightPt}
 							anchor="top"
+							pxUnit={unit}
 						/>
 					) : null}
 					{!hidden && (element.showCode ?? true) ? (
@@ -1122,242 +1495,359 @@ export function CertificateCanvas({
 					maxWidthPt={element.w * PAGE_WIDTH_PT}
 					maxHeightPt={element.h * PAGE_HEIGHT_PT}
 					anchor={element.anchor}
+					pxUnit={unit}
 				/>
 			</g>
 		) : null;
 	};
 
-	return (
-		<svg
-			ref={svgRef}
-			viewBox={`${-PAD} ${-PAD / ASPECT} ${1 + PAD * 2} ${1 / ASPECT + (PAD * 2) / ASPECT}`}
-			className="h-auto w-full touch-none rounded-md outline-none select-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-			style={{ background: "#e2e8f0", aspectRatio: "297 / 210" }}
-			onPointerMove={move}
-			onPointerUp={end}
-			onPointerCancel={end}
-			onPointerDown={beginMarquee}
-			onContextMenu={(event) => {
-				onContextMenu?.(event, null);
-			}}
-			onKeyDown={onKeyDown}
-			// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- svg tem role=application e trata setas do teclado; foco é funcional
-			tabIndex={0}
-			role="application"
-			aria-label="Editor do certificado (setas movem, Shift+clique seleciona vários)"
-		>
-			<defs>
-				{layout.elements.map((element, index) => (
-					<clipPath key={element.id} id={`cert-clip-${index}`}>
-						<rect
-							x={element.x - CLIP_SAFETY}
-							y={toViewY(element.y) - CLIP_SAFETY}
-							width={element.w + CLIP_SAFETY * 2}
-							height={toViewHeight(element.h) + CLIP_SAFETY * 2}
-						/>
-					</clipPath>
-				))}
-			</defs>
+	const frame = viewBoxOf(view, ASPECT);
+	const zoom = zoomPercent(view, viewportSize.w, CERT_PAGE_WIDTH_PX);
 
-			<rect x={0} y={0} width={1} height={1 / ASPECT} fill="#fff" />
-			{layout.artworkUrl &&
-			!/\.pdf(?:[?#]|$)/i.test(layout.artworkUrl) ? (
-				<image
-					href={layout.artworkUrl}
-					x={0}
-					y={0}
-					width={1}
-					height={1 / ASPECT}
-					preserveAspectRatio="none"
-				/>
-			) : layout.artworkUrl ? (
-				<>
+	return (
+		<div
+			ref={viewportRef}
+			className="relative w-full touch-none rounded-md bg-slate-200 select-none"
+			style={{
+				aspectRatio: "297 / 210",
+				containerType: "inline-size",
+				cursor: panning ? "grabbing" : spaceReady ? "grab" : undefined,
+			}}
+			onPointerEnter={() => {
+				hoveringRef.current = true;
+			}}
+			onPointerLeave={() => {
+				hoveringRef.current = false;
+			}}
+			onPointerDownCapture={(event) => {
+				const target = event.target as HTMLElement | null;
+				if (target?.closest("[data-canvas-ui]")) return;
+				if (
+					event.button === 1 ||
+					(event.button === 0 && spaceReadyRef.current)
+				) {
+					beginPan(event);
+				}
+			}}
+			onMouseDown={(event) => {
+				// Evita o autoscroll do botão do meio antes do pan.
+				if (event.button === 1) event.preventDefault();
+			}}
+			onPointerMove={movePan}
+			onPointerUp={endPan}
+			onPointerCancel={endPan}
+		>
+			<div className="absolute inset-0 overflow-hidden rounded-md">
+				<svg
+					ref={svgRef}
+					viewBox={`${frame.x} ${frame.y} ${frame.w} ${frame.h}`}
+					className="block h-full w-full touch-none outline-none select-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+					onPointerMove={move}
+					onPointerUp={end}
+					onPointerCancel={end}
+					onPointerDown={beginMarquee}
+					onContextMenu={(event) => {
+						onContextMenu?.(event, null);
+					}}
+					onKeyDown={onKeyDown}
+					// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- svg tem role=application e trata setas do teclado; foco é funcional
+					tabIndex={0}
+					role="application"
+					aria-label="Editor do certificado (setas movem, Shift+clique seleciona vários, espaço arrasta, +/- zoom)"
+				>
+					<defs>
+						{layout.elements.map((element, index) => (
+							<clipPath
+								key={element.id}
+								id={`cert-clip-${index}`}
+							>
+								<rect
+									x={element.x - CLIP_SAFETY}
+									y={toViewY(element.y) - CLIP_SAFETY}
+									width={element.w + CLIP_SAFETY * 2}
+									height={
+										toViewHeight(element.h) +
+										CLIP_SAFETY * 2
+									}
+								/>
+							</clipPath>
+						))}
+					</defs>
+
 					<rect
 						x={0}
 						y={0}
 						width={1}
 						height={1 / ASPECT}
-						fill="#f1f5f9"
+						fill="#fff"
 					/>
-					<ScaledSvgText
-						x={0.5}
-						y={0.5 / ASPECT}
-						textAnchor="middle"
-						fontSize={0.022}
-						fill="#64748b"
-					>
-						Arte em PDF — use “Gerar amostra” para ver o resultado
-					</ScaledSvgText>
-				</>
-			) : (
-				<ScaledSvgText
-					x={0.5}
-					y={0.5 / ASPECT}
-					textAnchor="middle"
-					fontSize={0.022}
-					fill="#64748b"
-				>
-					Envie a arte de fundo para começar
-				</ScaledSvgText>
-			)}
-			<g>{gridLines}</g>
-
-			{/* Conteúdo: nunca intercepta ponteiro. */}
-			<g pointerEvents="none">
-				{layout.elements.map((element, index) => (
-					<g key={element.id}>{content(element, index)}</g>
-				))}
-			</g>
-
-			{/* Interação: não selecionados primeiro, selecionados por último. */}
-			<g>
-				{visibleElements
-					.filter((element) => !selectedIds.includes(element.id))
-					.map(hitbox)}
-				{visibleElements
-					.filter((element) => selectedIds.includes(element.id))
-					.map(hitbox)}
-			</g>
-
-			{/* Contornos e alças sempre acima de todo o conteúdo. */}
-			<g pointerEvents="none">
-				{selectedElements.map((element) => (
-					<rect
-						key={`outline-${element.id}`}
-						x={element.x}
-						y={toViewY(element.y)}
-						width={element.w}
-						height={toViewHeight(element.h)}
-						fill="none"
-						stroke="#2563eb"
-						strokeWidth={0.003}
-					/>
-				))}
-			</g>
-
-			{selectionGroup ? (
-				<rect
-					x={selectionGroup.x}
-					y={toViewY(selectionGroup.y)}
-					width={selectionGroup.w}
-					height={toViewHeight(selectionGroup.h)}
-					fill="none"
-					stroke="#2563eb"
-					strokeWidth={0.002}
-					strokeDasharray="0.012 0.008"
-					pointerEvents="none"
-				/>
-			) : null}
-
-			{selectedElements.length === 1 && !selectedElements[0]?.locked
-				? HANDLES.map((handle) => {
-						const element = selectedElements[0]!;
-						const box = {
-							x: element.x,
-							y: toViewY(element.y),
-							w: element.w,
-							h: toViewHeight(element.h),
-						};
-						const cx = box.x + box.w * handle.fx;
-						const cy = box.y + box.h * handle.fy;
-						return (
-							<g
-								key={handle.key}
-								style={{ cursor: handle.cursor }}
-								onPointerDown={(event) =>
-									begin(
-										event,
-										element.id,
-										"resize",
-										handle.key,
-									)
-								}
+					{layout.artworkUrl &&
+					!/\.pdf(?:[?#]|$)/i.test(layout.artworkUrl) ? (
+						<image
+							href={layout.artworkUrl}
+							x={0}
+							y={0}
+							width={1}
+							height={1 / ASPECT}
+							preserveAspectRatio="none"
+						/>
+					) : layout.artworkUrl ? (
+						<>
+							<rect
+								x={0}
+								y={0}
+								width={1}
+								height={1 / ASPECT}
+								fill="#f1f5f9"
+							/>
+							<ScaledSvgText
+								x={0.5}
+								y={0.5 / ASPECT}
+								textAnchor="middle"
+								fontSize={0.022}
+								fill="#64748b"
 							>
-								<rect
-									x={cx - 0.012}
-									y={cy - 0.012}
-									width={0.024}
-									height={0.024}
-									fill="transparent"
-								/>
-								<rect
-									x={cx - 0.006}
-									y={cy - 0.006}
-									width={0.012}
-									height={0.012}
-									fill="#fff"
-									stroke="#2563eb"
-									strokeWidth={0.002}
-								/>
-							</g>
-						);
-					})
-				: null}
-
-			<g pointerEvents="none">
-				{guides.map((guide, index) =>
-					guide.axis === "v" ? (
-						<line
-							key={`v-${index}`}
-							x1={guide.position}
-							y1={-PAD / ASPECT}
-							x2={guide.position}
-							y2={1 / ASPECT + PAD / ASPECT}
-							stroke="#f43f5e"
-							strokeWidth={0.0015}
-							strokeDasharray="0.012 0.008"
-						/>
+								Arte em PDF — use “Gerar amostra” para ver o
+								resultado
+							</ScaledSvgText>
+						</>
 					) : (
-						<line
-							key={`h-${index}`}
-							x1={-PAD}
-							y1={toViewY(guide.position)}
-							x2={1 + PAD}
-							y2={toViewY(guide.position)}
-							stroke="#f43f5e"
-							strokeWidth={0.0015}
-							strokeDasharray="0.012 0.008"
+						<ScaledSvgText
+							x={0.5}
+							y={0.5 / ASPECT}
+							textAnchor="middle"
+							fontSize={0.022}
+							fill="#64748b"
+						>
+							Envie a arte de fundo para começar
+						</ScaledSvgText>
+					)}
+					<g>{gridLines}</g>
+
+					{/* Conteúdo: nunca intercepta ponteiro. */}
+					<g pointerEvents="none">
+						{layout.elements.map((element, index) => (
+							<g key={element.id}>{content(element, index)}</g>
+						))}
+					</g>
+
+					{/* Interação: não selecionados primeiro, selecionados por último. */}
+					<g>
+						{visibleElements
+							.filter(
+								(element) => !selectedIds.includes(element.id),
+							)
+							.map(hitbox)}
+						{visibleElements
+							.filter((element) =>
+								selectedIds.includes(element.id),
+							)
+							.map(hitbox)}
+					</g>
+
+					{/* Contornos e alças sempre acima de todo o conteúdo. */}
+					<g pointerEvents="none">
+						{selectedElements.map((element) => (
+							<rect
+								key={`outline-${element.id}`}
+								x={element.x}
+								y={toViewY(element.y)}
+								width={element.w}
+								height={toViewHeight(element.h)}
+								fill="none"
+								stroke="#2563eb"
+								strokeWidth={3 * unit}
+							/>
+						))}
+					</g>
+
+					{selectionGroup ? (
+						<rect
+							x={selectionGroup.x}
+							y={toViewY(selectionGroup.y)}
+							width={selectionGroup.w}
+							height={toViewHeight(selectionGroup.h)}
+							fill="none"
+							stroke="#2563eb"
+							strokeWidth={2 * unit}
+							strokeDasharray={`${12 * unit} ${8 * unit}`}
+							pointerEvents="none"
 						/>
-					),
-				)}
-			</g>
+					) : null}
 
-			{marquee ? (
-				<rect
-					x={marquee.x}
-					y={toViewY(marquee.y)}
-					width={marquee.w}
-					height={toViewHeight(marquee.h)}
-					fill="#2563eb"
-					fillOpacity={0.08}
-					stroke="#2563eb"
-					strokeWidth={0.002}
-					strokeDasharray="0.01 0.008"
-					pointerEvents="none"
-				/>
-			) : null}
+					{selectedElements.length === 1 &&
+					!selectedElements[0]?.locked
+						? HANDLES.map((handle) => {
+								const element = selectedElements[0]!;
+								const box = {
+									x: element.x,
+									y: toViewY(element.y),
+									w: element.w,
+									h: toViewHeight(element.h),
+								};
+								const cx = box.x + box.w * handle.fx;
+								const cy = box.y + box.h * handle.fy;
+								return (
+									<g
+										key={handle.key}
+										style={{
+											cursor: panning
+												? "grabbing"
+												: spaceReady
+													? "grab"
+													: handle.cursor,
+										}}
+										onPointerDown={(event) =>
+											begin(
+												event,
+												element.id,
+												"resize",
+												handle.key,
+											)
+										}
+									>
+										<rect
+											x={cx - 12 * unit}
+											y={cy - 12 * unit}
+											width={24 * unit}
+											height={24 * unit}
+											fill="transparent"
+										/>
+										<rect
+											x={cx - 6 * unit}
+											y={cy - 6 * unit}
+											width={12 * unit}
+											height={12 * unit}
+											fill="#fff"
+											stroke="#2563eb"
+											strokeWidth={2 * unit}
+										/>
+									</g>
+								);
+							})
+						: null}
 
-			{measureError ? (
-				<ScaledSvgText
-					x={0.5}
-					y={1 / ASPECT - 0.01}
-					textAnchor="middle"
-					fontSize={0.018}
-					fill="#b91c1c"
+					<g pointerEvents="none">
+						{guides.map((guide, index) =>
+							guide.axis === "v" ? (
+								<line
+									key={`v-${index}`}
+									x1={guide.position}
+									y1={frame.y}
+									x2={guide.position}
+									y2={frame.y + frame.h}
+									stroke="#f43f5e"
+									strokeWidth={1.5 * unit}
+									strokeDasharray={`${12 * unit} ${8 * unit}`}
+								/>
+							) : (
+								<line
+									key={`h-${index}`}
+									x1={frame.x}
+									y1={toViewY(guide.position)}
+									x2={frame.x + frame.w}
+									y2={toViewY(guide.position)}
+									stroke="#f43f5e"
+									strokeWidth={1.5 * unit}
+									strokeDasharray={`${12 * unit} ${8 * unit}`}
+								/>
+							),
+						)}
+					</g>
+
+					{marquee ? (
+						<rect
+							x={marquee.x}
+							y={toViewY(marquee.y)}
+							width={marquee.w}
+							height={toViewHeight(marquee.h)}
+							fill="#2563eb"
+							fillOpacity={0.08}
+							stroke="#2563eb"
+							strokeWidth={2 * unit}
+							strokeDasharray={`${10 * unit} ${8 * unit}`}
+							pointerEvents="none"
+						/>
+					) : null}
+
+					{measureError ? (
+						<ScaledSvgText
+							x={0.5}
+							y={1 / ASPECT - 0.01}
+							textAnchor="middle"
+							fontSize={0.018}
+							fill="#b91c1c"
+						>
+							Falha ao carregar fontes: {measureError}
+						</ScaledSvgText>
+					) : !measure ? (
+						<ScaledSvgText
+							x={0.5}
+							y={1 / ASPECT - 0.01}
+							textAnchor="middle"
+							fontSize={0.018}
+							fill="#64748b"
+						>
+							Carregando fontes…
+						</ScaledSvgText>
+					) : null}
+				</svg>
+			</div>
+			<div
+				data-canvas-ui
+				className="bg-background/95 absolute right-2 bottom-2 z-20 flex items-center gap-1 rounded-md border p-1 shadow-md backdrop-blur"
+				onPointerDown={(event) => event.stopPropagation()}
+				onDoubleClick={(event) => event.stopPropagation()}
+				onContextMenu={(event) => event.stopPropagation()}
+			>
+				<Button
+					type="button"
+					size="icon-sm"
+					variant="ghost"
+					title="Reduzir zoom (-)"
+					aria-label="Reduzir zoom"
+					onClick={() => zoomBy(1 / 1.25)}
 				>
-					Falha ao carregar fontes: {measureError}
-				</ScaledSvgText>
-			) : !measure ? (
-				<ScaledSvgText
-					x={0.5}
-					y={1 / ASPECT - 0.01}
-					textAnchor="middle"
-					fontSize={0.018}
-					fill="#64748b"
+					<Minus className="size-4" />
+				</Button>
+				<span
+					className="text-muted-foreground min-w-12 text-center text-xs tabular-nums"
+					aria-live="polite"
 				>
-					Carregando fontes…
-				</ScaledSvgText>
-			) : null}
-		</svg>
+					{viewportSize.w > 0 ? `${Math.round(zoom)}%` : "—"}
+				</span>
+				<Button
+					type="button"
+					size="icon-sm"
+					variant="ghost"
+					title="Aumentar zoom (+)"
+					aria-label="Aumentar zoom"
+					onClick={() => zoomBy(1.25)}
+				>
+					<Plus className="size-4" />
+				</Button>
+				<Button
+					type="button"
+					size="icon-sm"
+					variant="ghost"
+					title="Ajustar à tela (0)"
+					aria-label="Ajustar à tela"
+					onClick={fitToView}
+				>
+					<Maximize2 className="size-4" />
+				</Button>
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					className="h-8 px-1.5 text-xs tabular-nums"
+					title="100% (tamanho real)"
+					aria-label="Zoom 100% (tamanho real)"
+					onClick={() => zoomToPercent(100)}
+				>
+					100%
+				</Button>
+			</div>
+		</div>
 	);
 }

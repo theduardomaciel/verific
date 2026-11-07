@@ -18,7 +18,8 @@
 		"./fonts": "./fonts.ts",
 		"./pdf-writer": "./pdf-writer.ts",
 		"./package.json": "./package.json",
-		"./editor-geometry": "./editor-geometry.ts"
+		"./editor-geometry": "./editor-geometry.ts",
+		"./viewport": "./viewport.ts"
 	},
 	"scripts": {
 		"lint": "oxlint --type-aware",
