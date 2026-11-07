@@ -29,6 +29,7 @@ import {
 } from "./placeholder-suggestions";
 import {
 	EMPTY_RICH_TEXT_STYLE,
+	normalizeEditorText,
 	readRichTextStyleState,
 	serializeEditor,
 	valueToHtml,
@@ -83,7 +84,7 @@ export function InlineTextEditor({
 }) {
 	const editorRef = useRef<HTMLDivElement | null>(null);
 	const rootRef = useRef<HTMLDivElement | null>(null);
-	const lastValueRef = useRef(value);
+	const lastValueRef = useRef(normalizeEditorText(value));
 	const savedRangeRef = useRef<Range | null>(null);
 	const dismissedSuggestionsRef = useRef(false);
 	const lastChipCountRef = useRef(0);
@@ -126,6 +127,33 @@ export function InlineTextEditor({
 
 	// Mesmo cálculo do canvas/PDF: o negrito sintetiza um peso mais forte.
 	const boldWeight = Math.max(700, Math.min(900, fontWeight + 300));
+	// O SVG começa a primeira linha pela ascent da fonte; o CSS centraliza o
+	// glifo dentro do line-height. Compensa esse leading para o texto não
+	// "pular" ao entrar no editor.
+	const baselineOffsetEm = useMemo(() => {
+		if (typeof document === "undefined") return 0;
+		const context = document.createElement("canvas").getContext("2d");
+		if (!context) return 0;
+		const family = fontFamily.trim().replace(/"/g, "") || "Poppins";
+		const metricsFor = (weight: number) => {
+			context.font = `${weight} 1000px "${family}", "Poppins", sans-serif`;
+			const metrics = context.measureText("MgjÇÁ");
+			return {
+				ascent: Number.isFinite(metrics.fontBoundingBoxAscent)
+					? metrics.fontBoundingBoxAscent / 1000
+					: 1,
+				descent: Number.isFinite(metrics.fontBoundingBoxDescent)
+					? metrics.fontBoundingBoxDescent / 1000
+					: 0.25,
+			};
+		};
+		const normal = metricsFor(fontWeight);
+		const bold = metricsFor(boldWeight);
+		const ascent = Math.max(normal.ascent, bold.ascent);
+		const descent = Math.max(normal.descent, bold.descent);
+		const offset = (ascent + descent - lineHeight) / 2;
+		return Math.max(-0.25, Math.min(0.25, offset));
+	}, [fontFamily, fontWeight, boldWeight, lineHeight]);
 	const labels = useMemo(
 		() =>
 			new Map(
@@ -136,7 +164,11 @@ export function InlineTextEditor({
 			),
 		[placeholders],
 	);
-	const html = useMemo(() => valueToHtml(value, labels), [value, labels]);
+	const displayValue = useMemo(() => normalizeEditorText(value), [value]);
+	const html = useMemo(
+		() => valueToHtml(displayValue, labels),
+		[displayValue, labels],
+	);
 	const filteredSuggestions = useMemo(
 		() =>
 			suggestions
@@ -167,12 +199,12 @@ export function InlineTextEditor({
 	useEffect(() => {
 		const editor = editorRef.current;
 		if (!editor) return;
-		if (value === lastValueRef.current) return;
-		lastValueRef.current = value;
+		if (displayValue === lastValueRef.current) return;
+		lastValueRef.current = displayValue;
 		editor.innerHTML = html;
 		lastChipCountRef.current =
 			editor.querySelectorAll("[data-placeholder]").length;
-	}, [value, html]);
+	}, [displayValue, html]);
 
 	// Clique fora encerra a edição.
 	useEffect(() => {
@@ -653,6 +685,10 @@ export function InlineTextEditor({
 					textAlign,
 					whiteSpace: "pre-wrap",
 					wordBreak: "break-word",
+					transform:
+						baselineOffsetEm !== 0
+							? `translateY(${baselineOffsetEm}em)`
+							: undefined,
 				}}
 				onPointerDown={(event) => {
 					const chip = chipFromNode(event.target as Node);

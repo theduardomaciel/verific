@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { selectPlaceholderChip } from "./placeholder-chip";
 import {
+	normalizeEditorText,
 	readRichTextStyleState,
 	serializeEditor,
 	valueToHtml,
@@ -104,6 +105,20 @@ describe("serializeEditor", () => {
 				'<span style="text-decoration: line-through">risco</span>',
 			),
 		).toBe("~~risco~~");
+	});
+});
+
+describe("normalizeEditorText", () => {
+	it("normaliza espaços das linhas como o preview", () => {
+		expect(normalizeEditorText("  a   b  \n https://x  \n\n\n c ")).toBe(
+			"a b\nhttps://x\n\nc",
+		);
+	});
+
+	it("preserva os placeholders", () => {
+		expect(normalizeEditorText("  Olá {{participant_name}}  ")).toBe(
+			"Olá {{participant_name}}",
+		);
 	});
 });
 
