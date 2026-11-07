@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Bold, Check, Italic, Strikethrough, Underline } from "lucide-react";
 
@@ -26,7 +26,12 @@ import {
 	PlaceholderSuggestions,
 	type PlaceholderOption,
 } from "./placeholder-suggestions";
-import { serializeEditor, valueToHtml } from "./rich-text-editor";
+import {
+	EMPTY_RICH_TEXT_STYLE,
+	readRichTextStyleState,
+	serializeEditor,
+	valueToHtml,
+} from "./rich-text-editor";
 
 interface SuggestionState {
 	query: string;
@@ -91,6 +96,21 @@ export function InlineTextEditor({
 	const [suggestions, setSuggestions] = useState<SuggestionState | null>(
 		null,
 	);
+	const [activeStyles, setActiveStyles] = useState(EMPTY_RICH_TEXT_STYLE);
+
+	const syncStyleState = useCallback(() => {
+		const editor = editorRef.current;
+		if (!editor) return;
+		const next = readRichTextStyleState(editor);
+		setActiveStyles((current) =>
+			current.bold === next.bold &&
+			current.italic === next.italic &&
+			current.underline === next.underline &&
+			current.strike === next.strike
+				? current
+				: next,
+		);
+	}, []);
 
 	// O chip é atômico: se o navegador colocar o caret dentro dele, move para
 	// depois do chip. A seleção do chip inteiro (duplo clique) é preservada.
@@ -103,11 +123,12 @@ export function InlineTextEditor({
 			if (!editor.contains(selection.anchorNode)) return;
 			selectChipAtCaret();
 			syncPlaceholderChipSelection(editor);
+			syncStyleState();
 		};
 		document.addEventListener("selectionchange", onSelectionChange);
 		return () =>
 			document.removeEventListener("selectionchange", onSelectionChange);
-	}, []);
+	}, [syncStyleState]);
 
 	const editorBackground = isLightColor(color)
 		? "rgba(0,0,0,0.72)"
@@ -352,6 +373,7 @@ export function InlineTextEditor({
 		if (togglePlaceholderStyle(editor, command)) {
 			emitChange(true);
 			saveRange();
+			syncStyleState();
 			return;
 		}
 		// `styleWithCSS=false` produz <b>/<i>/<u>/<strike> (o serializador
@@ -360,6 +382,7 @@ export function InlineTextEditor({
 		document.execCommand(command, false);
 		emitChange(true);
 		saveRange();
+		syncStyleState();
 	};
 
 	const toggleBold = () => toggleStyle("bold");
@@ -514,8 +537,9 @@ export function InlineTextEditor({
 				<Button
 					type="button"
 					size="sm"
-					variant="ghost"
+					variant={activeStyles.bold ? "secondary" : "ghost"}
 					className="h-6 w-6 p-0"
+					aria-pressed={activeStyles.bold}
 					aria-label="Negrito"
 					title="Negrito (Ctrl+B)"
 					onPointerDown={(event) => {
@@ -529,8 +553,9 @@ export function InlineTextEditor({
 				<Button
 					type="button"
 					size="sm"
-					variant="ghost"
+					variant={activeStyles.italic ? "secondary" : "ghost"}
 					className="h-6 w-6 p-0"
+					aria-pressed={activeStyles.italic}
 					aria-label="Itálico"
 					title="Itálico (Ctrl+I)"
 					onPointerDown={(event) => {
@@ -544,8 +569,9 @@ export function InlineTextEditor({
 				<Button
 					type="button"
 					size="sm"
-					variant="ghost"
+					variant={activeStyles.underline ? "secondary" : "ghost"}
 					className="h-6 w-6 p-0"
+					aria-pressed={activeStyles.underline}
 					aria-label="Sublinhado"
 					title="Sublinhado (Ctrl+U)"
 					onPointerDown={(event) => {
@@ -559,8 +585,9 @@ export function InlineTextEditor({
 				<Button
 					type="button"
 					size="sm"
-					variant="ghost"
+					variant={activeStyles.strike ? "secondary" : "ghost"}
 					className="h-6 w-6 p-0"
+					aria-pressed={activeStyles.strike}
 					aria-label="Riscado"
 					title="Riscado (Ctrl+Shift+X)"
 					onPointerDown={(event) => {
@@ -634,11 +661,13 @@ export function InlineTextEditor({
 					selectChipAtCaret();
 					saveRange();
 					detectSuggestions();
+					syncStyleState();
 				}}
 				onMouseUp={() => {
 					selectChipAtCaret();
 					saveRange();
 					detectSuggestions();
+					syncStyleState();
 				}}
 				onDoubleClick={(event) => {
 					const chip = chipFromNode(event.target as Node);
