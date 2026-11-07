@@ -6,12 +6,14 @@ import {
 	rectFromPoints,
 	rectsIntersect,
 	relativeToBadge,
+	RESIZE_HANDLES,
 	snapRect,
 	unionRects,
 	type BadgeItem,
 	type BadgeLayout,
 	type DisplayPrimitive,
 	type Guide,
+	type ResizeHandle,
 } from "@verific/document-editor";
 
 import { PrimitiveLayer } from "./preview";
@@ -45,7 +47,6 @@ interface Props {
 }
 
 type DragMode = "move-item" | "resize-item" | "move-free" | "resize-free";
-type HandleKey = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
 interface MmRect {
 	x: number;
@@ -59,7 +60,7 @@ interface DragState {
 	id: string | null;
 	/** Itens arrastados juntos (movimento de grupo). */
 	ids: string[];
-	handle: HandleKey | null;
+	handle: ResizeHandle | null;
 	/** Ponteiro no início do arrasto (mm, coordenadas do crachá). */
 	startX: number;
 	startY: number;
@@ -80,22 +81,7 @@ interface MarqueeState {
 	moved: boolean;
 }
 
-const HANDLES: {
-	key: HandleKey;
-	fx: number;
-	fy: number;
-	cursor: string;
-}[] = [
-	{ key: "nw", fx: 0, fy: 0, cursor: "nwse-resize" },
-	{ key: "n", fx: 0.5, fy: 0, cursor: "ns-resize" },
-	{ key: "ne", fx: 1, fy: 0, cursor: "nesw-resize" },
-	{ key: "e", fx: 1, fy: 0.5, cursor: "ew-resize" },
-	{ key: "se", fx: 1, fy: 1, cursor: "nwse-resize" },
-	{ key: "s", fx: 0.5, fy: 1, cursor: "ns-resize" },
-	{ key: "sw", fx: 0, fy: 1, cursor: "nesw-resize" },
-	{ key: "w", fx: 0, fy: 0.5, cursor: "ew-resize" },
-];
-const CORNER_KEYS: HandleKey[] = ["nw", "ne", "se", "sw"];
+const CORNER_KEYS: ResizeHandle[] = ["nw", "ne", "se", "sw"];
 
 /** Margem de trabalho ao redor do crachá (mm) — evita cortar os handles. */
 const PAD_MM = 6;
@@ -182,7 +168,7 @@ function Outline({
  */
 function resizeRect(
 	s: MmRect,
-	handle: HandleKey,
+	handle: ResizeHandle,
 	dx: number,
 	dy: number,
 	min: number,
@@ -330,7 +316,7 @@ export function BadgeCanvas({
 		e: React.PointerEvent,
 		id: string | null,
 		mode: DragMode,
-		handle: HandleKey | null = null,
+		handle: ResizeHandle | null = null,
 	) => {
 		if (e.button !== 0) return;
 		const additive = e.shiftKey || e.metaKey || e.ctrlKey;
@@ -728,12 +714,12 @@ export function BadgeCanvas({
 
 	const renderHandles = (
 		r: MmRect,
-		keys: HandleKey[],
+		keys: ResizeHandle[],
 		color: string,
 		mode: DragMode,
 		id: string | null,
 	) =>
-		HANDLES.filter((h) => keys.includes(h.key)).map((h) => {
+		RESIZE_HANDLES.filter((h) => keys.includes(h.key)).map((h) => {
 			const cx = r.x + r.w * h.fx;
 			const cy = r.y + r.h * h.fy;
 			return (
@@ -1038,7 +1024,7 @@ export function BadgeCanvas({
 			{/* Handles da área livre (8) */}
 			{renderHandles(
 				{ x: F.x, y: F.y, w: F.w, h: F.h },
-				HANDLES.map((h) => h.key),
+				RESIZE_HANDLES.map((h) => h.key),
 				C_FREE,
 				"resize-free",
 				null,
@@ -1071,7 +1057,7 @@ export function BadgeCanvas({
 						selectedAbs,
 						selectedItem.kind === "qr"
 							? CORNER_KEYS
-							: HANDLES.map((h) => h.key),
+							: RESIZE_HANDLES.map((h) => h.key),
 						C_ITEM,
 						"resize-item",
 						selectedItem.id,
@@ -1090,7 +1076,7 @@ export function BadgeCanvas({
 					/>
 					{renderHandles(
 						selectedGroupAbs,
-						HANDLES.map((h) => h.key),
+						RESIZE_HANDLES.map((h) => h.key),
 						C_ITEM,
 						"resize-item",
 						selectedIds[0] ?? null,

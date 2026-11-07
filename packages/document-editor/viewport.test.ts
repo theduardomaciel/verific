@@ -3,10 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
 	clampView,
 	fitView,
+	isPageRectClipped,
+	pageRectToViewport,
 	pageToView,
 	panByPixels,
 	viewBoxOf,
 	viewToPage,
+	visiblePageRect,
+	visibleViewportFrame,
 	widthForZoom,
 	zoomAt,
 	zoomPercent,
@@ -86,5 +90,73 @@ describe("viewport", () => {
 			200,
 		);
 		expect(widthForZoom(200, page, page)).toBeCloseTo(0.5);
+	});
+});
+
+describe("viewport rect geometry", () => {
+	const rect = { x: 0.2, y: 0.3, w: 0.3, h: 0.2 };
+
+	it("converte um retângulo da página para frações do canvas", () => {
+		expect(pageRectToViewport(rect, fitView())).toEqual({
+			left: 0.2,
+			top: 0.3,
+			width: 0.3,
+			height: 0.2,
+		});
+	});
+
+	it("usa view.w nos dois eixos (a altura visível é a largura)", () => {
+		const view = { x: 0, y: 0, w: 0.5 };
+		expect(pageRectToViewport(rect, view)).toEqual({
+			left: 0.4,
+			top: 0.6,
+			width: 0.6,
+			height: 0.4,
+		});
+	});
+
+	it("recorta o retângulo nas bordas visíveis", () => {
+		const view = { x: 0.3, y: 0.4, w: 0.5 };
+		const frame = visibleViewportFrame(rect, view);
+		expect(frame?.left).toBeCloseTo(0);
+		expect(frame?.top).toBeCloseTo(0);
+		expect(frame?.width).toBeCloseTo(0.4);
+		expect(frame?.height).toBeCloseTo(0.2);
+	});
+
+	it("devolve null quando o retângulo está fora do viewport", () => {
+		expect(visiblePageRect(rect, { x: 0.8, y: 0.8, w: 0.1 })).toBeNull();
+		expect(
+			visibleViewportFrame(rect, { x: 0.8, y: 0.8, w: 0.1 }),
+		).toBeNull();
+	});
+
+	it("lida com o padding negativo do modo ajustar à tela", () => {
+		const view = fitView(0.03);
+		const frame = visibleViewportFrame(
+			{ x: 0, y: 0, w: 0.1, h: 0.1 },
+			view,
+		);
+		expect(frame?.left).toBeCloseTo(0.03 / view.w);
+		expect(frame?.top).toBeCloseTo(0.03 / view.w);
+		expect(frame?.width).toBeCloseTo(0.1 / view.w);
+		expect(frame?.height).toBeCloseTo(0.1 / view.w);
+	});
+
+	it("detecta recorte nos quatro lados", () => {
+		const view = { x: 0.1, y: 0.1, w: 0.5 };
+		expect(isPageRectClipped(rect, view)).toBe(false);
+		expect(
+			isPageRectClipped({ x: 0.05, y: 0.3, w: 0.1, h: 0.1 }, view),
+		).toBe(true);
+		expect(
+			isPageRectClipped({ x: 0.2, y: 0.05, w: 0.1, h: 0.1 }, view),
+		).toBe(true);
+		expect(
+			isPageRectClipped({ x: 0.55, y: 0.3, w: 0.1, h: 0.1 }, view),
+		).toBe(true);
+		expect(
+			isPageRectClipped({ x: 0.2, y: 0.55, w: 0.1, h: 0.1 }, view),
+		).toBe(true);
 	});
 });
