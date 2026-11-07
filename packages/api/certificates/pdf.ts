@@ -238,6 +238,9 @@ export function resolveCertificatePlaceholders(
 		activitiesJoined.length > 0 && activitiesJoined.length <= 80
 			? activitiesJoined
 			: `${snapshot.activities.length} atividades`;
+	const verificationBaseUrl = input.verificationUrl.endsWith(`/${input.code}`)
+		? input.verificationUrl.slice(0, -(input.code.length + 1))
+		: input.verificationUrl;
 	const values: Record<string, string> = {
 		participant_name: snapshot.holderName,
 		holder_name: snapshot.holderName,
@@ -249,6 +252,7 @@ export function resolveCertificatePlaceholders(
 		workload: formatWorkloadMinutes(snapshot.workloadMinutes),
 		code: groupCertificateCode(input.code),
 		verification_url: input.verificationUrl,
+		verification_url_base: verificationBaseUrl,
 		issue_date: formatInstant(input.issuedAt, DEFAULT_TIME_ZONE, {
 			day: "2-digit",
 			month: "long",
@@ -677,15 +681,24 @@ export async function renderCertificatePdf(input: {
 		if (element.type === "qr") {
 			const rect = linkRects(pageWidthPt, pageHeightPt, element);
 			const side = Math.min(rect.width, rect.height);
+			const qrX = rect.x + (rect.width - side) / 2;
+			const qrY = rect.y + (rect.height - side) / 2;
 			const modules = encodeQrModules(input.verificationUrl);
 			const total = modules.length + 8;
 			const cell = side / total;
+			page.drawRectangle({
+				x: qrX,
+				y: qrY,
+				width: side,
+				height: side,
+				color: rgb(1, 1, 1),
+			});
 			for (let row = 0; row < modules.length; row++) {
 				for (let col = 0; col < modules.length; col++) {
 					if (!modules[row]?.[col]) continue;
 					page.drawRectangle({
-						x: rect.x + (col + 4) * cell,
-						y: rect.y + (total - 1 - row - 4) * cell,
+						x: qrX + (col + 4) * cell,
+						y: qrY + (total - 1 - row - 4) * cell,
 						width: cell,
 						height: cell,
 						color: rgb(0, 0, 0),

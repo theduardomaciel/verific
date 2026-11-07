@@ -13,7 +13,7 @@ export interface HistoryDraftApi<T> {
 	canRedo: boolean;
 }
 
-const clone = <T,>(value: T): T => structuredClone(value) as T;
+const clone = <T>(value: T): T => structuredClone(value) as T;
 
 /**
  * Histórico genérico (undo/redo) para editores de template.
