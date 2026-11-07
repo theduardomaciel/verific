@@ -62,4 +62,21 @@ describe("useEditorShortcuts", () => {
 		);
 		expect(copy).not.toHaveBeenCalled();
 	});
+
+	it("aplica undo do layout dentro de um editor rich text", () => {
+		const undo = vi.fn();
+		const editor = document.createElement("div");
+		editor.contentEditable = "true";
+		editor.setAttribute("role", "textbox");
+		document.body.appendChild(editor);
+		renderHook(() => useEditorShortcuts({ undo }));
+		editor.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				key: "z",
+				ctrlKey: true,
+				bubbles: true,
+			}),
+		);
+		expect(undo).toHaveBeenCalledTimes(1);
+	});
 });

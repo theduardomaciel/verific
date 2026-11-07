@@ -29,7 +29,7 @@ export function createPlaceholderChip(
 	chip.textContent = label;
 	chip.setAttribute(
 		"style",
-		`display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-size:0.95em;user-select:none;background:${style.background};color:${style.color};border:${style.border};`,
+		`display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-family:var(--font-sans);font-size:0.95em;user-select:none;background:${style.background};color:${style.color};border:${style.border};`,
 	);
 	return chip;
 }
@@ -118,11 +118,11 @@ export function syncPlaceholderChipSelection(editor: HTMLElement): void {
 		});
 }
 
-/** Sai do chip se o caret tiver ficado dentro dele. */
-export function moveCaretOutsideChip(): boolean {
+/** Se o caret caiu dentro do chip, seleciona o chip inteiro. */
+export function selectChipAtCaret(): boolean {
 	const chip = chipAtCaret();
 	if (!chip) return false;
-	placeCaretAfterNode(chip);
+	selectPlaceholderChip(chip);
 	return true;
 }
 
@@ -212,8 +212,10 @@ export function selectedPlaceholderChips(editor: HTMLElement): HTMLElement[] {
 	const selection = window.getSelection();
 	if (!selection || selection.rangeCount === 0) return [];
 	const range = selection.getRangeAt(0);
-	const direct = chipFromNode(range.startContainer);
-	if (direct && range.collapsed && editor.contains(direct)) return [direct];
+	const direct =
+		chipFromNode(range.startContainer) ?? chipFromNode(range.endContainer);
+	if (direct && editor.contains(direct)) return [direct];
+	if (range.collapsed) return [];
 	const chips = Array.from(
 		editor.querySelectorAll<HTMLElement>("[data-placeholder]"),
 	).filter((chip) => range.intersectsNode(chip));
