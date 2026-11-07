@@ -281,7 +281,24 @@ export const TextBlock = memo(function TextBlock({
 	return (
 		<>
 			{fitted.lines.map((line, lineIndex) => {
-				const lineWidth = line.width / PAGE_WIDTH_PT;
+				// O SVG pinta a linha com o próprio motor de fontes; usar a
+				// largura medida no canvas para alinhar à direita/centro pode
+				// deixar a linha alguns pixels fora do lugar. Alinha pela
+				// largura realmente pintada.
+				const paintedWidthPt = line.runs.reduce(
+					(total, run) =>
+						total +
+						measureRenderedText(
+							run.text,
+							family,
+							run.bold ? boldWeight : weight,
+							fitted.size,
+						),
+					0,
+				);
+				const lineWidth =
+					(paintedWidthPt > 0 ? paintedWidthPt : line.width) /
+					PAGE_WIDTH_PT;
 				const x0 =
 					box.x +
 					(element.align === "center"

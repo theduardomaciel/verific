@@ -112,6 +112,19 @@ function renderInlineHtml(text: string, labels: Map<string, string>): string {
 	return html;
 }
 
+/**
+ * Mesma normalização de espaços do preview/PDF, mas sem resolver os
+ * placeholders — eles continuam como `{{campo}}` para virar chips.
+ */
+export function normalizeEditorText(value: string): string {
+	return value
+		.split("\n")
+		.map((line) => line.replace(/[\t\f\v ]+/g, " ").trim())
+		.join("\n")
+		.replace(/\n{3,}/g, "\n\n")
+		.trim();
+}
+
 export function valueToHtml(
 	value: string,
 	labels: Map<string, string>,
