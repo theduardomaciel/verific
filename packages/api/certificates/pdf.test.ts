@@ -48,9 +48,9 @@ describe("resolveCertificatePlaceholders", () => {
 		);
 	});
 
-	it("resolve a URL base e completa de verificação", () => {
+	it("resolve a URL de verificação sem o código", () => {
 		const text = resolveCertificatePlaceholders(
-			"{{verification_url_base}}|{{verification_url}}|{{code}}",
+			"{{verification_url}}|{{code}}",
 			{
 				snapshot,
 				code: "ABCDEFGHJKLM",
@@ -59,9 +59,7 @@ describe("resolveCertificatePlaceholders", () => {
 			},
 		);
 
-		expect(text).toBe(
-			"https://verific.app.br/validar|https://verific.app.br/validar/ABCDEFGHJKLM|ABCD-EFGH-JKLM",
-		);
+		expect(text).toBe("https://verific.app.br/validar|ABCD-EFGH-JKLM");
 	});
 
 	it("deriva artigos e concordância do tipo da atividade", () => {
