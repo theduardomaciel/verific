@@ -22,6 +22,18 @@ function isTypingTarget(target: EventTarget | null): boolean {
 	);
 }
 
+/**
+ * Editors de texto rico são controlados pelo estado do layout; o undo
+ * nativo do contenteditable não restaura os chips. Deixa o atalho global
+ * cuidar de Ctrl+Z/Ctrl+Y nesses editores.
+ */
+function isRichTextTarget(target: EventTarget | null): boolean {
+	if (!(target instanceof Element)) return false;
+	return Boolean(
+		target.closest("[contenteditable='true'], [role='textbox']"),
+	);
+}
+
 /** Há texto de interface selecionado (fora de campos de digitação)? */
 function hasNativeTextSelection(): boolean {
 	if (typeof window === "undefined") return false;
@@ -48,10 +60,17 @@ export function useEditorShortcuts(actions: EditorShortcutActions): void {
 
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (isTypingTarget(event.target)) return;
-			const current = actionsRef.current;
 			const mod = event.metaKey || event.ctrlKey;
 			const key = event.key.toLowerCase();
+			const undoRedo =
+				mod && (key === "z" || (key === "y" && !event.shiftKey));
+			if (
+				isTypingTarget(event.target) &&
+				!(undoRedo && isRichTextTarget(event.target))
+			) {
+				return;
+			}
+			const current = actionsRef.current;
 
 			if (mod && key === "z") {
 				event.preventDefault();

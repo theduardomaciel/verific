@@ -11,7 +11,7 @@ import {
 	createPlaceholderChip,
 	findAdjacentChip,
 	insertSpaceAfterChip,
-	moveCaretOutsideChip,
+	selectChipAtCaret,
 	placeCaretAfterChip,
 	placeCaretBeforeChip,
 	removePlaceholderChip,
@@ -87,6 +87,7 @@ export function InlineTextEditor({
 	const lastValueRef = useRef(value);
 	const savedRangeRef = useRef<Range | null>(null);
 	const dismissedSuggestionsRef = useRef(false);
+	const lastChipCountRef = useRef(0);
 	const [suggestions, setSuggestions] = useState<SuggestionState | null>(
 		null,
 	);
@@ -100,7 +101,7 @@ export function InlineTextEditor({
 			const selection = window.getSelection();
 			if (!selection || selection.rangeCount === 0) return;
 			if (!editor.contains(selection.anchorNode)) return;
-			moveCaretOutsideChip();
+			selectChipAtCaret();
 			syncPlaceholderChipSelection(editor);
 		};
 		document.addEventListener("selectionchange", onSelectionChange);
@@ -138,6 +139,8 @@ export function InlineTextEditor({
 		const editor = editorRef.current;
 		if (!editor) return;
 		editor.innerHTML = html;
+		lastChipCountRef.current =
+			editor.querySelectorAll("[data-placeholder]").length;
 		editor.focus();
 		const selection = window.getSelection();
 		const range = document.createRange();
@@ -156,6 +159,8 @@ export function InlineTextEditor({
 		if (value === lastValueRef.current) return;
 		lastValueRef.current = value;
 		editor.innerHTML = html;
+		lastChipCountRef.current =
+			editor.querySelectorAll("[data-placeholder]").length;
 	}, [value, html]);
 
 	// Clique fora encerra a edição.
@@ -212,6 +217,8 @@ export function InlineTextEditor({
 	const emitChange = (historyBoundary = false) => {
 		const editor = editorRef.current;
 		if (!editor) return;
+		lastChipCountRef.current =
+			editor.querySelectorAll("[data-placeholder]").length;
 		const next = serializeEditor(editor);
 		if (next === lastValueRef.current) return;
 		lastValueRef.current = next;
@@ -412,11 +419,7 @@ export function InlineTextEditor({
 				const inside = chipFromNode(range.startContainer);
 				if (inside) {
 					event.preventDefault();
-					if (event.key === "ArrowLeft") {
-						placeCaretBeforeChip(inside);
-					} else {
-						placeCaretAfterChip(inside);
-					}
+					selectPlaceholderChip(inside);
 					saveRange();
 					return;
 				}
@@ -427,11 +430,7 @@ export function InlineTextEditor({
 				);
 				if (adjacent) {
 					event.preventDefault();
-					if (event.key === "ArrowLeft") {
-						placeCaretBeforeChip(adjacent);
-					} else {
-						placeCaretAfterChip(adjacent);
-					}
+					selectPlaceholderChip(adjacent);
 					saveRange();
 					return;
 				}
@@ -620,18 +619,24 @@ export function InlineTextEditor({
 				}}
 				onInput={() => {
 					dismissedSuggestionsRef.current = false;
-					emitChange();
+					const editor = editorRef.current;
+					const chipCount =
+						editor?.querySelectorAll("[data-placeholder]").length ??
+						0;
+					const removedChip = chipCount < lastChipCountRef.current;
+					lastChipCountRef.current = chipCount;
+					emitChange(removedChip);
 					saveRange();
 					detectSuggestions();
 				}}
 				onKeyDown={onKeyDown}
 				onKeyUp={() => {
-					moveCaretOutsideChip();
+					selectChipAtCaret();
 					saveRange();
 					detectSuggestions();
 				}}
 				onMouseUp={() => {
-					moveCaretOutsideChip();
+					selectChipAtCaret();
 					saveRange();
 					detectSuggestions();
 				}}

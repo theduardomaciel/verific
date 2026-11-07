@@ -20,7 +20,7 @@ import {
 	createPlaceholderChip,
 	findAdjacentChip,
 	insertSpaceAfterChip,
-	moveCaretOutsideChip,
+	selectChipAtCaret,
 	placeCaretAfterChip,
 	placeCaretBeforeChip,
 	placeholderChipStyle,
@@ -103,7 +103,7 @@ function renderInlineHtml(text: string, labels: Map<string, string>): string {
 			// no fim do texto não aceita digitação/Backspace nem seleção.
 			html += `<span contenteditable="false" data-placeholder="${escapeHtml(
 				key,
-			)}" title="{{${escapeHtml(key)}}} — ${escapeHtml(label)}" style="display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-size:0.95em;user-select:none;background:${style.background};color:${style.color};border:${style.border};">${escapeHtml(label)}</span>\u200B`;
+			)}" title="{{${escapeHtml(key)}}} — ${escapeHtml(label)}" style="display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-family:var(--font-sans);font-size:0.95em;user-select:none;background:${style.background};color:${style.color};border:${style.border};">${escapeHtml(label)}</span>\u200B`;
 			continue;
 		}
 		html += escapeHtml(part);
@@ -343,6 +343,7 @@ export function RichTextEditor({
 	const lastValueRef = useRef(value);
 	const savedRangeRef = useRef<Range | null>(null);
 	const dismissedSuggestionsRef = useRef(false);
+	const lastChipCountRef = useRef(0);
 	const [mode, setMode] = useState<"edit" | "preview">("edit");
 	const [suggestions, setSuggestions] = useState<SuggestionState | null>(
 		null,
@@ -358,7 +359,7 @@ export function RichTextEditor({
 			const selection = window.getSelection();
 			if (!selection || selection.rangeCount === 0) return;
 			if (!editor.contains(selection.anchorNode)) return;
-			moveCaretOutsideChip();
+			selectChipAtCaret();
 			syncPlaceholderChipSelection(editor);
 		};
 		document.addEventListener("selectionchange", onSelectionChange);
@@ -385,6 +386,8 @@ export function RichTextEditor({
 		if (value === lastValueRef.current) return;
 		lastValueRef.current = value;
 		editor.innerHTML = html;
+		lastChipCountRef.current =
+			editor.querySelectorAll("[data-placeholder]").length;
 	}, [value, html]);
 
 	useEffect(() => {
@@ -392,6 +395,8 @@ export function RichTextEditor({
 		if (!editor) return;
 		if (!editor.innerHTML && value) {
 			editor.innerHTML = valueToHtml(value, labels);
+			lastChipCountRef.current =
+				editor.querySelectorAll("[data-placeholder]").length;
 		}
 		// oxlint-disable-next-line react-hooks/exhaustive-deps -- only on mount/labels change
 	}, [labels]);
@@ -400,6 +405,8 @@ export function RichTextEditor({
 		(historyBoundary = false) => {
 			const editor = editorRef.current;
 			if (!editor) return;
+			lastChipCountRef.current =
+				editor.querySelectorAll("[data-placeholder]").length;
 			const next = serializeEditor(editor);
 			if (next === lastValueRef.current) return;
 			lastValueRef.current = next;
@@ -650,11 +657,7 @@ export function RichTextEditor({
 				const inside = chipFromNode(range.startContainer);
 				if (inside) {
 					event.preventDefault();
-					if (event.key === "ArrowLeft") {
-						placeCaretBeforeChip(inside);
-					} else {
-						placeCaretAfterChip(inside);
-					}
+					selectPlaceholderChip(inside);
 					saveRange();
 					return;
 				}
@@ -665,11 +668,7 @@ export function RichTextEditor({
 				);
 				if (adjacent) {
 					event.preventDefault();
-					if (event.key === "ArrowLeft") {
-						placeCaretBeforeChip(adjacent);
-					} else {
-						placeCaretAfterChip(adjacent);
-					}
+					selectPlaceholderChip(adjacent);
 					saveRange();
 					return;
 				}
@@ -774,19 +773,25 @@ export function RichTextEditor({
 				onInput={() => {
 					if (readOnly) return;
 					dismissedSuggestionsRef.current = false;
-					emitChange();
+					const chipCount =
+						editorRef.current?.querySelectorAll(
+							"[data-placeholder]",
+						).length ?? 0;
+					const removedChip = chipCount < lastChipCountRef.current;
+					lastChipCountRef.current = chipCount;
+					emitChange(removedChip);
 					detectSuggestions();
 				}}
 				onKeyDown={readOnly ? undefined : onKeyDown}
 				onKeyUp={() => {
 					if (readOnly) return;
-					moveCaretOutsideChip();
+					selectChipAtCaret();
 					saveRange();
 					detectSuggestions();
 				}}
 				onMouseUp={() => {
 					if (readOnly) return;
-					moveCaretOutsideChip();
+					selectChipAtCaret();
 					saveRange();
 					detectSuggestions();
 				}}

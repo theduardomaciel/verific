@@ -7,9 +7,10 @@ import {
 	chipFromNode,
 	findAdjacentChip,
 	insertSpaceAfterChip,
-	moveCaretOutsideChip,
+	selectChipAtCaret,
 	removePlaceholderChip,
 	selectPlaceholderChip,
+	selectedPlaceholderChips,
 	syncPlaceholderChipSelection,
 	togglePlaceholderStyle,
 } from "./placeholder-chip";
@@ -87,8 +88,9 @@ describe("chip sob o caret", () => {
 
 		expect(chipFromNode(node.firstChild)).toBe(node);
 		expect(chipAtCaret()).toBe(node);
-		expect(moveCaretOutsideChip()).toBe(true);
+		expect(selectChipAtCaret()).toBe(true);
 		expect(chipAtCaret()).toBeNull();
+		expect(node.getAttribute("data-chip-selected")).toBe("true");
 		root.remove();
 	});
 
@@ -131,6 +133,21 @@ describe("seleção em caixa do chip", () => {
 		selection?.addRange(range);
 		syncPlaceholderChipSelection(root);
 		expect(node.getAttribute("data-chip-selected")).toBeNull();
+		root.remove();
+	});
+
+	it("não seleciona o chip quando o caret está apenas ao lado", () => {
+		const root = mountRoot();
+		const node = chip();
+		const tail = document.createTextNode("\u200B");
+		root.append(node, tail);
+		const range = document.createRange();
+		range.setStart(tail, 1);
+		range.collapse(true);
+		const selection = window.getSelection();
+		selection?.removeAllRanges();
+		selection?.addRange(range);
+		expect(selectedPlaceholderChips(root)).toEqual([]);
 		root.remove();
 	});
 });
