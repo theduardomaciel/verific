@@ -29,7 +29,7 @@ export function createPlaceholderChip(
 	chip.textContent = label;
 	chip.setAttribute(
 		"style",
-		`display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-family:var(--font-sans);font-size:0.95em;user-select:none;background:${style.background};color:${style.color};border:${style.border};`,
+		`display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:0.95em;text-decoration:inherit;user-select:none;background:${style.background};color:${style.color};border:${style.border};`,
 	);
 	return chip;
 }

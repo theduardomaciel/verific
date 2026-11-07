@@ -52,6 +52,16 @@ describe("serializeEditor", () => {
 				'<strong><span data-placeholder="participant_name">Nome</span></strong>',
 			),
 		).toBe("**{{participant_name}}**");
+		expect(
+			serialize(
+				'<u><span data-placeholder="participant_name">Nome</span></u>',
+			),
+		).toBe("__{{participant_name}}__");
+		expect(
+			serialize(
+				'<s><span data-placeholder="participant_name">Nome</span></s>',
+			),
+		).toBe("~~{{participant_name}}~~");
 	});
 
 	it("preserva texto digitado depois de um campo", () => {

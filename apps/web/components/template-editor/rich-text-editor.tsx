@@ -103,7 +103,7 @@ function renderInlineHtml(text: string, labels: Map<string, string>): string {
 			// no fim do texto não aceita digitação/Backspace nem seleção.
 			html += `<span contenteditable="false" data-placeholder="${escapeHtml(
 				key,
-			)}" title="{{${escapeHtml(key)}}} — ${escapeHtml(label)}" style="display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-family:var(--font-sans);font-size:0.95em;user-select:none;background:${style.background};color:${style.color};border:${style.border};">${escapeHtml(label)}</span>\u200B`;
+			)}" title="{{${escapeHtml(key)}}} — ${escapeHtml(label)}" style="display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:0.95em;text-decoration:inherit;user-select:none;background:${style.background};color:${style.color};border:${style.border};">${escapeHtml(label)}</span>\u200B`;
 			continue;
 		}
 		html += escapeHtml(part);
@@ -231,6 +231,64 @@ export function serializeEditor(root: HTMLElement): string {
 		.replace(/\n+$/, "");
 }
 
+export interface RichTextStyleState {
+	bold: boolean;
+	italic: boolean;
+	underline: boolean;
+	strike: boolean;
+}
+
+export const EMPTY_RICH_TEXT_STYLE: RichTextStyleState = {
+	bold: false,
+	italic: false,
+	underline: false,
+	strike: false,
+};
+
+/** Estilos ativos na seleção atual (chip ou texto), para a toolbar. */
+export function readRichTextStyleState(
+	editor: HTMLElement,
+): RichTextStyleState {
+	const selection = window.getSelection();
+	if (!selection || selection.rangeCount === 0) return EMPTY_RICH_TEXT_STYLE;
+	const range = selection.getRangeAt(0);
+	if (!editor.contains(range.commonAncestorContainer)) {
+		return EMPTY_RICH_TEXT_STYLE;
+	}
+	const chips = selectedPlaceholderChips(editor);
+	const target = chips[0];
+	if (target) {
+		const computed = window.getComputedStyle(target);
+		const decoration =
+			`${computed.textDecorationLine} ${computed.textDecoration}`.toLowerCase();
+		const weight = Number.parseInt(computed.fontWeight, 10);
+		return {
+			bold:
+				(Number.isFinite(weight) && weight >= 600) ||
+				computed.fontWeight === "bold" ||
+				computed.fontWeight === "bolder",
+			italic:
+				computed.fontStyle === "italic" ||
+				computed.fontStyle === "oblique",
+			underline: decoration.includes("underline"),
+			strike: decoration.includes("line-through"),
+		};
+	}
+	const commandState = (command: string) => {
+		try {
+			return document.queryCommandState(command);
+		} catch {
+			return false;
+		}
+	};
+	return {
+		bold: commandState("bold"),
+		italic: commandState("italic"),
+		underline: commandState("underline"),
+		strike: commandState("strikeThrough"),
+	};
+}
+
 /* -------------------------------------------------------------------------- */
 /* Prévia                                                                     */
 /* -------------------------------------------------------------------------- */
@@ -348,6 +406,21 @@ export function RichTextEditor({
 	const [suggestions, setSuggestions] = useState<SuggestionState | null>(
 		null,
 	);
+	const [activeStyles, setActiveStyles] = useState(EMPTY_RICH_TEXT_STYLE);
+
+	const syncStyleState = useCallback(() => {
+		const editor = editorRef.current;
+		if (!editor) return;
+		const next = readRichTextStyleState(editor);
+		setActiveStyles((current) =>
+			current.bold === next.bold &&
+			current.italic === next.italic &&
+			current.underline === next.underline &&
+			current.strike === next.strike
+				? current
+				: next,
+		);
+	}, []);
 
 	// O chip é atômico: se o navegador colocar o caret dentro dele, move para
 	// depois do chip. A seleção do chip inteiro (duplo clique) é preservada.
@@ -361,11 +434,12 @@ export function RichTextEditor({
 			if (!editor.contains(selection.anchorNode)) return;
 			selectChipAtCaret();
 			syncPlaceholderChipSelection(editor);
+			syncStyleState();
 		};
 		document.addEventListener("selectionchange", onSelectionChange);
 		return () =>
 			document.removeEventListener("selectionchange", onSelectionChange);
-	}, [readOnly]);
+	}, [readOnly, syncStyleState]);
 	const labels = useMemo(
 		() =>
 			new Map(
@@ -497,6 +571,7 @@ export function RichTextEditor({
 		if (togglePlaceholderStyle(editor, command)) {
 			emitChange(true);
 			saveRange();
+			syncStyleState();
 			return;
 		}
 		// `styleWithCSS=false` produz <b>/<i>/<u>/<strike> (o serializador
@@ -506,6 +581,7 @@ export function RichTextEditor({
 		document.execCommand(command, false);
 		emitChange(true);
 		saveRange();
+		syncStyleState();
 	};
 
 	const toggleBold = () => toggleStyle("bold");
@@ -788,12 +864,14 @@ export function RichTextEditor({
 					selectChipAtCaret();
 					saveRange();
 					detectSuggestions();
+					syncStyleState();
 				}}
 				onMouseUp={() => {
 					if (readOnly) return;
 					selectChipAtCaret();
 					saveRange();
 					detectSuggestions();
+					syncStyleState();
 				}}
 				onDoubleClick={(event) => {
 					if (readOnly) return;
@@ -831,8 +909,9 @@ export function RichTextEditor({
 				<Button
 					type="button"
 					size="sm"
-					variant="ghost"
+					variant={activeStyles.bold ? "secondary" : "ghost"}
 					className="h-8 px-2"
+					aria-pressed={activeStyles.bold}
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={toggleBold}
 					title="Negrito (Ctrl+B)"
@@ -843,8 +922,9 @@ export function RichTextEditor({
 				<Button
 					type="button"
 					size="sm"
-					variant="ghost"
+					variant={activeStyles.italic ? "secondary" : "ghost"}
 					className="h-8 px-2"
+					aria-pressed={activeStyles.italic}
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={toggleItalic}
 					title="Itálico (Ctrl+I)"
@@ -855,8 +935,9 @@ export function RichTextEditor({
 				<Button
 					type="button"
 					size="sm"
-					variant="ghost"
+					variant={activeStyles.underline ? "secondary" : "ghost"}
 					className="h-8 px-2"
+					aria-pressed={activeStyles.underline}
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={toggleUnderline}
 					title="Sublinhado (Ctrl+U)"
@@ -867,8 +948,9 @@ export function RichTextEditor({
 				<Button
 					type="button"
 					size="sm"
-					variant="ghost"
+					variant={activeStyles.strike ? "secondary" : "ghost"}
 					className="h-8 px-2"
+					aria-pressed={activeStyles.strike}
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={toggleStrike}
 					title="Riscado (Ctrl+Shift+X)"
