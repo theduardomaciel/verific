@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { alignRects, type AlignAxis } from "@verific/document-editor";
+import { alignRects, fitView, type AlignAxis } from "@verific/document-editor";
 import {
 	DEFAULT_VERIFICATION_MESSAGE,
 	parseCertificateTemplateLayout,
@@ -65,7 +65,10 @@ import { useEditorSelection } from "@/components/template-editor/use-editor-sele
 import { useEditorShortcuts } from "@/components/template-editor/use-editor-shortcuts";
 import { useHistoryDraft } from "@/components/template-editor/use-history-draft";
 
-import { certificateOverlayGeometry } from "@/lib/certificates/canvas-geometry";
+import {
+	CERT_PAD,
+	certificateOverlayGeometry,
+} from "@/lib/certificates/canvas-geometry";
 import { trpc } from "@/lib/trpc/react";
 import { cn } from "@/lib/utils";
 
@@ -281,6 +284,7 @@ function TemplateForm({
 	const artworkDarkRef = useRef<boolean | null>(null);
 	const [duplicateSource, setDuplicateSource] = useState("");
 	const [editingId, setEditingId] = useState<string | null>(null);
+	const [canvasView, setCanvasView] = useState(() => fitView(CERT_PAD));
 	const revisionRef = useRef(0);
 
 	const fieldOptions = trpc.getCertificateFieldOptions.useQuery({
@@ -724,10 +728,10 @@ function TemplateForm({
 				) ?? null)
 			: null;
 	const overlayGeometry = editingElement
-		? certificateOverlayGeometry(editingElement)
+		? certificateOverlayGeometry(editingElement, canvasView)
 		: null;
 	const selectedGeometry = selected
-		? certificateOverlayGeometry(selected)
+		? certificateOverlayGeometry(selected, canvasView)
 		: null;
 
 	const allFields = useMemo<CertificateField[]>(() => {
@@ -779,6 +783,34 @@ function TemplateForm({
 				<div className="flex items-center gap-3">
 					<KeybindingsDialog
 						extraShortcuts={[
+							{
+								keys: "Espaço + arrastar",
+								action: "Mover a tela (pan)",
+							},
+							{
+								keys: "Botão do meio + arrastar",
+								action: "Mover a tela (pan)",
+							},
+							{
+								keys: "Roda",
+								action: "Mover a tela quando ampliada",
+							},
+							{
+								keys: "Ctrl/Cmd + roda",
+								action: "Zoom no ponteiro",
+							},
+							{
+								keys: "+ / -",
+								action: "Aumentar / diminuir o zoom",
+							},
+							{
+								keys: "0",
+								action: "Ajustar a página à tela",
+							},
+							{
+								keys: "1",
+								action: "Zoom 100% (tamanho real)",
+							},
 							{
 								keys: "Ctrl/Cmd + B",
 								action: "Negrito no editor de texto",
@@ -1094,6 +1126,8 @@ function TemplateForm({
 											touch();
 										}}
 										showGrid={showGrid}
+										view={canvasView}
+										onViewChange={setCanvasView}
 									/>
 									{selected &&
 									selectedGeometry &&

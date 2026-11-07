@@ -10,6 +10,8 @@ export const CERT_PAD = 0.03;
 export const CERT_PAGE_WIDTH_PT = (297 / 25.4) * 72;
 export const CERT_PAGE_HEIGHT_PT = (210 / 25.4) * 72;
 export const CERT_MM_TO_PT = 72 / 25.4;
+/** Largura física da página a 96 DPI (297 mm). */
+export const CERT_PAGE_WIDTH_PX = (297 / 25.4) * 96;
 
 /** Texto-fonte do elemento, com fallback para a mensagem de verificação. */
 export function elementRawText(element: CertificateTemplateElement): string {
@@ -25,28 +27,36 @@ export function elementRawText(element: CertificateTemplateElement): string {
 }
 
 /**
- * Geometria do overlay de edição inline, em % do contêiner do canvas.
- * O viewBox tem padding simétrico em x e y, então a conversão é linear.
+ * Geometria do overlay de edição inline, em % do viewport do canvas.
+ * O viewport mantém a proporção da página, então a conversão é linear e
+ * usa a mesma largura visível (`view.w`) nos dois eixos.
  */
-export function certificateOverlayGeometry(element: {
-	x: number;
-	y: number;
-	w: number;
-	h: number;
-	fontSizePt: number;
-}): {
+export function certificateOverlayGeometry(
+	element: {
+		x: number;
+		y: number;
+		w: number;
+		h: number;
+		fontSizePt: number;
+	},
+	view: { x: number; y: number; w: number } = {
+		x: -CERT_PAD,
+		y: -CERT_PAD,
+		w: 1 + CERT_PAD * 2,
+	},
+): {
 	left: string;
 	top: string;
 	width: string;
 	minHeight: string;
 	fontSizeCqw: string;
 } {
-	const total = 1 + CERT_PAD * 2;
+	const visible = view.w;
 	return {
-		left: `${((CERT_PAD + element.x) / total) * 100}%`,
-		top: `${((CERT_PAD + element.y) / total) * 100}%`,
-		width: `${(element.w / total) * 100}%`,
-		minHeight: `${(element.h / total) * 100}%`,
-		fontSizeCqw: `${(element.fontSizePt / (total * CERT_PAGE_WIDTH_PT)) * 100}cqw`,
+		left: `${((element.x - view.x) / visible) * 100}%`,
+		top: `${((element.y - view.y) / visible) * 100}%`,
+		width: `${(element.w / visible) * 100}%`,
+		minHeight: `${(element.h / visible) * 100}%`,
+		fontSizeCqw: `${(element.fontSizePt / CERT_PAGE_WIDTH_PT / visible) * 100}cqw`,
 	};
 }

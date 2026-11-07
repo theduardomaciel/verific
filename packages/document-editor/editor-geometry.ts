@@ -79,6 +79,10 @@ export interface GuideSnapOptions {
 	/** Grade opcional quando nao ha guia no eixo. */
 	gridStep?: number;
 	gridTolerance?: number;
+	/** Pagina usada como alvo (bordas e centro). Padrao: 0..1. */
+	page?: RelRect;
+	/** Desliga os alvos da pagina. */
+	snapToPage?: boolean;
 }
 
 export interface GuideSnapResult {
@@ -87,90 +91,206 @@ export interface GuideSnapResult {
 	guides: Guide[];
 }
 
-interface AxisSnap {
-	delta: number;
-	target: number;
+interface AxisTarget {
+	position: number;
+	/** 0 = objetos/area livre; 1 = bordas/centro da pagina. */
+	priority: 0 | 1;
 }
 
-function bestAxisSnap(
-	edges: readonly number[],
-	targets: readonly number[],
+interface AxisMatch {
+	delta: number;
+	edge: number;
+	target: number;
+	priority: 0 | 1;
+}
+
+interface AxisSnapResult {
+	delta: number;
+	guides: number[];
+}
+
+/** Diferenca considerada "exatamente alinhada" em fracao da pagina. */
+const SNAP_EPSILON = 1e-6;
+
+function axisEdges(rect: RelRect, axis: "x" | "y"): number[] {
+	return axis === "x"
+		? [rect.x, rect.x + rect.w / 2, rect.x + rect.w]
+		: [rect.y, rect.y + rect.h / 2, rect.y + rect.h];
+}
+
+function collectMatches(
+	rects: readonly RelRect[],
+	targets: readonly AxisTarget[],
+	axis: "x" | "y",
 	tolerance: number,
-): AxisSnap | null {
-	let best: AxisSnap | null = null;
-	for (const target of targets) {
-		for (const edge of edges) {
-			const delta = target - edge;
+): AxisMatch[] {
+	const matches: AxisMatch[] = [];
+	for (const rect of rects) {
+		const edges = axisEdges(rect, axis);
+		for (const target of targets) {
+			for (const edge of edges) {
+				const delta = target.position - edge;
+				if (Math.abs(delta) <= tolerance) {
+					matches.push({
+						delta,
+						edge,
+						target: target.position,
+						priority: target.priority,
+					});
+				}
+			}
+		}
+	}
+	return matches;
+}
+
+function closestMatch(matches: readonly AxisMatch[]): AxisMatch | null {
+	let best: AxisMatch | null = null;
+	for (const match of matches) {
+		if (!best || Math.abs(match.delta) < Math.abs(best.delta)) {
+			best = match;
+		}
+	}
+	return best;
+}
+
+function gridDelta(
+	rects: readonly RelRect[],
+	axis: "x" | "y",
+	step: number,
+	tolerance: number,
+): { delta: number; line: number } | null {
+	if (step <= 0) return null;
+	let best: { delta: number; line: number } | null = null;
+	for (const rect of rects) {
+		for (const edge of axisEdges(rect, axis)) {
+			const line = Math.round(edge / step) * step;
+			const delta = line - edge;
 			if (Math.abs(delta) > tolerance) continue;
 			if (!best || Math.abs(delta) < Math.abs(best.delta)) {
-				best = { delta, target };
+				best = { delta, line };
 			}
 		}
 	}
 	return best;
 }
 
+function snapAxis(
+	rects: readonly RelRect[],
+	targets: readonly AxisTarget[],
+	axis: "x" | "y",
+	tolerance: number,
+	gridStep?: number,
+	gridTolerance?: number,
+): AxisSnapResult {
+	const matches = collectMatches(rects, targets, axis, tolerance);
+	const objectMatches = matches.filter((match) => match.priority === 0);
+	const pageMatches = matches.filter((match) => match.priority === 1);
+	const chosen =
+		closestMatch(objectMatches) ?? closestMatch(pageMatches) ?? null;
+	let delta = chosen?.delta ?? 0;
+	let gridLine: number | null = null;
+
+	// A grade e o ultimo recurso: so entra quando nao ha alvo de objeto
+	// nem da pagina dentro da tolerancia.
+	if (!chosen && gridStep && gridStep > 0) {
+		const grid = gridDelta(
+			rects,
+			axis,
+			gridStep,
+			gridTolerance ?? tolerance,
+		);
+		if (grid) {
+			delta = grid.delta;
+			gridLine = grid.line;
+		}
+	}
+
+	// Depois de aplicar o deslocamento, devolve *todas* as bordas/centros
+	// que ficaram alinhados, e nao apenas o par que venceu.
+	const guidePositions = new Set<number>();
+	for (const match of matches) {
+		if (Math.abs(match.target - (match.edge + delta)) <= SNAP_EPSILON) {
+			guidePositions.add(match.target);
+		}
+	}
+	if (gridLine !== null && Math.abs(delta) > SNAP_EPSILON) {
+		guidePositions.add(gridLine);
+	}
+
+	return { delta, guides: [...guidePositions] };
+}
+
 /**
- * Encaixa um retangulo (ou grupo) nas bordas/centros dos outros elementos e
- * no centro da pagina. Devolve o deslocamento e as guias a desenhar.
+ * Encaixa um ou varios retangulos (grupo) nas bordas/centros dos outros
+ * elementos e da pagina. Devolve o deslocamento e todas as guias ativas.
  */
+export function snapRelRects(
+	rects: readonly RelRect[],
+	options: GuideSnapOptions,
+): GuideSnapResult {
+	const tolerance = options.tolerance ?? 0.005;
+	const targetsX: AxisTarget[] = [];
+	const targetsY: AxisTarget[] = [];
+	for (const other of options.others) {
+		targetsX.push(
+			{ position: other.x, priority: 0 },
+			{ position: other.x + other.w / 2, priority: 0 },
+			{ position: other.x + other.w, priority: 0 },
+		);
+		targetsY.push(
+			{ position: other.y, priority: 0 },
+			{ position: other.y + other.h / 2, priority: 0 },
+			{ position: other.y + other.h, priority: 0 },
+		);
+	}
+	const page = options.page ?? { x: 0, y: 0, w: 1, h: 1 };
+	if (options.snapToPage ?? true) {
+		targetsX.push(
+			{ position: page.x, priority: 1 },
+			{ position: page.x + page.w / 2, priority: 1 },
+			{ position: page.x + page.w, priority: 1 },
+		);
+		targetsY.push(
+			{ position: page.y, priority: 1 },
+			{ position: page.y + page.h / 2, priority: 1 },
+			{ position: page.y + page.h, priority: 1 },
+		);
+	}
+
+	const x = snapAxis(
+		rects,
+		targetsX,
+		"x",
+		tolerance,
+		options.gridStep,
+		options.gridTolerance,
+	);
+	const y = snapAxis(
+		rects,
+		targetsY,
+		"y",
+		tolerance,
+		options.gridStep,
+		options.gridTolerance,
+	);
+
+	const guides: Guide[] = [];
+	for (const position of x.guides) {
+		guides.push({ axis: "v", position });
+	}
+	for (const position of y.guides) {
+		guides.push({ axis: "h", position });
+	}
+	return { dx: x.delta, dy: y.delta, guides };
+}
+
+/** Compatibilidade: um unico retangulo movido. */
 export function snapRelRect(
 	rect: RelRect,
 	options: GuideSnapOptions,
 ): GuideSnapResult {
-	const tolerance = options.tolerance ?? 0.005;
-	const targetsX: number[] = [];
-	const targetsY: number[] = [];
-	for (const other of options.others) {
-		targetsX.push(other.x, other.x + other.w / 2, other.x + other.w);
-		targetsY.push(other.y, other.y + other.h / 2, other.y + other.h);
-	}
-	// O centro da pagina e a ultima prioridade: alinhar a outro elemento
-	// costuma ser a intencao.
-	targetsX.push(0.5);
-	targetsY.push(0.5);
-
-	const x = bestAxisSnap(
-		[rect.x, rect.x + rect.w / 2, rect.x + rect.w],
-		targetsX,
-		tolerance,
-	);
-	const y = bestAxisSnap(
-		[rect.y, rect.y + rect.h / 2, rect.y + rect.h],
-		targetsY,
-		tolerance,
-	);
-
-	let dx = x?.delta ?? 0;
-	let dy = y?.delta ?? 0;
-	const guides: Guide[] = [];
-	if (x) guides.push({ axis: "v", position: x.target });
-	if (y) guides.push({ axis: "h", position: y.target });
-
-	if (!x && options.gridStep) {
-		const snapped = snapToGrid(
-			rect.x,
-			options.gridStep,
-			options.gridTolerance ?? tolerance,
-		);
-		if (snapped !== rect.x) {
-			dx = snapped - rect.x;
-			guides.push({ axis: "v", position: snapped });
-		}
-	}
-	if (!y && options.gridStep) {
-		const snapped = snapToGrid(
-			rect.y,
-			options.gridStep,
-			options.gridTolerance ?? tolerance,
-		);
-		if (snapped !== rect.y) {
-			dy = snapped - rect.y;
-			guides.push({ axis: "h", position: snapped });
-		}
-	}
-
-	return { dx, dy, guides };
+	return snapRelRects([rect], options);
 }
 
 /** Dois retangulos se tocam (inclusive na borda). */

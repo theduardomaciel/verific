@@ -87,4 +87,17 @@ describe("certificateOverlayGeometry", () => {
 		const expected = (12 / ((1 + CERT_PAD * 2) * CERT_PAGE_WIDTH_PT)) * 100;
 		expect(geometry.fontSizeCqw).toBe(`${expected}cqw`);
 	});
+
+	it("projeta a posição usando o viewport atual", () => {
+		const geometry = certificateOverlayGeometry(
+			{ x: 0.1, y: 0.2, w: 0.3, h: 0.1, fontSizePt: 12 },
+			{ x: 0.05, y: 0.1, w: 0.5 },
+		);
+		expect(geometry.left).toBe(`${((0.1 - 0.05) / 0.5) * 100}%`);
+		expect(geometry.top).toBe(`${((0.2 - 0.1) / 0.5) * 100}%`);
+		expect(geometry.width).toBe("60%");
+		expect(geometry.minHeight).toBe("20%");
+		const expected = (12 / CERT_PAGE_WIDTH_PT / 0.5) * 100;
+		expect(geometry.fontSizeCqw).toBe(`${expected}cqw`);
+	});
 });
