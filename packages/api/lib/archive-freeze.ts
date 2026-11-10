@@ -19,7 +19,11 @@ import {
  * Mutation paths that remain allowed while the event is archived.
  *
  * - `setProjectArchived`: the only way out of the freeze.
- * - `certificates.*`: the certificate module must work after archive.
+ * - certificate module: `certificatesRouter` and `signaturesRouter` are
+ *   merged at the root of `appRouter`, so their procedures have no
+ *   `certificates.` prefix (paths are `issueCertificates`, `createSignature`,
+ *   etc.). The module must keep working after archive, including the
+ *   signatures referenced by templates.
  *
  * Everything else is blocked by the centralized middleware in `trpc.ts`.
  * Auth/account mutations have no `projectId` and are not event-scoped.
@@ -31,14 +35,22 @@ const ARCHIVE_FREEZE_ALLOWED_PATHS = new Set([
 	// Upload só grava um objeto no storage; a mutação que o usa continua
 	// bloqueada. Necessário para enviar a arte do certificado após arquivar.
 	"requestImageUpload",
+	// Módulo de certificados (`routers/certificates.ts`).
+	"updateCertificateSettings",
+	"saveCertificateTemplate",
+	"renderCertificateSample",
+	"issueCertificates",
+	"startCertificateExport",
+	"reissueCertificate",
+	"revokeCertificate",
+	// Assinaturas usadas nos templates (`routers/signatures.ts`).
+	"createSignature",
+	"updateSignature",
+	"deleteSignature",
 ]);
-const ARCHIVE_FREEZE_ALLOWED_PREFIXES = ["certificates."];
 
 export function isArchiveFreezeAllowed(path: string): boolean {
-	if (ARCHIVE_FREEZE_ALLOWED_PATHS.has(path)) return true;
-	return ARCHIVE_FREEZE_ALLOWED_PREFIXES.some((prefix) =>
-		path.startsWith(prefix),
-	);
+	return ARCHIVE_FREEZE_ALLOWED_PATHS.has(path);
 }
 
 function stringField(input: unknown, key: string): string | null {
