@@ -37,6 +37,12 @@ const writeRouter = createTRPCRouter({
 	setProjectArchived: publicProcedure
 		.input(z.object({ id: z.string(), archived: z.boolean() }))
 		.mutation(() => "ok"),
+	issueCertificates: publicProcedure
+		.input(z.object({ projectId: z.string() }))
+		.mutation(() => "ok"),
+	createSignature: publicProcedure
+		.input(z.object({ projectId: z.string() }))
+		.mutation(() => "ok"),
 });
 
 const createCaller = createCallerFactory(writeRouter);
@@ -92,10 +98,34 @@ describe("archive freeze", () => {
 		).resolves.toBe("project-1");
 	});
 
-	it("isenta o módulo de certificados", () => {
+	it("isenta as mutations do módulo de certificados", () => {
 		expect(isArchiveFreezeAllowed("setProjectArchived")).toBe(true);
-		expect(isArchiveFreezeAllowed("certificates.issue")).toBe(true);
+		// Os routers são mesclados na raiz: o path é o nome do procedimento,
+		// sem o prefixo `certificates.`.
+		for (const path of [
+			"updateCertificateSettings",
+			"saveCertificateTemplate",
+			"renderCertificateSample",
+			"issueCertificates",
+			"startCertificateExport",
+			"reissueCertificate",
+			"revokeCertificate",
+			"createSignature",
+			"updateSignature",
+			"deleteSignature",
+		]) {
+			expect(isArchiveFreezeAllowed(path)).toBe(true);
+		}
 		expect(isArchiveFreezeAllowed("requestImageUpload")).toBe(true);
 		expect(isArchiveFreezeAllowed("updateActivity")).toBe(false);
+	});
+
+	it("não bloqueia a emissão em evento arquivado", async () => {
+		projectFindFirst.mockResolvedValue({ isArchived: true });
+		const caller = createCaller({ session: null });
+
+		await expect(
+			caller.issueCertificates({ projectId: "project-1" }),
+		).resolves.toBe("ok");
 	});
 });
