@@ -9,7 +9,7 @@ export function SettingsShellSkeleton() {
 			<div className="flex h-full flex-col gap-8 md:flex-row">
 				<div className="flex w-full shrink-0 flex-col gap-2 md:w-64">
 					{Array.from({ length: 6 }, (_, i) => (
-						<Skeleton key={i} className="h-9 w-full" />
+						<Skeleton key={i} className="h-10 w-full" />
 					))}
 				</div>
 				<div className="min-w-0 flex-1">

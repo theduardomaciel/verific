@@ -724,7 +724,7 @@ function CertificateSettingsForm({
 					).map(([category, value]) => (
 						<div
 							key={category}
-							className="grid grid-cols-2 gap-2 rounded-md border p-3"
+							className="grid grid-cols-1 gap-2 rounded-md border p-3 xl:grid-cols-2"
 						>
 							<Field label={category}>
 								<Input
