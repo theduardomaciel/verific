@@ -499,8 +499,8 @@ Add to `NOTIFICATION_TYPE_KEYS` and registry:
 
 - `certificate_available` — participant, transactional, event scope, default on.
   Refs: `projectId`, `userId`, `issuanceBatchId`.
-  Props: all non-revoked certificates in the batch for that user, grouped by event; links point to
-  `/account/certificates` (or the new “my certificates” route). No attachments.
+  Props: all non-revoked certificates in the batch for that user, grouped by event; the link points
+  to `/certificados`. No attachments.
 - `certificate_minimum_not_met` — participant, transactional, event scope, default on (subject to
   `minimumWorkload.notify`).
   Refs: `projectId`, `userId`, `issuanceBatchId`.
@@ -636,9 +636,11 @@ The dashboard nav (`apps/web/app/dashboard/layout.tsx`) gets a “Certificados�
 
 ### 5.2 Participant
 
-- `/account/certificates` — list across events, grouped by event, event-wide first, per-activity
-  nested. Download links and verification links.
-- Notification email links to this page.
+- `/certificados` — dedicated page (outside `/account`, which is for organizers), listing
+  certificates across events, grouped by event, event-wide first, per-activity nested. Download
+  links and verification links.
+- Notification email links to `/certificados?evento=<projectId>`, which filters the list to that
+  event. The parameter also accepts the event URL slug.
 
 ### 5.3 Public
 
@@ -1125,7 +1127,7 @@ request does not render twice; a revoked certificate cannot be downloaded.
 
 Files:
 
-- `apps/web/app/account/certificates/page.tsx` + `content.tsx` (new).
+- `apps/web/app/certificados/layout.tsx` + `page.tsx` (new, outside `/account`).
 - `packages/api/routers/certificates.ts` — `getMyCertificates`.
 - `packages/api/notifications/types.ts` — new keys + labels.
 - `packages/api/notifications/registry.ts` — definitions, refs, buildProps, idempotency.
@@ -1141,7 +1143,7 @@ Files:
 Rules:
 
 - one email per user per `issuance_batch_id`, listing all certificates (event name, role, activity
-  title, link to `/account/certificates`);
+  title, link to `/certificados`);
 - respect the per-event notification toggle and the daily quota (existing pipeline);
 - no attachments; no PDF bytes in email;
 - minimum-not-met email neutral, no attendance details.
@@ -1390,7 +1392,7 @@ New packages/modules:
 - `packages/api/routers/certificates.ts`, `templates.ts`.
 - `packages/api/scripts/normalize-user-names.ts`, `backfill-reception-credit.ts`.
 - `packages/api/notifications/emails/certificate-*.tsx`.
-- `apps/web/app/dashboard/certificates/*`, `apps/web/app/account/certificates/*`,
+- `apps/web/app/dashboard/certificates/*`, `apps/web/app/certificados/*`,
   `apps/web/app/validar/*`, `apps/web/app/api/certificates/*`,
   `apps/web/app/api/jobs/certificate-*`.
 - `apps/web/components/templates/*` (moved from badges).

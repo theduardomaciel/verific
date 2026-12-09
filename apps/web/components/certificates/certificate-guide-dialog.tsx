@@ -53,7 +53,7 @@ const STEPS = [
 		icon: Mail,
 		title: "5. Entregue e valide",
 		description:
-			"Cada pessoa baixa em Minha conta → Certificados. A página /validar confirma a autenticidade pelo código ou QR.",
+			"Cada pessoa recebe por e-mail o link da página /certificados. A página /validar confirma a autenticidade pelo código ou QR.",
 	},
 ];
 

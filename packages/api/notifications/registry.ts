@@ -1442,7 +1442,9 @@ export const notificationRegistry = {
 			return {
 				participantName: recipientRows?.name ?? "participante",
 				eventName,
-				accessUrl: emailUrl("/account/certificates"),
+				accessUrl: emailUrl(
+					`/certificados?evento=${encodeURIComponent(projectId)}`,
+				),
 				certificates: rows.map((row) => ({
 					label:
 						row.kind === "participant"

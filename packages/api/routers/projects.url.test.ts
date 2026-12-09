@@ -115,6 +115,17 @@ describe("URL do evento", () => {
 		expect(result.url).toBe("validar-2");
 	});
 
+	it("não usa a URL da página de certificados", async () => {
+		selectMock.mockReturnValue(selectChain([]));
+
+		const result = await createCaller({ session: owner }).createProject({
+			...newProject,
+			name: "Certificados",
+		});
+
+		expect(result.url).toBe("certificados-2");
+	});
+
 	it("na edição, recusa a URL de uma rota do app", async () => {
 		findProject.mockResolvedValue({
 			id: PROJECT_ID,

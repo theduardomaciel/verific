@@ -5,7 +5,7 @@ import type { CertificateAvailableProps } from "../certificate-available";
 const props: CertificateAvailableProps = {
 	participantName: "Ana Paula de Souza",
 	eventName: "Semana de Computação",
-	accessUrl: "https://example.com/account/certificates",
+	accessUrl: "https://example.com/certificados",
 	certificates: [
 		{
 			label: "Participação",
