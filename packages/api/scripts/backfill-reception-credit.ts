@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { db } from "@verific/drizzle";
 import { and, eq } from "@verific/drizzle/orm";
 import {

@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { db } from "@verific/drizzle";
 import { and, eq, isNull } from "@verific/drizzle/orm";
 import { participant } from "@verific/drizzle/schema";

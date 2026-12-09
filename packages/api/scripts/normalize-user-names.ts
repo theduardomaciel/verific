@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { db } from "@verific/drizzle";
 import { normalizeDisplayName } from "@verific/drizzle/normalize-name";
 import { eq } from "@verific/drizzle/orm";
