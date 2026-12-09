@@ -100,7 +100,15 @@ const PROJECT_IMAGE_COLUMNS = [
 ] as const;
 
 // Pastas de `apps/web/app`: têm prioridade sobre a rota do evento
-const RESERVED_URLS = ["account", "api", "auth", "dashboard", "dev", "validar"];
+const RESERVED_URLS = [
+	"account",
+	"api",
+	"auth",
+	"certificados",
+	"dashboard",
+	"dev",
+	"validar",
+];
 
 /** Primeira URL livre entre `base`, `base-2`, `base-3`… */
 async function findFreeProjectUrl(name: string) {

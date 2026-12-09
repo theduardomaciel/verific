@@ -52,7 +52,7 @@ export function CertificateAvailableEmail(props: CertificateAvailableProps) {
 				{props.certificates.length === 1
 					? "um certificado"
 					: `${props.certificates.length} certificados`}{" "}
-				para você. Baixe pelo painel da sua conta.
+				para você. Baixe na sua página de certificados.
 			</Text>
 			<Section style={emailStyles.panel}>
 				{props.certificates.map((certificate) => (
@@ -86,7 +86,7 @@ export async function renderCertificateAvailable(
 export const certificateAvailablePreviewProps: CertificateAvailableProps = {
 	participantName: "Ana Paula de Souza",
 	eventName: "Semana de Computação",
-	accessUrl: "https://example.com/account/certificates",
+	accessUrl: "https://example.com/certificados",
 	certificates: [
 		{
 			label: "Participação",

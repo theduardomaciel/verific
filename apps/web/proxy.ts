@@ -30,7 +30,9 @@ export function proxy(request: NextRequest) {
 		pathname === "/dashboard" ||
 		pathname.startsWith("/dashboard/") ||
 		pathname === "/account" ||
-		pathname.startsWith("/account/");
+		pathname.startsWith("/account/") ||
+		pathname === "/certificados" ||
+		pathname.startsWith("/certificados/");
 
 	if (isProtectedRoute && !sessionCookie) {
 		const callbackUrl = `${pathname}${request.nextUrl.search}`;
@@ -69,6 +71,8 @@ export const config = {
 		"/dashboard/:path*",
 		"/account",
 		"/account/:path*",
+		"/certificados",
+		"/certificados/:path*",
 		"/auth",
 	],
 };
