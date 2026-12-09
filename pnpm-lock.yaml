@@ -509,6 +509,9 @@ importers:
       archiver:
         specifier: ^8.0.0
         version: 8.0.0(bare-buffer@3.7.1)
+      dotenv:
+        specifier: ^17.4.2
+        version: 17.4.2
       libphonenumber-js:
         specifier: ^1.13.14
         version: 1.13.14

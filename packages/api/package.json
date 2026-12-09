@@ -58,6 +58,7 @@
 		"@verific/fonts": "workspace:*",
 		"@verific/zod": "workspace:*",
 		"archiver": "^8.0.0",
+		"dotenv": "^17.4.2",
 		"libphonenumber-js": "^1.13.14",
 		"react": "^19.3.0",
 		"react-dom": "^19.3.0",
