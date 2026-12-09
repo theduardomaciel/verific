@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -88,9 +89,11 @@ function ReissueCertificateForm({
 	const [activityTitle, setActivityTitle] = useState(
 		certificate.snapshot.activities[0]?.title ?? "",
 	);
+	const [recalculateWorkload, setRecalculateWorkload] = useState(false);
 
 	const parsedWorkload = Number(workloadMinutes);
 	const workloadInvalid =
+		!recalculateWorkload &&
 		workloadMinutes.trim() !== "" &&
 		(!Number.isFinite(parsedWorkload) || parsedWorkload < 0);
 
@@ -99,8 +102,11 @@ function ReissueCertificateForm({
 		if (workloadInvalid) return;
 		onSubmit({
 			holderName: holderName.trim() || undefined,
-			workloadMinutes:
-				workloadMinutes.trim() === "" ? undefined : parsedWorkload,
+			workloadMinutes: recalculateWorkload
+				? undefined
+				: workloadMinutes.trim() === ""
+					? undefined
+					: parsedWorkload,
 			roleLabel: roleLabel.trim() || undefined,
 			activityTitle: activityTitle.trim() || undefined,
 		});
@@ -143,6 +149,7 @@ function ReissueCertificateForm({
 							onChange={(event) =>
 								setWorkloadMinutes(event.target.value)
 							}
+							disabled={recalculateWorkload}
 							aria-invalid={workloadInvalid || undefined}
 						/>
 						{workloadInvalid ? (
@@ -161,6 +168,27 @@ function ReissueCertificateForm({
 							}
 							autoComplete="off"
 						/>
+					</div>
+				</div>
+
+				<div className="flex items-start gap-3 rounded-md border p-3">
+					<Checkbox
+						id="reissue-recalculate-workload"
+						className="mt-0.5"
+						checked={recalculateWorkload}
+						onCheckedChange={(checked) =>
+							setRecalculateWorkload(checked === true)
+						}
+					/>
+					<div className="flex flex-col gap-1">
+						<Label htmlFor="reissue-recalculate-workload">
+							Recalcular a carga horária
+						</Label>
+						<p className="text-muted-foreground text-xs">
+							Usa as atividades assistidas e o crédito de recepção
+							atual. O ajuste manual anterior de carga é
+							descartado.
+						</p>
 					</div>
 				</div>
 
