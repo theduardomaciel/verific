@@ -6,15 +6,27 @@ import { useMemo, useState } from "react";
 
 import { toast } from "sonner";
 
+import type { RouterOutput } from "@verific/api";
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 
 import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
+import { ReissueCertificateDialog } from "@/components/certificates/reissue-certificate-dialog";
+import { RevokeCertificateDialog } from "@/components/certificates/revoke-certificate-dialog";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
 
+import { useDialogTarget } from "@/hooks/use-dialog-target";
 import { trpc } from "@/lib/trpc/react";
 
 const KIND_LABELS = {
@@ -35,6 +47,8 @@ interface RowOverride {
 	activityTitle?: string;
 }
 
+type IssuedCertificate = NonNullable<RouterOutput["listCertificates"]>[number];
+
 export default function CertificatesPage() {
 	const { projectId, can } = useDashboard();
 	const utils = trpc.useUtils();
@@ -49,6 +63,8 @@ export default function CertificatesPage() {
 	const [search, setSearch] = useState("");
 	const [overrides, setOverrides] = useState<Record<string, RowOverride>>({});
 	const [showOnlyOverflow, setShowOnlyOverflow] = useState(false);
+	const reissueDialog = useDialogTarget<IssuedCertificate>();
+	const revokeDialog = useDialogTarget<IssuedCertificate>();
 
 	const activities = trpc.listCertificateActivities.useQuery({ projectId });
 	const settings = trpc.getCertificateSettings.useQuery({ projectId });
@@ -91,6 +107,7 @@ export default function CertificatesPage() {
 	const revoke = trpc.revokeCertificate.useMutation({
 		onSuccess: async () => {
 			await utils.listCertificates.invalidate();
+			revokeDialog.close();
 			toast.success("Certificado revogado.");
 		},
 		onError: (error) => {
@@ -104,6 +121,7 @@ export default function CertificatesPage() {
 				utils.listCertificates.invalidate(),
 				utils.getCertificateIssuancePreview.invalidate(),
 			]);
+			reissueDialog.close();
 			toast.success("Certificado reemitido.");
 		},
 		onError: (error) => {
@@ -278,94 +296,119 @@ export default function CertificatesPage() {
 				</CardHeader>
 				<CardContent className="flex flex-col gap-4">
 					<div className="grid gap-3 sm:grid-cols-4">
-						<label className="flex flex-col gap-1 text-sm">
-							Tipo
-							<select
-								className="border-input bg-background h-9 rounded-md border px-3"
+						<div className="flex flex-col gap-1.5 text-sm">
+							<Label htmlFor="certificate-kind">Tipo</Label>
+							<Select
 								value={kind}
-								onChange={(event) => {
-									setKind(
-										event.target.value as
-											| "participant"
-											| "monitor"
-											| "speaker",
-									);
+								onValueChange={(value) => {
+									setKind(value as typeof kind);
 									setSelected(new Set());
 									setOverrides({});
 								}}
 							>
-								{Object.entries(KIND_LABELS).map(
-									([value, label]) => (
-										<option key={value} value={value}>
-											{label}
-										</option>
-									),
-								)}
-							</select>
-						</label>
-						<label className="flex flex-col gap-1 text-sm">
-							Escopo
-							<select
-								className="border-input bg-background h-9 rounded-md border px-3"
+								<SelectTrigger
+									id="certificate-kind"
+									className="w-full"
+								>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{Object.entries(KIND_LABELS).map(
+										([value, label]) => (
+											<SelectItem
+												key={value}
+												value={value}
+											>
+												{label}
+											</SelectItem>
+										),
+									)}
+								</SelectContent>
+							</Select>
+						</div>
+						<div className="flex flex-col gap-1.5 text-sm">
+							<Label htmlFor="certificate-scope">Escopo</Label>
+							<Select
 								value={scope}
-								onChange={(event) => {
-									setScope(
-										event.target.value as
-											| "event"
-											| "activity",
+								onValueChange={(value) => {
+									setScope(value as typeof scope);
+									setSelected(new Set());
+									setOverrides({});
+								}}
+							>
+								<SelectTrigger
+									id="certificate-scope"
+									className="w-full"
+								>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{Object.entries(SCOPE_LABELS).map(
+										([value, label]) => (
+											<SelectItem
+												key={value}
+												value={value}
+											>
+												{label}
+											</SelectItem>
+										),
+									)}
+								</SelectContent>
+							</Select>
+						</div>
+						<div className="flex flex-col gap-1.5 text-sm">
+							<Label htmlFor="certificate-activity">
+								Atividade
+							</Label>
+							<Select
+								value={activityId || "__none"}
+								disabled={scope !== "activity"}
+								onValueChange={(value) => {
+									setActivityId(
+										value === "__none" ? "" : value,
 									);
 									setSelected(new Set());
 									setOverrides({});
 								}}
 							>
-								{Object.entries(SCOPE_LABELS).map(
-									([value, label]) => (
-										<option key={value} value={value}>
-											{label}
-										</option>
-									),
-								)}
-							</select>
-						</label>
-						<label className="flex flex-col gap-1 text-sm">
-							Atividade
-							<select
-								className="border-input bg-background h-9 rounded-md border px-3 disabled:opacity-50"
-								value={activityId}
-								disabled={scope !== "activity"}
-								onChange={(event) => {
-									setActivityId(event.target.value);
-									setSelected(new Set());
-									setOverrides({});
-								}}
-							>
-								<option value="">Selecione…</option>
-								{(activities.data ?? []).map((activity) => (
-									<option
-										key={activity.id}
-										value={activity.id}
-									>
-										{activity.name}
-										{kind === "participant" &&
-										!allowedActivityIds.includes(
-											activity.id,
-										)
-											? " (não habilitada)"
-											: ""}
-									</option>
-								))}
-							</select>
-						</label>
-						<label className="flex flex-col gap-1 text-sm">
-							Buscar
+								<SelectTrigger
+									id="certificate-activity"
+									className="w-full"
+								>
+									<SelectValue placeholder="Selecione…" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="__none">
+										Selecione…
+									</SelectItem>
+									{(activities.data ?? []).map((activity) => (
+										<SelectItem
+											key={activity.id}
+											value={activity.id}
+										>
+											{activity.name}
+											{kind === "participant" &&
+											!allowedActivityIds.includes(
+												activity.id,
+											)
+												? " (não habilitada)"
+												: ""}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+						<div className="flex flex-col gap-1.5 text-sm">
+							<Label htmlFor="certificate-search">Buscar</Label>
 							<Input
+								id="certificate-search"
 								value={search}
 								onChange={(event) =>
 									setSearch(event.target.value)
 								}
 								placeholder="Nome, atividade, função…"
 							/>
-						</label>
+						</div>
 					</div>
 					<label className="flex items-center gap-2 text-sm">
 						<input
@@ -808,51 +851,9 @@ export default function CertificatesPage() {
 											type="button"
 											className="text-primary underline"
 											onClick={() => {
-												const name = window.prompt(
-													"Nome corrigido (deixe vazio para manter):",
-													certificate.snapshot
-														.holderName,
+												reissueDialog.openWith(
+													certificate,
 												);
-												if (name === null) return;
-												const workload = window.prompt(
-													"Carga horária em minutos:",
-													String(
-														certificate.snapshot
-															.workloadMinutes,
-													),
-												);
-												if (workload === null) return;
-												const role = window.prompt(
-													"Função no certificado:",
-													certificate.snapshot
-														.roleLabel,
-												);
-												if (role === null) return;
-												const title = window.prompt(
-													"Título da atividade (se houver):",
-													certificate.snapshot
-														.activities[0]?.title ??
-														"",
-												);
-												if (title === null) return;
-												reissue.mutate({
-													projectId,
-													certificateId:
-														certificate.id,
-													holderName:
-														name.trim() ||
-														undefined,
-													workloadMinutes:
-														workload.trim() === ""
-															? undefined
-															: Number(workload),
-													roleLabel:
-														role.trim() ||
-														undefined,
-													activityTitle:
-														title.trim() ||
-														undefined,
-												});
 											}}
 										>
 											Reemitir
@@ -861,16 +862,9 @@ export default function CertificatesPage() {
 											type="button"
 											className="text-destructive underline"
 											onClick={() => {
-												const reason = window.prompt(
-													"Motivo da revogação:",
+												revokeDialog.openWith(
+													certificate,
 												);
-												if (!reason) return;
-												revoke.mutate({
-													projectId,
-													certificateId:
-														certificate.id,
-													reason,
-												});
 											}}
 										>
 											Revogar
@@ -882,6 +876,35 @@ export default function CertificatesPage() {
 					</table>
 				</CardContent>
 			</Card>
+
+			<ReissueCertificateDialog
+				open={reissueDialog.open}
+				onOpenChange={reissueDialog.onOpenChange}
+				certificate={reissueDialog.target}
+				isPending={reissue.isPending}
+				onSubmit={(override) => {
+					if (!reissueDialog.target) return;
+					reissue.mutate({
+						projectId,
+						certificateId: reissueDialog.target.id,
+						...override,
+					});
+				}}
+			/>
+			<RevokeCertificateDialog
+				open={revokeDialog.open}
+				onOpenChange={revokeDialog.onOpenChange}
+				certificate={revokeDialog.target}
+				isPending={revoke.isPending}
+				onSubmit={(reason) => {
+					if (!revokeDialog.target) return;
+					revoke.mutate({
+						projectId,
+						certificateId: revokeDialog.target.id,
+						reason,
+					});
+				}}
+			/>
 		</div>
 	);
 }

@@ -7,6 +7,10 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+	ConfirmDialog,
+	useConfirmDialog,
+} from "@/components/ui/confirm-dialog";
 
 import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
 import { SettingsCard } from "@/components/settings/settings-card";
@@ -22,6 +26,7 @@ interface Props {
 
 export function ProjectSettingsPreferencesForm({ project }: Props) {
 	const utils = trpc.useUtils();
+	const { confirm, dialogProps } = useConfirmDialog();
 	const archiveMutation = trpc.setProjectArchived.useMutation({
 		onSuccess: async (result) => {
 			await utils.getProject.invalidate();
@@ -41,9 +46,12 @@ export function ProjectSettingsPreferencesForm({ project }: Props) {
 	const onToggleArchive = async () => {
 		const next = !archived;
 		if (next) {
-			const confirmed = window.confirm(
-				"Arquivar o evento? Os dados dos participantes serão congelados e o evento ficará apto à emissão de certificados. Você poderá desarquivar para corrigir informações.",
-			);
+			const confirmed = await confirm({
+				title: "Arquivar o evento?",
+				description:
+					"Os dados dos participantes serão congelados e o evento ficará apto à emissão de certificados. Você poderá desarquivar para corrigir informações.",
+				confirmLabel: "Arquivar",
+			});
 			if (!confirmed) return;
 		}
 		try {
@@ -130,6 +138,8 @@ export function ProjectSettingsPreferencesForm({ project }: Props) {
 					),
 				}}
 			/>
+
+			<ConfirmDialog {...dialogProps} />
 		</div>
 	);
 }
