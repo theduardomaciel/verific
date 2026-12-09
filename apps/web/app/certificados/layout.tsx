@@ -35,7 +35,7 @@ export default async function CertificatesLayout({
 				</div>
 			</header>
 			{children}
-			<Footer />
+			<Footer className="container-p" />
 		</div>
 	);
 }

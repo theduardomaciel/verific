@@ -147,7 +147,7 @@
 	@media (width >=56rem
 
 		/* 1024px */) {
-		padding-inline: calc((100% - 48rem) / 2);
+		padding-inline: calc((100% - 52rem) / 2);
 	}
 
 	@media (width >=64rem

@@ -40,7 +40,7 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 
 	if (certificates.isPending) {
 		return (
-			<main className="container-d py-container-v flex flex-col gap-4">
+			<main className="container-p py-container-v flex flex-col gap-4">
 				<Skeleton className="h-10 w-64" />
 				<Skeleton className="h-48 w-full" />
 			</main>
@@ -111,14 +111,11 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 	const hasNoMatches = !hasNoCertificates && visibleCertificates.length === 0;
 
 	return (
-		<main className="container-d py-container-v flex flex-col gap-6">
+		<main className="container-p py-container-v flex flex-col gap-6">
 			<div>
 				<h1 className="text-2xl font-semibold">Meus certificados</h1>
 				<p className="text-muted-foreground text-sm">
-					Certificados emitidos para você, agrupados por evento. A
-					carga oficial do evento é a do certificado geral;
-					certificados por atividade são partes dela e não devem ser
-					somados.
+					Certificados emitidos para você, agrupados por evento
 				</p>
 			</div>
 
