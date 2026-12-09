@@ -624,8 +624,10 @@ function CertificateSettingsForm({
 						Atividades que emitem certificado de participação
 					</Label>
 					<p className="text-muted-foreground text-xs">
-						Nenhuma por padrão. As horas continuam contando no
-						certificado geral do evento.
+						Nenhuma por padrão. As horas da atividade também entram
+						no certificado geral do evento; por isso os dois
+						documentos não devem ser somados. A verificação pública
+						mostra a relação entre eles.
 					</p>
 					<div className="grid gap-2 sm:grid-cols-2">
 						{(activities.data ?? []).map((activity) => (
@@ -656,6 +658,29 @@ function CertificateSettingsForm({
 								{activity.name}
 							</label>
 						))}
+					</div>
+				</div>
+
+				<div className="flex items-start gap-3 rounded-md border p-3">
+					<Switch
+						id="overlap-policy"
+						checked={settings.overlapPolicy === "block"}
+						onCheckedChange={(checked) =>
+							update("overlapPolicy", checked ? "block" : "allow")
+						}
+					/>
+					<div className="flex flex-col gap-1">
+						<Label htmlFor="overlap-policy">
+							Não emitir certificado geral e por atividade para a
+							mesma pessoa
+						</Label>
+						<p className="text-muted-foreground text-xs">
+							Quando ativado, emitir o certificado geral substitui
+							os certificados por atividade da mesma pessoa e
+							tipo, e a emissão por atividade fica bloqueada para
+							quem já tem o geral. Use apenas se a instituição não
+							aceita documentos sobrepostos.
+						</p>
 					</div>
 				</div>
 			</Section>

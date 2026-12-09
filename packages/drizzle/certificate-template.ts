@@ -25,6 +25,22 @@ export const certificateKindSchema = z.enum([
 
 export const certificateScopeSchema = z.enum(["event", "activity"]);
 
+/**
+ * Crédito de recepção congelado no snapshot. `day` é o dia do evento
+ * (`YYYY-MM-DD`), não um instante, para que a exibição não dependa do fuso.
+ * Certificados emitidos antes deste campo têm `reception` vazio.
+ */
+export const certificateReceptionCreditSchema = z.object({
+	day: z.string().min(1).max(10),
+	minutes: z.number().int().min(0),
+	reason: z.enum(["checkin", "attendance", "period"]),
+	periodLabel: z.string().nullable().default(null),
+});
+
+export type CertificateReceptionCredit = z.infer<
+	typeof certificateReceptionCreditSchema
+>;
+
 export const certificateSnapshotSchema = z.object({
 	holderName: z.string().min(1),
 	workloadMinutes: z.number().int().min(0),
@@ -50,6 +66,11 @@ export const certificateSnapshotSchema = z.object({
 			}),
 		)
 		.default([]),
+	/**
+	 * Créditos de recepção que entraram no total. Vazio em certificados por
+	 * atividade e em certificados emitidos antes desta versão.
+	 */
+	reception: z.array(certificateReceptionCreditSchema).default([]),
 	event: z.object({
 		name: z.string(),
 		startDate: z.string(),

@@ -91,6 +91,38 @@ describe("certificate template", () => {
 
 		expect(snapshot.roleLabel).toBe("");
 		expect(snapshot.activities).toEqual([]);
+		expect(snapshot.reception).toEqual([]);
 		expect(snapshot.overrides).toEqual({});
+	});
+
+	it("preserva os créditos de recepção do snapshot", () => {
+		const snapshot = certificateSnapshotSchema.parse({
+			holderName: "Ana",
+			workloadMinutes: 90,
+			reception: [
+				{
+					day: "2026-10-26",
+					minutes: 30,
+					reason: "period",
+					periodLabel: "Manhã",
+				},
+			],
+			event: {
+				name: "Secomp",
+				startDate: "2026-10-26T00:00:00.000Z",
+				endDate: "2026-10-30T00:00:00.000Z",
+				institution: "UFAL",
+				modality: "presencial",
+			},
+		});
+
+		expect(snapshot.reception).toEqual([
+			{
+				day: "2026-10-26",
+				minutes: 30,
+				reason: "period",
+				periodLabel: "Manhã",
+			},
+		]);
 	});
 });

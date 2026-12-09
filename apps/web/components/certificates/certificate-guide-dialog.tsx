@@ -47,7 +47,7 @@ const STEPS = [
 		icon: Award,
 		title: "4. Emita",
 		description:
-			"Em Certificados, revise a carga calculada, ajuste exceções e selecione quem recebe. O snapshot é gravado na emissão.",
+			"Em Certificados, revise a carga calculada (com o detalhamento de atividades e recepção), ajuste exceções e selecione quem recebe. O snapshot é gravado na emissão.",
 	},
 	{
 		icon: Mail,
@@ -119,6 +119,12 @@ export function CertificateGuideDialog({
 						<li>
 							O QR precisa de pelo menos 15 mm e fundo claro para
 							ler bem no papel.
+						</li>
+						<li>
+							O certificado geral é o total oficial; os
+							certificados por atividade são partes dele e não
+							devem ser somados. Para exigir exclusividade, ative
+							a opção em Configurações → Certificados.
 						</li>
 					</ul>
 					{archived === false ? (

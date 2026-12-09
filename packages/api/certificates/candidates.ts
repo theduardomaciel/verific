@@ -3,11 +3,15 @@ import {
 	parseCertificateSettings,
 	type CertificateSettings,
 } from "@verific/drizzle/certificate-settings";
-import type { CertificateSnapshot } from "@verific/drizzle/certificate-template";
-import { and, eq } from "@verific/drizzle/orm";
+import type {
+	CertificateSnapshot,
+	CertificateReceptionCredit,
+} from "@verific/drizzle/certificate-template";
+import { and, eq, isNull } from "@verific/drizzle/orm";
 import {
 	activity,
 	activitySession,
+	eventCertificate,
 	participant,
 	participantCheckin,
 	participantOnActivity,
@@ -20,10 +24,28 @@ import { eventTimeZone } from "@verific/drizzle/time";
 
 import { computeWorkloadFromRecords } from "./workload";
 
+import type { WorkloadReceptionCredit } from "./workload";
+
 export type CertificateKind = "participant" | "monitor" | "speaker";
 export type CertificateScope = "event" | "activity";
 
 export type CandidateActivity = CertificateSnapshot["activities"][number];
+
+export type CandidateReceptionCredit = CertificateReceptionCredit;
+
+export interface CandidateNotCountedActivity {
+	activityId: string;
+	title: string;
+	workloadMinutes: number;
+}
+
+export interface CertificateCandidateOverlap {
+	hasEventCertificate: boolean;
+	/** Certificados por atividade do mesmo tipo (para o modo restrito). */
+	activityCertificateIds: string[];
+	/** Já existe certificado desta atividade específica. */
+	hasActivityCertificate: boolean;
+}
 
 export interface CertificateCandidate {
 	userId: string;
@@ -38,6 +60,11 @@ export interface CertificateCandidate {
 	eligible: boolean;
 	reason: string | null;
 	activities: CandidateActivity[];
+	/** Créditos de recepção que entram no total (só no escopo evento). */
+	reception: CandidateReceptionCredit[];
+	/** Atividades inscritas mas não assistidas; não entram na carga. */
+	notCountedActivities: CandidateNotCountedActivity[];
+	overlap: CertificateCandidateOverlap;
 	/** Preenchido pela prévia de emissão (preflight). */
 	hasOverflow?: boolean;
 	overflowElements?: string[];
@@ -100,6 +127,20 @@ function groupBy<T>(items: readonly T[], key: (item: T) => string) {
 	return map;
 }
 
+function receptionCredits(
+	credits: readonly WorkloadReceptionCredit[],
+	periodLabels: ReadonlyMap<string, string>,
+): CandidateReceptionCredit[] {
+	return credits.map((credit) => ({
+		day: credit.day,
+		minutes: credit.minutes,
+		reason: credit.reason,
+		periodLabel: credit.periodId
+			? (periodLabels.get(credit.periodId) ?? null)
+			: null,
+	}));
+}
+
 export function eventDisplayName(row: {
 	displayName: string | null;
 	user: { name: string };
@@ -135,81 +176,98 @@ export async function buildCertificateCandidates(input: {
 	const settings = parseCertificateSettings(projectRow.certificateSettings);
 	const timeZone = eventTimeZone(projectRow);
 
-	const [participants, activities, attendance, monitors, speakers, checkins] =
-		await Promise.all([
-			db.query.participant.findMany({
-				where: eq(participant.projectId, input.eventId),
-				columns: { id: true, userId: true, displayName: true },
-				with: { user: { columns: { name: true } } },
-			}),
-			db.query.activity.findMany({
-				where: eq(activity.projectId, input.eventId),
-				columns: {
-					id: true,
-					name: true,
-					category: true,
-					workload: true,
+	const [
+		participants,
+		activities,
+		attendance,
+		enrollments,
+		speakers,
+		checkins,
+		activeCertificates,
+	] = await Promise.all([
+		db.query.participant.findMany({
+			where: eq(participant.projectId, input.eventId),
+			columns: { id: true, userId: true, displayName: true },
+			with: { user: { columns: { name: true } } },
+		}),
+		db.query.activity.findMany({
+			where: eq(activity.projectId, input.eventId),
+			columns: {
+				id: true,
+				name: true,
+				category: true,
+				workload: true,
+			},
+			with: {
+				sessions: {
+					columns: { id: true, startsAt: true, endsAt: true },
 				},
-				with: {
-					sessions: {
-						columns: { id: true, startsAt: true, endsAt: true },
-					},
-				},
-			}),
-			db
-				.select({
-					participantId: sessionAttendance.participantId,
-					activityId: activitySession.activityId,
-					sessionId: activitySession.id,
-					startsAt: activitySession.startsAt,
-					endsAt: activitySession.endsAt,
-				})
-				.from(sessionAttendance)
-				.innerJoin(
-					activitySession,
-					eq(activitySession.id, sessionAttendance.sessionId),
-				)
-				.innerJoin(
-					activity,
-					eq(activity.id, activitySession.activityId),
-				)
-				.where(eq(activity.projectId, input.eventId)),
-			db
-				.select({
-					participantId: participantOnActivity.participantId,
-					activityId: participantOnActivity.activityId,
-				})
-				.from(participantOnActivity)
-				.innerJoin(
-					activity,
-					eq(activity.id, participantOnActivity.activityId),
-				)
-				.where(
-					and(
-						eq(activity.projectId, input.eventId),
-						eq(participantOnActivity.role, "monitor"),
-					),
+			},
+		}),
+		db
+			.select({
+				participantId: sessionAttendance.participantId,
+				activityId: activitySession.activityId,
+				sessionId: activitySession.id,
+				startsAt: activitySession.startsAt,
+				endsAt: activitySession.endsAt,
+			})
+			.from(sessionAttendance)
+			.innerJoin(
+				activitySession,
+				eq(activitySession.id, sessionAttendance.sessionId),
+			)
+			.innerJoin(activity, eq(activity.id, activitySession.activityId))
+			.where(eq(activity.projectId, input.eventId)),
+		db
+			.select({
+				participantId: participantOnActivity.participantId,
+				activityId: participantOnActivity.activityId,
+				role: participantOnActivity.role,
+			})
+			.from(participantOnActivity)
+			.innerJoin(
+				activity,
+				eq(activity.id, participantOnActivity.activityId),
+			)
+			.where(eq(activity.projectId, input.eventId)),
+		db
+			.select({
+				participantId: speaker.participantId,
+				activityId: speakerOnActivity.activityId,
+			})
+			.from(speaker)
+			.innerJoin(
+				speakerOnActivity,
+				eq(speakerOnActivity.speakerId, speaker.id),
+			)
+			.where(eq(speaker.projectId, input.eventId)),
+		db
+			.select({
+				participantId: participantCheckin.participantId,
+				day: participantCheckin.day,
+				checkedInAt: participantCheckin.checkedInAt,
+			})
+			.from(participantCheckin)
+			.where(eq(participantCheckin.projectId, input.eventId)),
+		db
+			.select({
+				id: eventCertificate.id,
+				userId: eventCertificate.userId,
+				kind: eventCertificate.kind,
+				scope: eventCertificate.scope,
+				activityId: eventCertificate.activityId,
+			})
+			.from(eventCertificate)
+			.where(
+				and(
+					eq(eventCertificate.projectId, input.eventId),
+					isNull(eventCertificate.revokedAt),
 				),
-			db
-				.select({
-					participantId: speaker.participantId,
-					activityId: speakerOnActivity.activityId,
-				})
-				.from(speaker)
-				.innerJoin(
-					speakerOnActivity,
-					eq(speakerOnActivity.speakerId, speaker.id),
-				)
-				.where(eq(speaker.projectId, input.eventId)),
-			db
-				.select({
-					participantId: participantCheckin.participantId,
-					day: participantCheckin.day,
-					checkedInAt: participantCheckin.checkedInAt,
-				})
-				.from(participantCheckin)
-				.where(eq(participantCheckin.projectId, input.eventId)),
-		]);
+			),
+	]);
+
+	const monitors = enrollments.filter((row) => row.role === "monitor");
 
 	const activityById = new Map<string, ActivityRow>(
 		activities.map((row) => [row.id, row]),
@@ -232,6 +290,76 @@ export async function buildCertificateCandidates(input: {
 		(row) => row.participantId,
 	);
 	const checkinsByParticipant = groupBy(checkins, (row) => row.participantId);
+	const activeCertificatesByUser = groupBy(
+		activeCertificates,
+		(row) => row.userId,
+	);
+	const enrollmentsByParticipant = groupBy(
+		enrollments,
+		(row) => row.participantId,
+	);
+	const attendedActivityIdsByParticipant = new Map<string, Set<string>>();
+	for (const row of attendance) {
+		const set =
+			attendedActivityIdsByParticipant.get(row.participantId) ??
+			new Set<string>();
+		set.add(row.activityId);
+		attendedActivityIdsByParticipant.set(row.participantId, set);
+	}
+	const periodLabels = new Map(
+		settings.reception.periods.map((period) => [period.id, period.label]),
+	);
+
+	const overlapFor = (
+		userId: string,
+		kind: CertificateKind,
+		activityId: string | null,
+	): CertificateCandidateOverlap => {
+		const rows = (activeCertificatesByUser.get(userId) ?? []).filter(
+			(row) => row.kind === kind,
+		);
+		const activityCertificateIds = rows
+			.filter((row) => row.scope === "activity")
+			.map((row) => row.id);
+		return {
+			hasEventCertificate: rows.some((row) => row.scope === "event"),
+			activityCertificateIds,
+			hasActivityCertificate: Boolean(
+				activityId &&
+				rows.some(
+					(row) =>
+						row.scope === "activity" &&
+						row.activityId === activityId,
+				),
+			),
+		};
+	};
+
+	const blockedByOverlap = (overlap: CertificateCandidateOverlap) =>
+		settings.overlapPolicy === "block" && overlap.hasEventCertificate;
+
+	const notCountedFor = (participantId: string) => {
+		const attended =
+			attendedActivityIdsByParticipant.get(participantId) ??
+			new Set<string>();
+		return (enrollmentsByParticipant.get(participantId) ?? [])
+			.filter(
+				(row) =>
+					row.role === "participant" && !attended.has(row.activityId),
+			)
+			.flatMap((row) => {
+				const act = activityById.get(row.activityId);
+				return act
+					? [
+							{
+								activityId: act.id,
+								title: act.name,
+								workloadMinutes: activityMinutes(act),
+							},
+						]
+					: [];
+			});
+	};
 
 	const participantWorkload = (participantId: string) => {
 		const rows = attendanceByParticipant.get(participantId) ?? [];
@@ -308,20 +436,33 @@ export async function buildCertificateCandidates(input: {
 			);
 			const candidates = participants
 				.filter((row) => attended.has(row.id))
-				.map((row) => ({
-					userId: row.userId,
-					participantId: row.id,
-					holderName: eventDisplayName(row),
-					kind: "participant" as const,
-					scope: "activity" as const,
-					activityId: selectedActivity!.id,
-					activityTitle: selectedActivity!.name,
-					roleLabel: "participante",
-					workloadMinutes: activityMinutes(selectedActivity!),
-					eligible: true,
-					reason: null,
-					activities: [candidateActivity(selectedActivity!)],
-				}));
+				.map((row) => {
+					const overlap = overlapFor(
+						row.userId,
+						"participant",
+						selectedActivity!.id,
+					);
+					const blocked = blockedByOverlap(overlap);
+					return {
+						userId: row.userId,
+						participantId: row.id,
+						holderName: eventDisplayName(row),
+						kind: "participant" as const,
+						scope: "activity" as const,
+						activityId: selectedActivity!.id,
+						activityTitle: selectedActivity!.name,
+						roleLabel: "participante",
+						workloadMinutes: activityMinutes(selectedActivity!),
+						eligible: !blocked,
+						reason: blocked
+							? "Já possui o certificado geral do evento."
+							: null,
+						activities: [candidateActivity(selectedActivity!)],
+						reception: [],
+						notCountedActivities: [],
+						overlap,
+					};
+				});
 			return {
 				project: projectRow,
 				settings,
@@ -352,6 +493,9 @@ export async function buildCertificateCandidates(input: {
 					const act = activityById.get(item.activityId);
 					return act ? [candidateActivity(act)] : [];
 				}),
+				reception: receptionCredits(workload.reception, periodLabels),
+				notCountedActivities: notCountedFor(row.id),
+				overlap: overlapFor(row.userId, "participant", null),
 			};
 		});
 		return {
@@ -377,6 +521,17 @@ export async function buildCertificateCandidates(input: {
 				const acts = activityIds
 					.map((id) => activityById.get(id))
 					.filter((row): row is ActivityRow => Boolean(row));
+				const certificateActivityId =
+					input.scope === "activity"
+						? (input.activityId ?? null)
+						: null;
+				const overlap = overlapFor(
+					person.userId,
+					"monitor",
+					certificateActivityId,
+				);
+				const blocked =
+					input.scope === "activity" && blockedByOverlap(overlap);
 				return [
 					{
 						userId: person.userId,
@@ -384,10 +539,7 @@ export async function buildCertificateCandidates(input: {
 						holderName: eventDisplayName(person),
 						kind: "monitor" as const,
 						scope: input.scope,
-						activityId:
-							input.scope === "activity"
-								? (input.activityId ?? null)
-								: null,
+						activityId: certificateActivityId,
 						activityTitle:
 							input.scope === "activity"
 								? (selectedActivity?.name ?? null)
@@ -397,9 +549,14 @@ export async function buildCertificateCandidates(input: {
 							(total, row) => total + activityMinutes(row),
 							0,
 						),
-						eligible: true,
-						reason: null,
+						eligible: !blocked,
+						reason: blocked
+							? "Já possui o certificado geral do evento."
+							: null,
 						activities: acts.map(candidateActivity),
+						reception: [],
+						notCountedActivities: [],
+						overlap,
 					},
 				];
 			},
@@ -426,6 +583,15 @@ export async function buildCertificateCandidates(input: {
 				.map((id) => activityById.get(id))
 				.filter((row): row is ActivityRow => Boolean(row));
 			const first = acts[0];
+			const certificateActivityId =
+				input.scope === "activity" ? (input.activityId ?? null) : null;
+			const overlap = overlapFor(
+				person.userId,
+				"speaker",
+				certificateActivityId,
+			);
+			const blocked =
+				input.scope === "activity" && blockedByOverlap(overlap);
 			return [
 				{
 					userId: person.userId,
@@ -433,10 +599,7 @@ export async function buildCertificateCandidates(input: {
 					holderName: eventDisplayName(person),
 					kind: "speaker" as const,
 					scope: input.scope,
-					activityId:
-						input.scope === "activity"
-							? (input.activityId ?? null)
-							: null,
+					activityId: certificateActivityId,
 					activityTitle:
 						input.scope === "activity"
 							? (selectedActivity?.name ?? null)
@@ -451,9 +614,14 @@ export async function buildCertificateCandidates(input: {
 						(total, row) => total + activityMinutes(row),
 						0,
 					),
-					eligible: true,
-					reason: null,
+					eligible: !blocked,
+					reason: blocked
+						? "Já possui o certificado geral do evento."
+						: null,
 					activities: acts.map(candidateActivity),
+					reception: [],
+					notCountedActivities: [],
+					overlap,
 				},
 			];
 		},

@@ -17,6 +17,8 @@
 		"./enrollment": "./enrollment.ts",
 		"./project-access": "./lib/project-access.ts",
 		"./certificates/format": "./certificates/format.ts",
+		"./certificates/summary": "./certificates/summary.ts",
+		"./certificates/breakdown": "./certificates/breakdown.ts",
 		"./certificates/certificate-pdf": "./certificates/certificate-pdf.ts",
 		"./certificates/rate-limit": "./certificates/rate-limit.ts",
 		"./certificates/exports": "./certificates/exports.ts",

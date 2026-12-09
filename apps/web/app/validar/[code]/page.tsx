@@ -160,6 +160,16 @@ export default async function ValidateResultPage({
 								result.workloadMinutes,
 							)}
 						/>
+						{result.workload &&
+						(result.workload.relationship === "part" ||
+							result.workload.relationship === "additional") ? (
+							<Field
+								label="Carga horária oficial do evento"
+								value={formatWorkloadMinutes(
+									result.workload.officialMinutes,
+								)}
+							/>
+						) : null}
 						<Field
 							label="Emissão"
 							value={formatInstant(
@@ -177,6 +187,39 @@ export default async function ValidateResultPage({
 							value={result.event.institution || "—"}
 						/>
 					</div>
+
+					{result.workload?.relationship === "part" &&
+					result.workload.officialCertificateCode ? (
+						<p className="text-muted-foreground text-sm">
+							Este documento comprova{" "}
+							{formatWorkloadMinutes(result.workloadMinutes)}
+							{result.activityTitle
+								? ` da atividade “${result.activityTitle}”`
+								: ""}
+							, já incluídas nas{" "}
+							{formatWorkloadMinutes(
+								result.workload.officialMinutes,
+							)}{" "}
+							do certificado geral do evento.{" "}
+							<Link
+								className="text-primary underline"
+								href={`/validar/${result.workload.officialCertificateCode}`}
+							>
+								Ver certificado geral
+							</Link>
+							. Não some as cargas.
+						</p>
+					) : null}
+					{result.workload?.relationship === "additional" ? (
+						<p className="text-muted-foreground text-sm">
+							Esta atividade não consta no certificado geral do
+							evento. A carga oficial do evento é de{" "}
+							{formatWorkloadMinutes(
+								result.workload.officialMinutes,
+							)}
+							.
+						</p>
+					) : null}
 
 					{Object.keys(result.formFields).length > 0 ? (
 						<div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
