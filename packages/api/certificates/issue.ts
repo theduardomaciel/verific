@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { db } from "@verific/drizzle";
 import type { CertificateSnapshot } from "@verific/drizzle/certificate-template";
-import { and, eq, isNull } from "@verific/drizzle/orm";
+import { and, eq, inArray, isNull, sql } from "@verific/drizzle/orm";
 import {
 	documentTemplate,
 	eventCertificate,
@@ -16,6 +16,7 @@ import { generateCertificateCode } from "./codes";
 import { loadSnapshotFormFields } from "./form-values";
 import { ensureCertificateTemplate } from "./template";
 
+import type { Tx } from "../seats";
 import type { CertificateKind, CertificateScope } from "./candidates";
 
 export interface IssueCertificateRow {
@@ -70,6 +71,7 @@ function snapshotFor(input: {
 		roleLabel: input.override.roleLabel ?? input.candidate.roleLabel,
 		formFields: input.formFields,
 		activities,
+		reception: input.candidate.reception,
 		event: {
 			name: input.project.name,
 			startDate: input.project.startDate.toISOString(),
@@ -81,6 +83,64 @@ function snapshotFor(input: {
 		},
 		overrides,
 	};
+}
+
+/**
+ * Modo restrito: ao emitir o certificado geral, os certificados por
+ * atividade ativos da mesma pessoa/tipo passam a apontar para ele e são
+ * revogados. A página de verificação mostra "substituído" com o link.
+ */
+async function supersedeActivityCertificates(
+	tx: Tx,
+	input: {
+		projectId: string;
+		kind: string;
+		userIds: readonly string[];
+		eventCertificateIdByUser: ReadonlyMap<string, string>;
+	},
+): Promise<string[]> {
+	const userIds = [...new Set(input.userIds)].filter(Boolean);
+	if (userIds.length === 0) return [];
+
+	const activeActivityCertificates = await tx
+		.select({
+			id: eventCertificate.id,
+			userId: eventCertificate.userId,
+		})
+		.from(eventCertificate)
+		.where(
+			and(
+				eq(eventCertificate.projectId, input.projectId),
+				eq(eventCertificate.kind, input.kind),
+				eq(eventCertificate.scope, "activity"),
+				isNull(eventCertificate.revokedAt),
+				inArray(eventCertificate.userId, userIds),
+			),
+		);
+
+	const supersededIds: string[] = [];
+	for (const activityCertificate of activeActivityCertificates) {
+		const supersededBy = input.eventCertificateIdByUser.get(
+			activityCertificate.userId,
+		);
+		if (!supersededBy) continue;
+		const revoked = await tx
+			.update(eventCertificate)
+			.set({
+				revokedAt: new Date(),
+				revokedReason: "substituido-pelo-certificado-geral",
+				supersededByCertificateId: supersededBy,
+			})
+			.where(
+				and(
+					eq(eventCertificate.id, activityCertificate.id),
+					isNull(eventCertificate.revokedAt),
+				),
+			)
+			.returning({ id: eventCertificate.id });
+		if (revoked.length > 0) supersededIds.push(activityCertificate.id);
+	}
+	return supersededIds;
 }
 
 export async function issueCertificates(input: IssueCertificatesInput) {
@@ -121,6 +181,7 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 			skipped: input.rows.length,
 			issuedUserIds: [] as string[],
 			minimumNotMetUserIds,
+			supersededActivityCertificates: 0,
 		};
 	}
 
@@ -129,6 +190,45 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 	);
 
 	const result = await db.transaction(async (tx) => {
+		// Serializa emissões do mesmo evento. Sem isso, duas pessoas da
+		// organização poderiam emitir escopos diferentes ao mesmo tempo e
+		// furar a regra de exclusividade.
+		await tx.execute(
+			sql`select pg_advisory_xact_lock(hashtext(${`certificate-issue:${input.projectId}`}::text))`,
+		);
+
+		// Revalida a exclusividade com a trava adquirida: outra pessoa da
+		// organização pode ter emitido o certificado geral entre a prévia e
+		// esta transação.
+		const blockedUserIds = new Set<string>();
+		if (
+			input.scope === "activity" &&
+			preview.settings.overlapPolicy === "block" &&
+			selected.length > 0
+		) {
+			const activeEventCertificates = await tx
+				.select({ userId: eventCertificate.userId })
+				.from(eventCertificate)
+				.where(
+					and(
+						eq(eventCertificate.projectId, input.projectId),
+						eq(eventCertificate.kind, input.kind),
+						eq(eventCertificate.scope, "event"),
+						isNull(eventCertificate.revokedAt),
+						inArray(
+							eventCertificate.userId,
+							selected.map((item) => item.candidate.userId),
+						),
+					),
+				);
+			for (const row of activeEventCertificates) {
+				blockedUserIds.add(row.userId);
+			}
+		}
+		const effectiveSelected = selected.filter(
+			(item) => !blockedUserIds.has(item.candidate.userId),
+		);
+
 		const template = await ensureCertificateTemplate(tx, {
 			projectId: input.projectId,
 			kind: input.kind,
@@ -147,7 +247,8 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 
 		let issued = 0;
 		const issuedUserIds: string[] = [];
-		for (const { row, candidate } of selected) {
+		const insertedCertificates: Array<{ id: string; userId: string }> = [];
+		for (const { row, candidate } of effectiveSelected) {
 			const snapshot = snapshotFor({
 				candidate,
 				project: preview.project,
@@ -175,9 +276,33 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 				})
 				.onConflictDoNothing()
 				.returning({ id: eventCertificate.id });
-			if (inserted.length > 0) issued++;
-			if (inserted.length > 0) issuedUserIds.push(candidate.userId);
+			if (inserted.length > 0) {
+				issued++;
+				issuedUserIds.push(candidate.userId);
+				insertedCertificates.push({
+					id: inserted[0]!.id,
+					userId: candidate.userId,
+				});
+			}
 		}
+
+		const supersededActivityCertificateIds =
+			input.scope === "event" &&
+			preview.settings.overlapPolicy === "block"
+				? await supersedeActivityCertificates(tx, {
+						projectId: input.projectId,
+						kind: input.kind,
+						userIds: insertedCertificates.map((row) => row.userId),
+						eventCertificateIdByUser: new Map(
+							insertedCertificates.map((row) => [
+								row.userId,
+								row.id,
+							]),
+						),
+					})
+				: [];
+		const supersededActivityCertificates =
+			supersededActivityCertificateIds.length;
 
 		await tx.insert(eventLog).values({
 			projectId: input.projectId,
@@ -190,6 +315,7 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 				activityId: input.activityId ?? null,
 				issued,
 				skipped: input.rows.length - issued,
+				supersededActivityCertificateIds,
 			},
 		});
 
@@ -199,6 +325,7 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 			skipped: input.rows.length - issued,
 			issuedUserIds,
 			minimumNotMetUserIds,
+			supersededActivityCertificates,
 		};
 	});
 
@@ -248,12 +375,45 @@ export async function reissueCertificate(input: {
 			message: "Pessoa não encontrada para reemissão.",
 		});
 	}
+	if (candidate.reason === "Já possui o certificado geral do evento.") {
+		throw new TRPCError({
+			code: "PRECONDITION_FAILED",
+			message: candidate.reason,
+		});
+	}
 
 	const batchId = randomUUID();
 	const formFieldsByParticipant = await loadSnapshotFormFields([
 		candidate.participantId,
 	]);
 	const result = await db.transaction(async (tx) => {
+		await tx.execute(
+			sql`select pg_advisory_xact_lock(hashtext(${`certificate-issue:${input.projectId}`}::text))`,
+		);
+		if (
+			scope === "activity" &&
+			preview.settings.overlapPolicy === "block"
+		) {
+			const activeEventCertificate = await tx
+				.select({ id: eventCertificate.id })
+				.from(eventCertificate)
+				.where(
+					and(
+						eq(eventCertificate.projectId, input.projectId),
+						eq(eventCertificate.userId, candidate.userId),
+						eq(eventCertificate.kind, kind),
+						eq(eventCertificate.scope, "event"),
+						isNull(eventCertificate.revokedAt),
+					),
+				)
+				.limit(1);
+			if (activeEventCertificate.length > 0) {
+				throw new TRPCError({
+					code: "PRECONDITION_FAILED",
+					message: "Já possui o certificado geral do evento.",
+				});
+			}
+		}
 		const template = await ensureCertificateTemplate(tx, {
 			projectId: input.projectId,
 			kind,
@@ -334,6 +494,20 @@ export async function reissueCertificate(input: {
 			.set({ supersededByCertificateId: created.id })
 			.where(eq(eventCertificate.id, old.id));
 
+		const supersededActivityCertificateIds =
+			scope === "event" && preview.settings.overlapPolicy === "block"
+				? await supersedeActivityCertificates(tx, {
+						projectId: input.projectId,
+						kind,
+						userIds: [candidate.userId],
+						eventCertificateIdByUser: new Map([
+							[candidate.userId, created.id],
+						]),
+					})
+				: [];
+		const supersededActivityCertificates =
+			supersededActivityCertificateIds.length;
+
 		await tx.insert(eventLog).values({
 			projectId: input.projectId,
 			actorUserId: input.actorUserId,
@@ -343,10 +517,16 @@ export async function reissueCertificate(input: {
 				newCertificateId: created.id,
 				batchId,
 				overrides: input.overrides ?? {},
+				supersededActivityCertificateIds,
 			},
 		});
 
-		return { certificateId: created.id, code: created.code, batchId };
+		return {
+			certificateId: created.id,
+			code: created.code,
+			batchId,
+			supersededActivityCertificates,
+		};
 	});
 
 	return result;

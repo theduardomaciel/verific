@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import type { RouterOutput } from "@verific/api";
+import { buildWorkloadBreakdown } from "@verific/api/certificates/breakdown";
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 
 import { Button } from "@/components/ui/button";
@@ -63,6 +64,7 @@ export default function CertificatesPage() {
 	const [search, setSearch] = useState("");
 	const [overrides, setOverrides] = useState<Record<string, RowOverride>>({});
 	const [showOnlyOverflow, setShowOnlyOverflow] = useState(false);
+	const [acknowledgeSupersede, setAcknowledgeSupersede] = useState(false);
 	const reissueDialog = useDialogTarget<IssuedCertificate>();
 	const revokeDialog = useDialogTarget<IssuedCertificate>();
 
@@ -91,12 +93,17 @@ export default function CertificatesPage() {
 		onSuccess: async (result) => {
 			setSelected(new Set());
 			setOverrides({});
+			setAcknowledgeSupersede(false);
 			await Promise.all([
 				utils.getCertificateIssuancePreview.invalidate(),
 				utils.listCertificates.invalidate(),
 			]);
+			const superseded =
+				result.supersededActivityCertificates > 0
+					? ` ${result.supersededActivityCertificates} certificado(s) por atividade substituído(s).`
+					: "";
 			toast.success(
-				`${result.issued} certificado(s) emitido(s); ${result.skipped} ignorado(s).`,
+				`${result.issued} certificado(s) emitido(s); ${result.skipped} ignorado(s).${superseded}`,
 			);
 		},
 		onError: (error) => {
@@ -219,6 +226,22 @@ export default function CertificatesPage() {
 				.length,
 		[eligible, selected],
 	);
+	const overlapPolicy = settings.data?.settings.overlapPolicy ?? "allow";
+	const supersedeCount = useMemo(() => {
+		if (overlapPolicy !== "block" || scope !== "event") return 0;
+		return eligible.reduce(
+			(total, candidate) =>
+				selected.has(candidate.userId)
+					? total + candidate.overlap.activityCertificateIds.length
+					: total,
+			0,
+		);
+	}, [eligible, overlapPolicy, scope, selected]);
+	const requiresSupersedeAcknowledgement = supersedeCount > 0;
+	const canIssue =
+		selectedEligible > 0 &&
+		!issue.isPending &&
+		(!requiresSupersedeAcknowledgement || acknowledgeSupersede);
 
 	const keyFor = (userId: string, activityId: string | null) =>
 		`${userId}::${activityId ?? "event"}`;
@@ -304,6 +327,7 @@ export default function CertificatesPage() {
 									setKind(value as typeof kind);
 									setSelected(new Set());
 									setOverrides({});
+									setAcknowledgeSupersede(false);
 								}}
 							>
 								<SelectTrigger
@@ -334,6 +358,7 @@ export default function CertificatesPage() {
 									setScope(value as typeof scope);
 									setSelected(new Set());
 									setOverrides({});
+									setAcknowledgeSupersede(false);
 								}}
 							>
 								<SelectTrigger
@@ -461,10 +486,7 @@ export default function CertificatesPage() {
 									Limpar
 								</Button>
 								<Button
-									disabled={
-										selectedEligible === 0 ||
-										issue.isPending
-									}
+									disabled={!canIssue}
 									onClick={() =>
 										issue.mutate({
 											projectId,
@@ -526,6 +548,28 @@ export default function CertificatesPage() {
 								</Button>
 							</div>
 
+							{requiresSupersedeAcknowledgement ? (
+								<label className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+									<input
+										type="checkbox"
+										className="mt-0.5"
+										checked={acknowledgeSupersede}
+										onChange={(event) =>
+											setAcknowledgeSupersede(
+												event.target.checked,
+											)
+										}
+									/>
+									<span>
+										Ao emitir o certificado geral,{" "}
+										{supersedeCount} certificado(s) por
+										atividade serão substituídos. Eles
+										deixam de ser válidos e passam a apontar
+										para o novo certificado.
+									</span>
+								</label>
+							) : null}
+
 							<div className="overflow-x-auto rounded-md border">
 								<table className="w-full text-sm">
 									<thead className="bg-muted/50 text-left">
@@ -548,6 +592,26 @@ export default function CertificatesPage() {
 											const hasOverflow = Boolean(
 												candidate.hasOverflow,
 											);
+											const effectiveTotal =
+												override.workloadMinutes ??
+												candidate.workloadMinutes;
+											const breakdown =
+												buildWorkloadBreakdown({
+													activities:
+														candidate.activities,
+													reception:
+														candidate.reception,
+													workloadMinutes:
+														effectiveTotal,
+													overrides:
+														override.workloadMinutes !==
+														undefined
+															? {
+																	workloadMinutes:
+																		override.workloadMinutes,
+																}
+															: {},
+												});
 											return (
 												<tr
 													key={key}
@@ -760,8 +824,7 @@ export default function CertificatesPage() {
 													</td>
 													<td className="p-3">
 														{formatWorkloadMinutes(
-															override.workloadMinutes ??
-																candidate.workloadMinutes,
+															effectiveTotal,
 														)}
 														<p className="text-muted-foreground text-xs">
 															{
@@ -771,6 +834,101 @@ export default function CertificatesPage() {
 															}{" "}
 															ativ.
 														</p>
+														{breakdown.length >
+														0 ? (
+															<details className="mt-1">
+																<summary className="text-primary cursor-pointer text-xs">
+																	Como foi
+																	calculada
+																</summary>
+																<ul className="mt-1 flex flex-col gap-0.5">
+																	{breakdown.map(
+																		(
+																			line,
+																		) => (
+																			<li
+																				key={
+																					line.key
+																				}
+																				className="text-muted-foreground text-xs"
+																			>
+																				{
+																					line.label
+																				}{" "}
+																				—{" "}
+																				{formatWorkloadMinutes(
+																					line.minutes,
+																				)}
+																				{line.meta
+																					? ` (${line.meta})`
+																					: ""}
+																			</li>
+																		),
+																	)}
+																</ul>
+																{override.workloadMinutes !==
+																undefined ? (
+																	<p className="text-muted-foreground mt-1 text-xs">
+																		Total
+																		ajustado
+																		manualmente
+																		para{" "}
+																		{formatWorkloadMinutes(
+																			override.workloadMinutes,
+																		)}
+																		.
+																	</p>
+																) : null}
+																{candidate
+																	.notCountedActivities
+																	.length >
+																0 ? (
+																	<p className="text-muted-foreground mt-1 text-xs">
+																		Inscritas
+																		sem
+																		presença
+																		(não
+																		contam):{" "}
+																		{candidate.notCountedActivities
+																			.map(
+																				(
+																					activity,
+																				) =>
+																					activity.title,
+																			)
+																			.join(
+																				", ",
+																			)}
+																	</p>
+																) : null}
+															</details>
+														) : null}
+														{scope === "event" &&
+														candidate.overlap
+															.activityCertificateIds
+															.length > 0 ? (
+															<p className="mt-1 text-xs text-amber-600">
+																{
+																	candidate
+																		.overlap
+																		.activityCertificateIds
+																		.length
+																}{" "}
+																certificado(s)
+																por atividade já
+																emitido(s).
+															</p>
+														) : null}
+														{scope === "activity" &&
+														candidate.overlap
+															.hasEventCertificate ? (
+															<p className="text-muted-foreground mt-1 text-xs">
+																Carga já
+																incluída no
+																certificado
+																geral.
+															</p>
+														) : null}
 													</td>
 													<td className="p-3 text-xs">
 														{override.roleLabel ||
@@ -820,58 +978,94 @@ export default function CertificatesPage() {
 							</tr>
 						</thead>
 						<tbody>
-							{(issued.data ?? []).map((certificate) => (
-								<tr key={certificate.id} className="border-t">
-									<td className="p-3 font-medium">
-										{certificate.snapshot.holderName}
-									</td>
-									<td className="p-3">
-										{certificate.kind}
-										{certificate.activity
-											? ` · ${certificate.activity.name}`
-											: ""}
-									</td>
-									<td className="p-3">
-										{formatWorkloadMinutes(
-											certificate.snapshot
-												.workloadMinutes,
-										)}
-									</td>
-									<td className="p-3 font-mono text-xs">
-										{certificate.code}
-									</td>
-									<td className="flex gap-2 p-3">
-										<a
-											className="text-primary underline"
-											href={`/api/certificates/${certificate.id}/pdf`}
-										>
-											Baixar
-										</a>
-										<button
-											type="button"
-											className="text-primary underline"
-											onClick={() => {
-												reissueDialog.openWith(
-													certificate,
-												);
-											}}
-										>
-											Reemitir
-										</button>
-										<button
-											type="button"
-											className="text-destructive underline"
-											onClick={() => {
-												revokeDialog.openWith(
-													certificate,
-												);
-											}}
-										>
-											Revogar
-										</button>
-									</td>
-								</tr>
-							))}
+							{(issued.data ?? []).map((certificate) => {
+								const breakdown = buildWorkloadBreakdown(
+									certificate.snapshot,
+								);
+								return (
+									<tr
+										key={certificate.id}
+										className="border-t"
+									>
+										<td className="p-3 font-medium">
+											{certificate.snapshot.holderName}
+										</td>
+										<td className="p-3">
+											{certificate.kind}
+											{certificate.activity
+												? ` · ${certificate.activity.name}`
+												: ""}
+										</td>
+										<td className="p-3">
+											{formatWorkloadMinutes(
+												certificate.snapshot
+													.workloadMinutes,
+											)}
+											{breakdown.length > 0 ? (
+												<details className="mt-1">
+													<summary className="text-primary cursor-pointer text-xs">
+														Como foi calculada
+													</summary>
+													<ul className="mt-1 flex flex-col gap-0.5">
+														{breakdown.map(
+															(line) => (
+																<li
+																	key={
+																		line.key
+																	}
+																	className="text-muted-foreground text-xs"
+																>
+																	{line.label}{" "}
+																	—{" "}
+																	{formatWorkloadMinutes(
+																		line.minutes,
+																	)}
+																	{line.meta
+																		? ` (${line.meta})`
+																		: ""}
+																</li>
+															),
+														)}
+													</ul>
+												</details>
+											) : null}
+										</td>
+										<td className="p-3 font-mono text-xs">
+											{certificate.code}
+										</td>
+										<td className="flex gap-2 p-3">
+											<a
+												className="text-primary underline"
+												href={`/api/certificates/${certificate.id}/pdf`}
+											>
+												Baixar
+											</a>
+											<button
+												type="button"
+												className="text-primary underline"
+												onClick={() => {
+													reissueDialog.openWith(
+														certificate,
+													);
+												}}
+											>
+												Reemitir
+											</button>
+											<button
+												type="button"
+												className="text-destructive underline"
+												onClick={() => {
+													revokeDialog.openWith(
+														certificate,
+													);
+												}}
+											>
+												Revogar
+											</button>
+										</td>
+									</tr>
+								);
+							})}
 						</tbody>
 					</table>
 				</CardContent>

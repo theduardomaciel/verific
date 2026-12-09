@@ -28,6 +28,7 @@ const snapshot: CertificateSnapshot = {
 		acronym: "Secomp",
 		modality: "presencial",
 	},
+	reception: [],
 	overrides: {},
 };
 

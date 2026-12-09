@@ -163,6 +163,13 @@ export const certificateSettingsSchema = z
 		speakerMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
 		monitorMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
 		perActivityParticipantActivityIds: z.array(z.uuid()).default([]),
+		/**
+		 * allow = certificado geral e por atividade podem coexistir; o geral
+		 * é o total oficial e o por atividade é uma parte dele.
+		 * block = a mesma pessoa não pode ter os dois (por tipo): emitir o
+		 * geral substitui os certificados por atividade.
+		 */
+		overlapPolicy: z.enum(["allow", "block"]).default("allow"),
 		/** Edição do nome por evento pelos participantes (antes do arquivo). */
 		nameEdit: z
 			.object({
@@ -204,6 +211,7 @@ export const certificateSettingsSchema = z
 		speakerMode: "aggregate",
 		monitorMode: "aggregate",
 		perActivityParticipantActivityIds: [],
+		overlapPolicy: "allow",
 		nameEdit: { allowParticipantEdit: false },
 		roleMap: DEFAULT_CERTIFICATE_ROLE_MAP,
 		notifications: { sendAvailable: true, sendMinimumNotMet: true },

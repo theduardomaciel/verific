@@ -13,7 +13,9 @@ import { env } from "@verific/env";
 
 import { storage } from "../lib/storage";
 import { getCertificateJobScheduler } from "../scheduler";
+import { buildWorkloadBreakdown } from "./breakdown";
 import { getCertificatePdf } from "./certificate-pdf";
+import { formatWorkloadMinutes } from "./format";
 
 import type { Archiver } from "archiver";
 
@@ -341,9 +343,24 @@ export async function exportCertificatesCsv(input: {
 		"status",
 		"emitido_em",
 		"revogado_em",
+		"atividades_detalhe",
+		"recepcao_detalhe",
 	];
-	const lines = rows.map((row) =>
-		[
+	const lines = rows.map((row) => {
+		const breakdown = buildWorkloadBreakdown(row.snapshot);
+		const detail = (group: "activity" | "reception" | "other") =>
+			breakdown
+				.filter((line) =>
+					group === "activity"
+						? line.group === "activity"
+						: line.group !== "activity",
+				)
+				.map(
+					(line) =>
+						`${line.label}${line.meta ? ` (${line.meta})` : ""}: ${formatWorkloadMinutes(line.minutes)}`,
+				)
+				.join("; ");
+		return [
 			row.code,
 			row.snapshot.holderName,
 			row.kind,
@@ -355,10 +372,12 @@ export async function exportCertificatesCsv(input: {
 			row.revokedAt ? "revogado" : "valido",
 			row.issuedAt.toISOString(),
 			row.revokedAt?.toISOString() ?? "",
+			detail("activity"),
+			detail("reception"),
 		]
 			.map(csvCell)
-			.join(","),
-	);
+			.join(",");
+	});
 	return {
 		csv: `\uFEFF${[header.join(","), ...lines].join("\r\n")}`,
 		fileName: `certificados-${slug(projectRow?.name ?? input.projectId)}.csv`,

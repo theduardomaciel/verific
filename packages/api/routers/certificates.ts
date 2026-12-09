@@ -45,6 +45,7 @@ import {
 } from "../certificates/issue";
 import { renderCertificatePdf } from "../certificates/pdf";
 import { maskCertificateName } from "../certificates/public";
+import { buildWorkloadSummary } from "../certificates/summary";
 import {
 	buildStarterCertificateLayout,
 	layoutHasVerification,
@@ -100,6 +101,7 @@ export const certificatesRouter = createTRPCRouter({
 							input.settings.minimumWorkload.enabled,
 						speakerMode: input.settings.speakerMode,
 						monitorMode: input.settings.monitorMode,
+						overlapPolicy: input.settings.overlapPolicy,
 					},
 				});
 			});
@@ -387,6 +389,7 @@ export const certificatesRouter = createTRPCRouter({
 						acronym: settings.issuer.acronym,
 						modality: settings.issuer.modality,
 					},
+					reception: [],
 					overrides: {},
 				},
 			});
@@ -467,6 +470,7 @@ export const certificatesRouter = createTRPCRouter({
 									acronym: preview.settings.issuer.acronym,
 									modality: preview.settings.issuer.modality,
 								},
+								reception: candidate.reception,
 								overrides: {},
 							},
 							code: sampleCode,
@@ -841,6 +845,28 @@ export const certificatesRouter = createTRPCRouter({
 			});
 			if (!row) return { status: "invalid" as const };
 
+			const relatedCertificates =
+				await db.query.eventCertificate.findMany({
+					where: and(
+						eq(eventCertificate.projectId, row.projectId),
+						eq(eventCertificate.userId, row.userId),
+						eq(eventCertificate.kind, row.kind),
+						isNull(eventCertificate.revokedAt),
+					),
+					columns: {
+						id: true,
+						code: true,
+						kind: true,
+						scope: true,
+						activityId: true,
+						snapshot: true,
+					},
+				});
+			const workloadSummary = buildWorkloadSummary(relatedCertificates);
+			const workloadInfo = row.revokedAt
+				? null
+				: (workloadSummary.byCertificateId[row.id] ?? null);
+
 			const settings = parseCertificateSettings(
 				row.project.certificateSettings,
 			);
@@ -886,6 +912,18 @@ export const certificatesRouter = createTRPCRouter({
 					row.activity?.name ??
 					null,
 				workloadMinutes: row.snapshot.workloadMinutes,
+				workload: workloadInfo
+					? {
+							relationship: workloadInfo.relationship,
+							officialMinutes: workloadInfo.officialMinutes,
+							officialCertificateCode:
+								workloadInfo.officialCertificateCode
+									? groupCertificateCode(
+											workloadInfo.officialCertificateCode,
+										)
+									: null,
+						}
+					: null,
 				issuedAt: row.issuedAt.toISOString(),
 				event: {
 					name: row.project.name,
