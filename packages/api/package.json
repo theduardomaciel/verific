@@ -34,6 +34,7 @@
 		"email:preview": "tsx ./notifications/preview.ts",
 		"backfill:short-ids": "tsx ./scripts/backfill-short-ids.ts",
 		"backfill:reception": "tsx ./scripts/backfill-reception-credit.ts",
+		"backfill:certificate-reception": "tsx ./scripts/backfill-certificate-reception.ts",
 		"backfill:participant-names": "tsx ./scripts/backfill-participant-names.ts",
 		"normalize:user-names": "tsx ./scripts/normalize-user-names.ts",
 		"lint": "oxlint --type-aware",

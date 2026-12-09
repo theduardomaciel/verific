@@ -22,6 +22,10 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 
+import {
+	CertificateBreakdownDialog,
+	type CertificateBreakdownTarget,
+} from "@/components/certificates/certificate-breakdown-dialog";
 import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
 import { ReissueCertificateDialog } from "@/components/certificates/reissue-certificate-dialog";
 import { RevokeCertificateDialog } from "@/components/certificates/revoke-certificate-dialog";
@@ -67,6 +71,7 @@ export default function CertificatesPage() {
 	const [acknowledgeSupersede, setAcknowledgeSupersede] = useState(false);
 	const reissueDialog = useDialogTarget<IssuedCertificate>();
 	const revokeDialog = useDialogTarget<IssuedCertificate>();
+	const breakdownDialog = useDialogTarget<CertificateBreakdownTarget>();
 
 	const activities = trpc.listCertificateActivities.useQuery({ projectId });
 	const settings = trpc.getCertificateSettings.useQuery({ projectId });
@@ -595,23 +600,6 @@ export default function CertificatesPage() {
 											const effectiveTotal =
 												override.workloadMinutes ??
 												candidate.workloadMinutes;
-											const breakdown =
-												buildWorkloadBreakdown({
-													activities:
-														candidate.activities,
-													reception:
-														candidate.reception,
-													workloadMinutes:
-														effectiveTotal,
-													overrides:
-														override.workloadMinutes !==
-														undefined
-															? {
-																	workloadMinutes:
-																		override.workloadMinutes,
-																}
-															: {},
-												});
 											return (
 												<tr
 													key={key}
@@ -834,74 +822,54 @@ export default function CertificatesPage() {
 															}{" "}
 															ativ.
 														</p>
-														{breakdown.length >
-														0 ? (
-															<details className="mt-1">
-																<summary className="text-primary cursor-pointer text-xs">
-																	Como foi
-																	calculada
-																</summary>
-																<ul className="mt-1 flex flex-col gap-0.5">
-																	{breakdown.map(
-																		(
-																			line,
-																		) => (
-																			<li
-																				key={
-																					line.key
-																				}
-																				className="text-muted-foreground text-xs"
-																			>
+														{candidate.activities
+															.length > 0 ||
+														candidate.reception
+															.length > 0 ? (
+															<button
+																type="button"
+																className="text-primary mt-1 text-left text-xs underline"
+																onClick={() =>
+																	breakdownDialog.openWith(
+																		{
+																			id: key,
+																			holderName:
+																				override.holderName ||
+																				candidate.holderName,
+																			context:
+																				candidate.activityTitle ??
+																				"Certificado geral do evento",
+																			totalMinutes:
+																				effectiveTotal,
+																			adjustedMinutes:
+																				override.workloadMinutes,
+																			lines: buildWorkloadBreakdown(
 																				{
-																					line.label
-																				}{" "}
-																				—{" "}
-																				{formatWorkloadMinutes(
-																					line.minutes,
-																				)}
-																				{line.meta
-																					? ` (${line.meta})`
-																					: ""}
-																			</li>
-																		),
-																	)}
-																</ul>
-																{override.workloadMinutes !==
-																undefined ? (
-																	<p className="text-muted-foreground mt-1 text-xs">
-																		Total
-																		ajustado
-																		manualmente
-																		para{" "}
-																		{formatWorkloadMinutes(
-																			override.workloadMinutes,
-																		)}
-																		.
-																	</p>
-																) : null}
-																{candidate
-																	.notCountedActivities
-																	.length >
-																0 ? (
-																	<p className="text-muted-foreground mt-1 text-xs">
-																		Inscritas
-																		sem
-																		presença
-																		(não
-																		contam):{" "}
-																		{candidate.notCountedActivities
-																			.map(
-																				(
-																					activity,
-																				) =>
-																					activity.title,
-																			)
-																			.join(
-																				", ",
-																			)}
-																	</p>
-																) : null}
-															</details>
+																					activities:
+																						candidate.activities,
+																					reception:
+																						candidate.reception,
+																					workloadMinutes:
+																						effectiveTotal,
+																					overrides:
+																						override.workloadMinutes !==
+																						undefined
+																							? {
+																									workloadMinutes:
+																										override.workloadMinutes,
+																								}
+																							: {},
+																				},
+																			),
+																			notCounted:
+																				candidate.notCountedActivities,
+																		},
+																	)
+																}
+															>
+																Como foi
+																calculada
+															</button>
 														) : null}
 														{scope === "event" &&
 														candidate.overlap
@@ -979,9 +947,6 @@ export default function CertificatesPage() {
 						</thead>
 						<tbody>
 							{(issued.data ?? []).map((certificate) => {
-								const breakdown = buildWorkloadBreakdown(
-									certificate.snapshot,
-								);
 								return (
 									<tr
 										key={certificate.id}
@@ -1001,34 +966,37 @@ export default function CertificatesPage() {
 												certificate.snapshot
 													.workloadMinutes,
 											)}
-											{breakdown.length > 0 ? (
-												<details className="mt-1">
-													<summary className="text-primary cursor-pointer text-xs">
-														Como foi calculada
-													</summary>
-													<ul className="mt-1 flex flex-col gap-0.5">
-														{breakdown.map(
-															(line) => (
-																<li
-																	key={
-																		line.key
-																	}
-																	className="text-muted-foreground text-xs"
-																>
-																	{line.label}{" "}
-																	—{" "}
-																	{formatWorkloadMinutes(
-																		line.minutes,
-																	)}
-																	{line.meta
-																		? ` (${line.meta})`
-																		: ""}
-																</li>
-															),
-														)}
-													</ul>
-												</details>
-											) : null}
+											<button
+												type="button"
+												className="text-primary mt-1 block text-left text-xs underline"
+												onClick={() =>
+													breakdownDialog.openWith({
+														id: certificate.id,
+														holderName:
+															certificate.snapshot
+																.holderName,
+														context:
+															certificate.activity
+																?.name ??
+															(certificate.scope ===
+															"event"
+																? "Certificado geral do evento"
+																: "Atividade"),
+														totalMinutes:
+															certificate.snapshot
+																.workloadMinutes,
+														adjustedMinutes:
+															certificate.snapshot
+																.overrides
+																?.workloadMinutes,
+														lines: buildWorkloadBreakdown(
+															certificate.snapshot,
+														),
+													})
+												}
+											>
+												Como foi calculada
+											</button>
 										</td>
 										<td className="p-3 font-mono text-xs">
 											{certificate.code}
@@ -1098,6 +1066,11 @@ export default function CertificatesPage() {
 						reason,
 					});
 				}}
+			/>
+			<CertificateBreakdownDialog
+				open={breakdownDialog.open}
+				onOpenChange={breakdownDialog.onOpenChange}
+				target={breakdownDialog.target}
 			/>
 		</div>
 	);
