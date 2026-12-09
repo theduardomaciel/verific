@@ -17,15 +17,19 @@ interface EventCardProps {
 }
 
 export function AccountEventCard({ project }: EventCardProps) {
+	// `||` (não `??`): colunas de imagem podem guardar `""`, e um `src=""`
+	// faz o navegador baixar a própria página como se fosse a imagem.
+	const coverUrl = project.coverUrl || project.thumbnailUrl;
+
 	return (
 		<button
 			type="button"
 			onClick={() => void updateProjectCookies(project.id)}
 			className="bg-card border-border hover:bg-foreground/5 relative flex w-full cursor-pointer items-center justify-between overflow-hidden rounded-lg border p-4 transition-colors"
 		>
-			{(project.coverUrl || project.thumbnailUrl) && (
+			{coverUrl && (
 				<Image
-					src={project.coverUrl ?? project.thumbnailUrl ?? ""}
+					src={coverUrl}
 					alt=""
 					className="object-cover opacity-5"
 					fill
