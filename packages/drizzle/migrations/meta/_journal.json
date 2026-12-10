@@ -183,6 +183,13 @@
 			"when": 1793895064554,
 			"tag": "0025_luxuriant_killraven",
 			"breakpoints": true
+		},
+		{
+			"idx": 26,
+			"version": "7",
+			"when": 1796933465845,
+			"tag": "0026_light_union_jack",
+			"breakpoints": true
 		}
 	]
 }

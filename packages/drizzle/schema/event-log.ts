@@ -42,6 +42,7 @@ export const EVENT_LOG_TYPES = [
 	"certificate.issued",
 	"certificate.revoked",
 	"certificate.reissued",
+	"certificate.seal_reopened",
 	"certificate.bulk_export",
 	"certificate.backfill_run",
 ] as const;

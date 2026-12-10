@@ -61,6 +61,7 @@ import { maskCertificateName } from "../certificates/public";
 import {
 	assertSealedSettingsUnchanged,
 	getCertificateSeal,
+	reopenCertificationSeal as reopenCertificationSealImpl,
 } from "../certificates/seal";
 import { buildWorkloadSummary } from "../certificates/summary";
 import {
@@ -69,7 +70,10 @@ import {
 } from "../certificates/template";
 import { recordEvent } from "../lib/event-log";
 import { containsPattern } from "../lib/like";
-import { requireProjectPermission } from "../lib/project-access";
+import {
+	requireProjectOwner,
+	requireProjectPermission,
+} from "../lib/project-access";
 import {
 	notifyCertificatesAvailable,
 	notifyMinimumWorkloadNotMet,
@@ -955,6 +959,26 @@ export const certificatesRouter = createTRPCRouter({
 			return revokeCertificateImpl({
 				projectId: input.projectId,
 				certificateId: input.certificateId,
+				actorUserId: ctx.session.user.id,
+				reason: input.reason,
+			});
+		}),
+
+	/**
+	 * Reabre as regras de emissão de um evento selado. Só o dono: revoga todos
+	 * os certificados ativos na mesma transação e não tem volta.
+	 */
+	reopenCertificationSeal: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				reason: z.string().trim().min(10).max(500),
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			await requireProjectOwner(input.projectId, ctx.session.user.id);
+			return reopenCertificationSealImpl({
+				projectId: input.projectId,
 				actorUserId: ctx.session.user.id,
 				reason: input.reason,
 			});

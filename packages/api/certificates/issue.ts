@@ -14,6 +14,7 @@ import { assertCertificateArchiveGate } from "./archive";
 import { buildCertificateCandidates } from "./candidates";
 import { generateCertificateCode } from "./codes";
 import { loadSnapshotFormFields } from "./form-values";
+import { sealCertification } from "./seal";
 import { ensureCertificateTemplate } from "./template";
 
 import type { Tx } from "../seats";
@@ -196,6 +197,10 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 		await tx.execute(
 			sql`select pg_advisory_xact_lock(hashtext(${`certificate-issue:${input.projectId}`}::text))`,
 		);
+
+		// Primeira emissão do evento: sela as regras que definem o que os
+		// certificados certificam (ver `seal.ts`).
+		await sealCertification(tx, input.projectId);
 
 		// Revalida a exclusividade com a trava adquirida: outra pessoa da
 		// organização pode ter emitido o certificado geral entre a prévia e
@@ -403,6 +408,8 @@ export async function reissueCertificate(input: {
 		await tx.execute(
 			sql`select pg_advisory_xact_lock(hashtext(${`certificate-issue:${input.projectId}`}::text))`,
 		);
+		// Reemissão também cria certificado: o selo vale aqui igual.
+		await sealCertification(tx, input.projectId);
 		if (
 			scope === "activity" &&
 			preview.settings.overlapPolicy === "block"
