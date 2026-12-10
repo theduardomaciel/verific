@@ -1543,6 +1543,8 @@ function ElementPanel({
 					lista para liberar a edição.
 				</p>
 			) : null}
+			{/* `display: contents` em `fieldset` não é confiável para propagar
+			    o disabled; os controles do Radix recebem a prop explícita. */}
 			<fieldset className="contents" disabled={element.locked}>
 				<div className="text-muted-foreground text-xs font-medium tracking-wide uppercase sm:col-span-2">
 					Conteúdo
@@ -1573,6 +1575,7 @@ function ElementPanel({
 					<div className="flex flex-col gap-2 text-sm">
 						<Label>Campo</Label>
 						<Select
+							disabled={element.locked}
 							value={element.field ?? "participant_name"}
 							onValueChange={(value) =>
 								onChange({ field: value })
@@ -1695,6 +1698,7 @@ function ElementPanel({
 						<div className="flex flex-col gap-2 text-sm">
 							<Label>Canto do QR</Label>
 							<Select
+								disabled={element.locked}
 								value={element.qrCorner}
 								onValueChange={(value) =>
 									onChange({
@@ -1759,6 +1763,7 @@ function ElementPanel({
 						<div className="flex flex-col gap-2 text-sm">
 							<Label>Peso</Label>
 							<Select
+								disabled={element.locked}
 								value={String(element.weight)}
 								onValueChange={(value) =>
 									onChange({ weight: Number(value) })
@@ -1892,6 +1897,7 @@ function ElementPanel({
 								/>
 							</Label>
 							<Select
+								disabled={element.locked}
 								value={element.boxMode}
 								onValueChange={(value) => {
 									const boxMode = value as "fit" | "scale";
@@ -1924,6 +1930,7 @@ function ElementPanel({
 						<div className="flex flex-col gap-2 text-sm">
 							<Label>Alinhamento</Label>
 							<Select
+								disabled={element.locked}
 								value={element.align}
 								onValueChange={(value) =>
 									onChange({
@@ -1953,6 +1960,7 @@ function ElementPanel({
 						<div className="flex flex-col gap-2 text-sm">
 							<Label>Âncora vertical</Label>
 							<Select
+								disabled={element.locked}
 								value={element.anchor}
 								onValueChange={(value) =>
 									onChange({
@@ -2008,6 +2016,7 @@ function ElementPanel({
 						<div className="flex flex-col gap-2 text-sm">
 							<Label>Quando o texto não cabe</Label>
 							<Select
+								disabled={element.locked}
 								value={element.overflow}
 								onValueChange={(value) =>
 									onChange({
