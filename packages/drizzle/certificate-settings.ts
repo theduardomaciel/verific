@@ -217,8 +217,17 @@ export const certificateSettingsSchema = z
 			.object({
 				sendAvailable: z.boolean().default(true),
 				sendMinimumNotMet: z.boolean().default(true),
+				/**
+				 * Convite para o titular emitir o próprio certificado (modo
+				 * `on_demand`).
+				 */
+				sendReadyToIssue: z.boolean().default(true),
 			})
-			.default({ sendAvailable: true, sendMinimumNotMet: true }),
+			.default({
+				sendAvailable: true,
+				sendMinimumNotMet: true,
+				sendReadyToIssue: true,
+			}),
 	})
 	.default({
 		version: 1,
@@ -244,7 +253,11 @@ export const certificateSettingsSchema = z
 		overlapPolicy: "block",
 		nameEdit: { allowParticipantEdit: false },
 		roleMap: DEFAULT_CERTIFICATE_ROLE_MAP,
-		notifications: { sendAvailable: true, sendMinimumNotMet: true },
+		notifications: {
+			sendAvailable: true,
+			sendMinimumNotMet: true,
+			sendReadyToIssue: true,
+		},
 	});
 
 export type CertificateSettings = z.infer<typeof certificateSettingsSchema>;

@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { randomUUID } from "node:crypto";
 
 import { db } from "@verific/drizzle";
 import {
@@ -37,6 +38,7 @@ import {
 import { appUrl } from "@verific/env";
 import { z } from "@verific/zod";
 
+import { assertCertificateArchiveGate } from "../certificates/archive";
 import { optimizeCertificateArtwork } from "../certificates/artwork";
 import {
 	buildCertificateCandidates,
@@ -54,6 +56,7 @@ import {
 } from "../certificates/exports";
 import { loadSnapshotFormFields } from "../certificates/form-values";
 import { buildHolderCertificateOffer } from "../certificates/holder-offer";
+import { buildCertificateInvitationPlan } from "../certificates/invitations";
 import {
 	issueCertificates as issueCertificatesImpl,
 	reissueCertificate as reissueCertificateImpl,
@@ -80,7 +83,9 @@ import {
 	requireProjectPermission,
 } from "../lib/project-access";
 import {
+	loadNotificationRecipients,
 	notifyCertificatesAvailable,
+	notifyCertificatesReadyToIssue,
 	notifyMinimumWorkloadNotMet,
 } from "../notifications/triggers";
 import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
@@ -947,6 +952,107 @@ export const certificatesRouter = createTRPCRouter({
 				userId: ctx.session.user.id,
 			}),
 		),
+
+	/**
+	 * Quantos convites a próxima rodada alcançaria, antes de enviar. Mesma
+	 * conta da rodada de verdade — a organização confirma com números na mão.
+	 */
+	getCertificateInvitationPreview: protectedProcedure
+		.input(z.object({ projectId: z.uuid() }))
+		.query(async ({ input, ctx }) => {
+			const row = await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			const settings = parseCertificateSettings(row.certificateSettings);
+			if (settings.issuance.mode !== "on_demand") {
+				throw new TRPCError({
+					code: "PRECONDITION_FAILED",
+					message:
+						"Este evento emite pela organização; não há convite a enviar.",
+				});
+			}
+			assertCertificateArchiveGate(row);
+			const plan = await buildCertificateInvitationPlan({
+				eventId: input.projectId,
+			});
+			return { counts: plan.counts };
+		}),
+
+	/**
+	 * Convida quem tem documento a emitir. Cada rodada tem um id próprio: rodar
+	 * de novo depois de corrigir presenças alcança a mesma pessoa, e a mesma
+	 * rodada nunca gera duas cópias.
+	 */
+	sendCertificateInvitations: protectedProcedure
+		.input(z.object({ projectId: z.uuid() }))
+		.mutation(async ({ input, ctx }) => {
+			const row = await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			const settings = parseCertificateSettings(row.certificateSettings);
+			if (settings.issuance.mode !== "on_demand") {
+				throw new TRPCError({
+					code: "PRECONDITION_FAILED",
+					message:
+						"Este evento emite pela organização; não há convite a enviar.",
+				});
+			}
+			assertCertificateArchiveGate(row);
+
+			const plan = await buildCertificateInvitationPlan({
+				eventId: input.projectId,
+			});
+			const invitationBatchId = randomUUID();
+
+			// Só quem tem e-mail recebe; o resto entra no log para a
+			// organização saber quantas pessoas ficaram de fora.
+			const contacts = await loadNotificationRecipients(
+				plan.recipients.map((recipient) => recipient.participantId),
+			);
+			const recipients = plan.recipients.flatMap((recipient) => {
+				const to = contacts.get(recipient.participantId);
+				return to ? [{ userId: recipient.userId, to }] : [];
+			});
+			const withoutEmail = plan.recipients.length - recipients.length;
+
+			await db.transaction((tx) =>
+				recordEvent(tx, {
+					projectId: input.projectId,
+					actorUserId: ctx.session.user.id,
+					type: "certificate.invitations_sent",
+					metadata: {
+						invitationBatchId,
+						invited: recipients.length,
+						withoutEmail,
+						counts: plan.counts,
+						notificationsEnabled:
+							settings.notifications.sendReadyToIssue,
+					},
+				}),
+			);
+
+			if (
+				settings.notifications.sendReadyToIssue &&
+				recipients.length > 0
+			) {
+				await notifyCertificatesReadyToIssue({
+					eventId: input.projectId,
+					invitationBatchId,
+					recipients,
+				});
+			}
+
+			return {
+				invitationBatchId,
+				invited: recipients.length,
+				withoutEmail,
+				counts: plan.counts,
+			};
+		}),
 
 	getMyCertificates: protectedProcedure.query(async ({ ctx }) => {
 		return db.query.eventCertificate.findMany({

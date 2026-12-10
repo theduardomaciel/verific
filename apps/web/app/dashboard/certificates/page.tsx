@@ -49,6 +49,7 @@ import {
 import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
 import { ReissueCertificateDialog } from "@/components/certificates/reissue-certificate-dialog";
 import { RevokeCertificateDialog } from "@/components/certificates/revoke-certificate-dialog";
+import { SendInvitationsCard } from "@/components/certificates/send-invitations-card";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
 import { TablePagination } from "@/components/dashboard/pagination";
 
@@ -187,6 +188,7 @@ export default function CertificatesPage() {
 	>({});
 	const [selectingAll, setSelectingAll] = useState(false);
 	const [acknowledgeSupersede, setAcknowledgeSupersede] = useState(false);
+	const [tab, setTab] = useState("issue");
 
 	// Busca com debounce: a query só muda depois que a digitação para.
 	const debouncedSearch = useDebounce(search, 350);
@@ -210,6 +212,12 @@ export default function CertificatesPage() {
 
 	const activities = trpc.listCertificateActivities.useQuery({ projectId });
 	const settings = trpc.getCertificateSettings.useQuery({ projectId });
+	// Emissão sob demanda: a organização não emite, ela convida. Enquanto a
+	// configuração carrega, o fluxo de emissão continua sendo o padrão.
+	const onDemand = settings.data?.settings.issuance.mode === "on_demand";
+	// A aba escolhida não pode ser uma aba que não existe mais depois que a
+	// configuração chega (a "Emissão" some no modo sob demanda).
+	const activeTab = onDemand && tab === "issue" ? "invite" : tab;
 	const preview = trpc.getCertificateIssuancePreview.useQuery(
 		{
 			projectId,
@@ -222,7 +230,9 @@ export default function CertificatesPage() {
 			sort: candidateSort,
 		},
 		{
-			enabled: scope !== "activity" || Boolean(activityId),
+			// No modo sob demanda a prévia de emissão não é usada: quem emite
+			// é o titular, e a aba é a de convite.
+			enabled: !onDemand && (scope !== "activity" || Boolean(activityId)),
 			refetchOnWindowFocus: false,
 			placeholderData: keepPreviousData,
 			// Trocar de aba/voltar não remonta o cálculo caro da prévia.
@@ -731,9 +741,14 @@ export default function CertificatesPage() {
 				</CardContent>
 			</Card>
 
-			<Tabs defaultValue="issue" className="gap-4">
+			<Tabs value={activeTab} onValueChange={setTab} className="gap-4">
 				<TabsList>
-					<TabsTrigger value="issue">Emissão</TabsTrigger>
+					{onDemand ? null : (
+						<TabsTrigger value="issue">Emissão</TabsTrigger>
+					)}
+					{onDemand ? (
+						<TabsTrigger value="invite">Convite</TabsTrigger>
+					) : null}
 					<TabsTrigger value="issued">
 						Emitidos
 						{issued.data ? (
@@ -746,6 +761,12 @@ export default function CertificatesPage() {
 						) : null}
 					</TabsTrigger>
 				</TabsList>
+
+				{onDemand ? (
+					<TabsContent value="invite">
+						<SendInvitationsCard projectId={projectId} />
+					</TabsContent>
+				) : null}
 
 				<TabsContent value="issue">
 					<Card>

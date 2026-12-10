@@ -630,6 +630,38 @@ export async function notifyCertificatesAvailable(args: {
 	]);
 }
 
+/**
+ * Convite em lote para o titular emitir o próprio certificado.
+ *
+ * Uma rodada por chamada: o `invitationBatchId` entra na chave de
+ * idempotência, então convidar de novo depois de corrigir presenças alcança a
+ * mesma pessoa, e a mesma rodada nunca gera duas cópias. O lote vai pelo
+ * caminho de enfileiramento (uma escrita, envio limitado pela cota), não por
+ * um envio por pessoa dentro da requisição.
+ */
+export async function notifyCertificatesReadyToIssue(args: {
+	eventId: string;
+	invitationBatchId: string;
+	recipients: Array<{ userId: string; to: string }>;
+}): Promise<void> {
+	const definition = getNotificationDefinition("certificate_ready_to_issue");
+	if (!definition) return;
+	const inputs = args.recipients.flatMap(({ userId, to }) => {
+		const input = makeInput({
+			type: "certificate_ready_to_issue",
+			eventId: args.eventId,
+			to,
+			entityRefs: {
+				projectId: args.eventId,
+				userId,
+				invitationBatchId: args.invitationBatchId,
+			},
+		});
+		return input ? [input] : [];
+	});
+	await dispatchAfterResponse(inputs);
+}
+
 export async function notifyMinimumWorkloadNotMet(args: {
 	eventId: string;
 	userId: string;
