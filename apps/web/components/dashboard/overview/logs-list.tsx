@@ -11,6 +11,7 @@ import {
 	CalendarCheck,
 	CalendarX,
 	CheckCircle2,
+	ClipboardCheck,
 	Clock,
 	Download,
 	FileBadge,
@@ -105,6 +106,10 @@ const TYPE_META: Record<
 	"certificate.reissued": {
 		label: "Certificado reemitido",
 		icon: RefreshCw,
+	},
+	"participant.certificate_data_confirmed": {
+		label: "Dados do certificado confirmados",
+		icon: ClipboardCheck,
 	},
 	"certificate.seal_reopened": {
 		label: "Emissão reaberta",
