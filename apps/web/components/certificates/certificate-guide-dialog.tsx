@@ -67,19 +67,15 @@ export function CertificateGuideDialog({
 	return (
 		<Dialog>
 			<DialogTrigger asChild>
-				{trigger ?? (
-					<Button variant="outline" size="sm">
-						Como funciona
-					</Button>
-				)}
+				{trigger ?? <Button variant="outline">Como funciona</Button>}
 			</DialogTrigger>
 			<DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-2xl">
 				<DialogHeader>
 					<DialogTitle>Como funcionam os certificados</DialogTitle>
 					<DialogDescription>
-						Do modelo à verificação pública. Leva alguns minutos e
-						nenhum dado do certificado é editado à mão: tudo vem do
-						perfil, da inscrição e da presença.
+						Leva somente alguns minutos para gerar os certificados e
+						nenhum dado é editado à mão: tudo vem dos dados do
+						evento, como perfil, inscrição e presença.
 					</DialogDescription>
 				</DialogHeader>
 
