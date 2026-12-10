@@ -2,7 +2,7 @@
 
 import { QrCode } from "lucide-react";
 
-import { buildProfileUrl } from "@verific/badges/qr-payload";
+import { buildProfileUrl } from "@verific/document-editor/qr-payload";
 import { appUrl } from "@verific/env";
 
 import { Button } from "@/components/ui/button";

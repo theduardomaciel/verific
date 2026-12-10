@@ -723,9 +723,6 @@ export async function checkInAtReception(
 	},
 ): Promise<ReceptionCheckinResult> {
 	const config = projectConfig(input.project);
-	if (!config.enabled) {
-		throw new Error("GAMIFICATION_DISABLED");
-	}
 
 	const now = input.now ?? new Date();
 	const day = dayKey(now, eventTimeZone(input.project));
@@ -773,50 +770,52 @@ export async function checkInAtReception(
 
 	let pointsAwarded = 0;
 	let unlockedStickers: StickerAward[] = [];
-	try {
-		// Savepoint: uma falha na gamificação nunca desfaz o check-in.
-		await tx.transaction(async (sp) => {
+	if (config.enabled) {
+		try {
+			// Savepoint: uma falha na gamificação nunca desfaz o check-in.
+			await tx.transaction(async (sp) => {
+				pointsAwarded = 0;
+				if (firstCheckin && config.presence.firstCheckinPoints > 0) {
+					const result = await awardPoints(sp, {
+						projectId: input.project.id,
+						participantId: input.participantId,
+						source: "checkin",
+						dedupeKey: pointKeys.checkin(input.participantId),
+						points: config.presence.firstCheckinPoints,
+						awardedByUserId: input.actorUserId,
+					});
+					if (result.awarded) {
+						pointsAwarded += config.presence.firstCheckinPoints;
+					}
+				}
+
+				if (
+					config.presence.dailyEnabled &&
+					config.presence.dailyPoints > 0
+				) {
+					const result = await awardPoints(sp, {
+						projectId: input.project.id,
+						participantId: input.participantId,
+						source: "daily",
+						dedupeKey: pointKeys.daily(input.participantId, day),
+						points: config.presence.dailyPoints,
+						awardedByUserId: input.actorUserId,
+					});
+					if (result.awarded) {
+						pointsAwarded += config.presence.dailyPoints;
+					}
+				}
+
+				unlockedStickers = await evaluateStickers(
+					sp,
+					input.project,
+					input.participantId,
+				);
+			});
+		} catch {
 			pointsAwarded = 0;
-			if (firstCheckin && config.presence.firstCheckinPoints > 0) {
-				const result = await awardPoints(sp, {
-					projectId: input.project.id,
-					participantId: input.participantId,
-					source: "checkin",
-					dedupeKey: pointKeys.checkin(input.participantId),
-					points: config.presence.firstCheckinPoints,
-					awardedByUserId: input.actorUserId,
-				});
-				if (result.awarded) {
-					pointsAwarded += config.presence.firstCheckinPoints;
-				}
-			}
-
-			if (
-				config.presence.dailyEnabled &&
-				config.presence.dailyPoints > 0
-			) {
-				const result = await awardPoints(sp, {
-					projectId: input.project.id,
-					participantId: input.participantId,
-					source: "daily",
-					dedupeKey: pointKeys.daily(input.participantId, day),
-					points: config.presence.dailyPoints,
-					awardedByUserId: input.actorUserId,
-				});
-				if (result.awarded) {
-					pointsAwarded += config.presence.dailyPoints;
-				}
-			}
-
-			unlockedStickers = await evaluateStickers(
-				sp,
-				input.project,
-				input.participantId,
-			);
-		});
-	} catch {
-		pointsAwarded = 0;
-		unlockedStickers = [];
+			unlockedStickers = [];
+		}
 	}
 
 	return {

@@ -1,6 +1,6 @@
 "use client";
 
-import type { DisplayPrimitive } from "@verific/badges";
+import type { DisplayPrimitive } from "@verific/document-editor";
 
 interface Props {
 	primitives: DisplayPrimitive[];

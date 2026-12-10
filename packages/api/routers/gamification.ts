@@ -265,13 +265,6 @@ export const gamificationRouter = createTRPCRouter({
 				ctx.session.user.id,
 				"reception.manage",
 			);
-			const config = projectConfig(projectRow);
-			if (!config.enabled) {
-				throw new TRPCError({
-					code: "PRECONDITION_FAILED",
-					message: "Gamificação desativada neste evento.",
-				});
-			}
 
 			let parsed: ReturnType<typeof parseCheckInCode>;
 			try {
@@ -319,12 +312,6 @@ export const gamificationRouter = createTRPCRouter({
 						code: "BAD_REQUEST",
 						message:
 							"Hoje não é um dia do evento; check-in indisponível.",
-					});
-				}
-				if (message === "GAMIFICATION_DISABLED") {
-					throw new TRPCError({
-						code: "PRECONDITION_FAILED",
-						message: "Gamificação desativada neste evento.",
 					});
 				}
 				throw error;

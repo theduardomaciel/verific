@@ -4,16 +4,23 @@ import { useEffect, useRef, useState } from "react";
 
 import {
 	AlertTriangle,
+	Archive,
+	ArchiveRestore,
+	Award,
 	Ban,
 	CalendarCheck,
 	CalendarX,
 	CheckCircle2,
 	Clock,
+	Download,
+	FileBadge,
 	ListOrdered,
 	LogOut,
 	Pencil,
+	RefreshCw,
 	ScanLine,
 	Search,
+	Settings2,
 	UserCog,
 	UserMinus,
 	UserPlus,
@@ -74,6 +81,37 @@ const TYPE_META: Record<
 	"participant.removed_event": {
 		label: "Removido do evento",
 		icon: UserRoundX,
+	},
+	"project.archived": { label: "Evento arquivado", icon: Archive },
+	"project.unarchived": {
+		label: "Arquivamento revertido",
+		icon: ArchiveRestore,
+	},
+	"certificate.settings_changed": {
+		label: "Configurações de certificados alteradas",
+		icon: Settings2,
+	},
+	"certificate.template_published": {
+		label: "Modelo de certificado publicado",
+		icon: FileBadge,
+	},
+	"certificate.signature_created": {
+		label: "Assinatura cadastrada",
+		icon: FileBadge,
+	},
+	"certificate.issued": { label: "Certificados emitidos", icon: Award },
+	"certificate.revoked": { label: "Certificado revogado", icon: Ban },
+	"certificate.reissued": {
+		label: "Certificado reemitido",
+		icon: RefreshCw,
+	},
+	"certificate.bulk_export": {
+		label: "Exportação de certificados",
+		icon: Download,
+	},
+	"certificate.backfill_run": {
+		label: "Backfill de recepção",
+		icon: Clock,
 	},
 };
 

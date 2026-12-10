@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Cloud, LifeBuoy, LogOut, UserIcon } from "lucide-react";
+import { Award, Cloud, LifeBuoy, LogOut, UserIcon } from "lucide-react";
 
 import type { User } from "@verific/auth";
 
@@ -67,6 +67,12 @@ export function UserNav({ user, showAccountActions }: Props) {
 					</>
 				)}
 				<DropdownMenuGroup>
+					<Link href="/certificados">
+						<DropdownMenuItem>
+							<Award className="mr-2 h-4 w-4" />
+							Meus certificados
+						</DropdownMenuItem>
+					</Link>
 					<DropdownMenuItem>
 						<LifeBuoy className="mr-2 h-4 w-4" />
 						Suporte

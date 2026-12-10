@@ -213,6 +213,17 @@ export function EditMyAnswersForm({
 		},
 		onError: (e) => toast.error(e.message),
 	});
+	const certificateSettings = trpc.getMyDisplayNameSettings.useQuery(
+		{ projectId },
+		{ retry: false },
+	);
+	const updateName = trpc.updateMyDisplayName.useMutation({
+		onSuccess: async () => {
+			await utils.getMyAnswers.invalidate();
+			toast.success("Nome por evento atualizado.");
+		},
+		onError: (e) => toast.error(e.message),
+	});
 
 	// Respostas guardadas de seções que a edição escondeu: saem ao salvar
 	const [pendingSave, setPendingSave] = useState<{
@@ -268,7 +279,30 @@ export function EditMyAnswersForm({
 			<CardHeader>
 				<CardTitle>Minhas respostas</CardTitle>
 			</CardHeader>
-			<CardContent>
+			<CardContent className="flex flex-col gap-4">
+				{certificateSettings.data?.allowParticipantEdit &&
+				!certificateSettings.data.isArchived ? (
+					<DisplayNameEditor
+						key={
+							(
+								myAnswers.data?.participant as {
+									displayName?: string | null;
+								}
+							)?.displayName ?? ""
+						}
+						initial={
+							(
+								myAnswers.data?.participant as {
+									displayName?: string | null;
+								}
+							)?.displayName ?? ""
+						}
+						saving={updateName.isPending}
+						onSave={(displayName) =>
+							updateName.mutate({ projectId, displayName })
+						}
+					/>
+				) : null}
 				<Form {...form}>
 					<form
 						onSubmit={(e) => void form.handleSubmit(handleValid)(e)}
@@ -419,5 +453,40 @@ function isBlank(value: unknown) {
 		value === null ||
 		value === "" ||
 		(Array.isArray(value) && value.length === 0)
+	);
+}
+
+function DisplayNameEditor({
+	initial,
+	saving,
+	onSave,
+}: {
+	initial: string;
+	saving: boolean;
+	onSave: (displayName: string) => void;
+}) {
+	const [value, setValue] = useState(initial);
+	return (
+		<div className="flex flex-col gap-1 rounded-md border p-3">
+			<Label>Nome neste evento (certificado)</Label>
+			<p className="text-muted-foreground text-xs">
+				Aparece no certificado. Pode ser diferente do nome da conta.
+			</p>
+			<div className="flex gap-2">
+				<input
+					className="border-input bg-background h-9 flex-1 rounded-md border px-3 text-sm"
+					value={value}
+					onChange={(event) => setValue(event.target.value)}
+				/>
+				<Button
+					size="sm"
+					variant="outline"
+					disabled={saving || !value.trim() || value === initial}
+					onClick={() => onSave(value.trim())}
+				>
+					{saving ? "Salvando…" : "Salvar nome"}
+				</Button>
+			</div>
+		</div>
 	);
 }

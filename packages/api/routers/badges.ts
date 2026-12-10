@@ -4,7 +4,7 @@ import {
 	badgeLayoutSchema,
 	defaultBadgeItems,
 	type BadgeLayout,
-} from "@verific/badges";
+} from "@verific/document-editor";
 import { db } from "@verific/drizzle";
 import {
 	and,
@@ -424,6 +424,7 @@ export async function getBadgeBatchImpl(input: any, ctx: any) {
 				id: participant.id,
 				shortId: participant.shortId,
 				joinedAt: participant.joinedAt,
+				displayName: participant.displayName,
 				user: { name: user.name },
 			})
 			.from(participant)
@@ -481,7 +482,7 @@ export async function getBadgeBatchImpl(input: any, ctx: any) {
 		return {
 			participantId: p.id,
 			shortId: p.shortId,
-			name: p.user.name,
+			name: p.displayName?.trim() || p.user.name,
 			label: "",
 			profileUrl: `${base}/${event.url}/profile/${p.shortId}`,
 			fields: byFieldId,

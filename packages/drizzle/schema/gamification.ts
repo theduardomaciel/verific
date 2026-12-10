@@ -45,6 +45,14 @@ export const participantCheckin = pgTable(
 			() => user.id,
 			{ onDelete: "set null", onUpdate: "cascade" },
 		),
+		/**
+		 * Origem do registro: `manual` (equipe escaneou/conferiu) ou
+		 * `derived` (backfill a partir de presença em atividade).
+		 */
+		source: text("source")
+			.$type<"manual" | "derived">()
+			.notNull()
+			.default("manual"),
 	},
 	(table) => [
 		uniqueIndex("participant_checkins_participant_day_unique").on(

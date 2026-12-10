@@ -66,7 +66,7 @@ export function ProjectSwitcher({
 					variant="outline"
 					aria-expanded={open}
 					aria-label="Selecione um projeto"
-					className={cn("w-42 justify-between", className)}
+					className={cn("w-44 justify-between", className)}
 				>
 					<Avatar className="mr-1 h-5 w-5">
 						<AvatarImage
@@ -77,7 +77,7 @@ export function ProjectSwitcher({
 							{selectedProject.label.slice(0, 2)}
 						</AvatarFallback>
 					</Avatar>
-					<span className="line-clamp-1 w-full text-left">
+					<span className="line-clamp-1 w-full text-left text-ellipsis">
 						{selectedProject.label.slice(0, 15) +
 							(selectedProject.label.length > 15 ? "..." : "")}
 					</span>

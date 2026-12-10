@@ -1,6 +1,7 @@
 import { activitiesRouter } from "./routers/activities";
 import { availabilityRouter } from "./routers/availability";
 import { badgesRouter } from "./routers/badges";
+import { certificatesRouter } from "./routers/certificates";
 import { formsRouter } from "./routers/forms";
 import { gamificationRouter } from "./routers/gamification";
 import { logsRouter } from "./routers/logs";
@@ -9,6 +10,7 @@ import { participantOnActivitiesRouter } from "./routers/participantOnActivities
 import { participantsRouter } from "./routers/participants";
 import { profilesRouter } from "./routers/profiles";
 import { projectsRouter } from "./routers/projects";
+import { signaturesRouter } from "./routers/signatures";
 import { speakersRouter } from "./routers/speakers";
 import { tagsRouter } from "./routers/tags";
 import { uploadsRouter } from "./routers/uploads";
@@ -22,6 +24,8 @@ export const appRouter = mergeRouters(
 	activitiesRouter,
 	availabilityRouter,
 	badgesRouter,
+	certificatesRouter,
+	signaturesRouter,
 	usersRouter,
 	projectsRouter,
 	participantsRouter,

@@ -37,7 +37,10 @@
 				"QSTASH_CURRENT_SIGNING_KEY",
 				"QSTASH_NEXT_SIGNING_KEY",
 				"SCHEDULER_PROVIDER",
-				"RATE_LIMIT_RELAXED_CIDRS"
+				"RATE_LIMIT_RELAXED_CIDRS",
+				"CERTIFICATES_ARCHIVE_GATE",
+				"UPSTASH_REDIS_REST_URL",
+				"UPSTASH_REDIS_REST_TOKEN"
 			],
 			"dependsOn": ["^build"],
 			"outputs": ["dist/**", ".next/**", "!.next/cache/**"]

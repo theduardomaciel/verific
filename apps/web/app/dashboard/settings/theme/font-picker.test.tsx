@@ -78,7 +78,7 @@ describe("FontPicker", () => {
 			expect.objectContaining({ family: "Playfair Display" }),
 		);
 		// Catálogo de 500 fontes sem virtualização (só em testes) é lento.
-	}, 30000);
+	}, 90000);
 
 	it("alterna pesos e restaura o padrão", async () => {
 		const user = userEvent.setup();

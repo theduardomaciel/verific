@@ -8,3 +8,9 @@ Read `docs/README.md` inside that installed package first, then read the relevan
 
 This block is written and re-added by `turbo` before repository-scoped commands when an AI agent is detected. In the Turborepo source repository, its template is defined in `crates/turborepo-cli/src/cli/agent_guidance.rs`. Removing the managed block while updates are enabled means a later qualifying invocation will add it again. Set `"agentGuidance": false` in the root `turbo.json` or `turbo.jsonc` to opt out; this does not remove an existing block. Keep the block committed with your work to avoid an uncommitted change on the next agent invocation.
 <!-- END:turborepo-agent-rules -->
+
+## UI components
+
+Before writing a new UI control, search the existing shadcn/ui primitives under `apps/web/components/ui` and use a suitable one. If none fits, check the current shadcn registry/docs for a component that does before inventing a one-off. Keep spacing, radius, states, and interaction patterns consistent with the existing primitives (Button, Select, Popover, Command, Drawer, ...).
+
+Avoid native widgets such as `datalist` for app UI. Prefer the project's Popover/Command patterns so suggestions, filters, and menus look and behave like the rest of the app.

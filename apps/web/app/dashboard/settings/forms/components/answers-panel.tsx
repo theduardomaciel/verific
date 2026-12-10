@@ -13,6 +13,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 
+import { TablePagination } from "@/components/dashboard/pagination";
+
+import { useDebounce } from "@/hooks/use-debounce";
 import { downloadCsv, toCsv } from "@/lib/forms/csv";
 import { trpc } from "@/lib/trpc/react";
 
@@ -50,13 +53,16 @@ export function AnswersPanel({
 }) {
 	const [query, setQuery] = useState("");
 	const [page, setPage] = useState(1);
+	// A busca só vira query depois que a digitação para; sem isso cada
+	// tecla disparava uma consulta paginada no servidor.
+	const debouncedQuery = useDebounce(query, 400);
 	const list = trpc.listAnswers.useQuery(
 		{
 			projectId,
 			activityId,
 			page,
 			pageSize: 10,
-			query: query || undefined,
+			query: debouncedQuery || undefined,
 		},
 		{ placeholderData: keepPreviousData },
 	);
@@ -199,30 +205,12 @@ export function AnswersPanel({
 								</tbody>
 							</table>
 						</div>
-						<div className="flex items-center justify-between">
-							<Button
-								size="sm"
-								variant="outline"
-								disabled={page <= 1 || isRefreshing}
-								onClick={() => setPage((v) => v - 1)}
-							>
-								Anterior
-							</Button>
-							<span className="text-muted-foreground text-xs">
-								Página {page}
-							</span>
-							<Button
-								size="sm"
-								variant="outline"
-								disabled={
-									page >= (list.data.pageCount || 1) ||
-									isRefreshing
-								}
-								onClick={() => setPage((v) => v + 1)}
-							>
-								Próxima
-							</Button>
-						</div>
+						<TablePagination
+							currentPage={page}
+							totalPages={Math.max(1, list.data.pageCount || 1)}
+							onPageChange={setPage}
+							disabled={isRefreshing}
+						/>
 					</div>
 				)}
 			</CardContent>

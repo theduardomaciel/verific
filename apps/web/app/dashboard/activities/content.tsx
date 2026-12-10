@@ -158,7 +158,7 @@ export function ActivitiesContent() {
 						<DashboardPagination
 							currentPage={parsedParams.page || 1}
 							totalPages={pageCount}
-							prefix={`/activities`}
+							prefix="activities"
 						/>
 					</div>
 				</div>
