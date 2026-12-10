@@ -40,6 +40,7 @@ import {
 	buildCertificateCandidates,
 	type CertificateCandidate,
 } from "../certificates/candidates";
+import { certificateCandidateSortOptions } from "../certificates/candidates-sort";
 import {
 	normalizeCertificateCode,
 	groupCertificateCode,
@@ -436,7 +437,9 @@ export const certificatesRouter = createTRPCRouter({
 				query: z.string().trim().max(200).optional(),
 				page: z.coerce.number().int().min(1).default(1),
 				pageSize: z.coerce.number().int().min(1).max(100).default(10),
-				onlyOverflow: z.boolean().default(false),
+				sort: z
+					.enum(certificateCandidateSortOptions)
+					.default("name_asc"),
 			}),
 		)
 		.query(async ({ input, ctx }) => {
@@ -450,6 +453,7 @@ export const certificatesRouter = createTRPCRouter({
 				kind: input.kind,
 				scope: input.scope,
 				activityId: input.activityId,
+				sort: input.sort,
 			});
 			const settings = parseCertificateSettings(
 				projectRow.certificateSettings,
@@ -545,21 +549,12 @@ export const certificatesRouter = createTRPCRouter({
 				0,
 			);
 
-			let results = matched;
-			if (input.onlyOverflow) {
-				// Filtrar por estouro exige medir todos os candidatos.
-				const enriched = await enrich(matched);
-				results = enriched.filter((candidate) => candidate.hasOverflow);
-			}
-
-			const total = results.length;
+			const total = matched.length;
 			const pageCount = Math.max(1, Math.ceil(total / input.pageSize));
 			const page = Math.min(input.page, pageCount);
 			const start = (page - 1) * input.pageSize;
-			const pageCandidates = results.slice(start, start + input.pageSize);
-			const candidates = input.onlyOverflow
-				? pageCandidates
-				: await enrich(pageCandidates);
+			const pageCandidates = matched.slice(start, start + input.pageSize);
+			const candidates = await enrich(pageCandidates);
 
 			return {
 				...preview,

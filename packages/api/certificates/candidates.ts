@@ -22,6 +22,10 @@ import {
 } from "@verific/drizzle/schema";
 import { eventTimeZone } from "@verific/drizzle/time";
 
+import {
+	sortCertificateCandidates,
+	type CertificateCandidateSort,
+} from "./candidates-sort";
 import { computeWorkloadFromRecords } from "./workload";
 
 import type { WorkloadReceptionCredit } from "./workload";
@@ -148,17 +152,12 @@ export function eventDisplayName(row: {
 	return row.displayName?.trim() || row.user.name;
 }
 
-function sortByName(candidates: CertificateCandidate[]) {
-	return candidates.sort((a, b) =>
-		a.holderName.localeCompare(b.holderName, "pt-BR"),
-	);
-}
-
 export async function buildCertificateCandidates(input: {
 	eventId: string;
 	kind: CertificateKind;
 	scope: CertificateScope;
 	activityId?: string | null;
+	sort?: CertificateCandidateSort;
 }): Promise<CertificateCandidatesResult> {
 	const projectRow = await db.query.project.findFirst({
 		where: eq(project.id, input.eventId),
@@ -480,7 +479,10 @@ export async function buildCertificateCandidates(input: {
 			return {
 				project: projectRow,
 				settings,
-				candidates: sortByName(candidates),
+				candidates: sortCertificateCandidates(
+					candidates,
+					input.sort ?? "name_asc",
+				),
 			};
 		}
 
@@ -519,7 +521,10 @@ export async function buildCertificateCandidates(input: {
 		return {
 			project: projectRow,
 			settings,
-			candidates: sortByName(candidates),
+			candidates: sortCertificateCandidates(
+				candidates,
+				input.sort ?? "name_asc",
+			),
 		};
 	}
 
@@ -585,7 +590,10 @@ export async function buildCertificateCandidates(input: {
 		return {
 			project: projectRow,
 			settings,
-			candidates: sortByName(candidates),
+			candidates: sortCertificateCandidates(
+				candidates,
+				input.sort ?? "name_asc",
+			),
 		};
 	}
 
@@ -653,6 +661,9 @@ export async function buildCertificateCandidates(input: {
 	return {
 		project: projectRow,
 		settings,
-		candidates: sortByName(candidates),
+		candidates: sortCertificateCandidates(
+			candidates,
+			input.sort ?? "name_asc",
+		),
 	};
 }
