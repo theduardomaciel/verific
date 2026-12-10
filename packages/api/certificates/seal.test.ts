@@ -13,8 +13,16 @@ import {
 	type CertificateSeal,
 } from "./seal";
 
-const openSeal: CertificateSeal = { sealed: false, certificateCount: 0 };
-const closedSeal: CertificateSeal = { sealed: true, certificateCount: 3 };
+const openSeal: CertificateSeal = {
+	sealed: false,
+	certificateCount: 0,
+	sealedAt: null,
+};
+const closedSeal: CertificateSeal = {
+	sealed: true,
+	certificateCount: 3,
+	sealedAt: "2026-02-01T12:00:00.000Z",
+};
 
 function withSettings(
 	patch: Partial<CertificateSettings>,

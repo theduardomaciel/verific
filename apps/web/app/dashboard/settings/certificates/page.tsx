@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 
-import { TriangleAlert } from "lucide-react";
+import { Lock, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
+import type { RouterOutput } from "@verific/api";
 import {
+	CERTIFICATE_ISSUANCE_MODE_LABELS,
 	CERTIFICATE_MODALITY_LABELS,
 	parseCertificateSettings,
 	type CertificateSettings,
@@ -20,6 +22,14 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -31,6 +41,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 
 import { useDashboard } from "@/components/dashboard/dashboard-context";
 
@@ -39,10 +50,13 @@ import { trpc } from "@/lib/trpc/react";
 function Section({
 	title,
 	description,
+	sealed,
 	children,
 }: {
 	title: string;
 	description?: string;
+	/** Regras seladas: desabilita os controles depois da primeira emissão. */
+	sealed?: boolean;
 	children: React.ReactNode;
 }) {
 	return (
@@ -53,8 +67,15 @@ function Section({
 					<CardDescription>{description}</CardDescription>
 				) : null}
 			</CardHeader>
-			<CardContent className="flex flex-col gap-4">
-				{children}
+			<CardContent>
+				{/* `fieldset` desabilita inputs, selects e os botões do Radix;
+				    o servidor recusa a mudança de qualquer forma. */}
+				<fieldset
+					disabled={sealed}
+					className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0"
+				>
+					{children}
+				</fieldset>
 			</CardContent>
 		</Card>
 	);
@@ -106,6 +127,7 @@ export default function CertificateSettingsPage() {
 			key={projectId}
 			projectId={projectId}
 			initial={parseCertificateSettings(query.data.settings)}
+			seal={query.data.seal}
 		/>
 	);
 }
@@ -113,9 +135,11 @@ export default function CertificateSettingsPage() {
 function CertificateSettingsForm({
 	projectId,
 	initial,
+	seal,
 }: {
 	projectId: string;
 	initial: CertificateSettings;
+	seal: RouterOutput["getCertificateSettings"]["seal"];
 }) {
 	const utils = trpc.useUtils();
 	const [settings, setSettings] = useState<CertificateSettings>(initial);
@@ -129,6 +153,25 @@ function CertificateSettingsForm({
 			toast.error(error.message || "Não foi possível salvar.");
 		},
 	});
+
+	const { isOwner } = useDashboard();
+	const [reopenOpen, setReopenOpen] = useState(false);
+	const [reason, setReason] = useState("");
+	const reopen = trpc.reopenCertificationSeal.useMutation({
+		onSuccess: async (result) => {
+			await utils.getCertificateSettings.invalidate({ projectId });
+			toast.success(
+				`Emissão reaberta. ${result.revoked} certificado(s) revogado(s).`,
+			);
+			setReopenOpen(false);
+			setReason("");
+		},
+		onError: (error) => {
+			toast.error(error.message || "Não foi possível reabrir a emissão.");
+		},
+	});
+	const sealed = seal.sealed;
+
 	const activities = trpc.listCertificateActivities.useQuery({ projectId });
 	const fields = trpc.getCertificateFieldOptions.useQuery({ projectId });
 
@@ -175,6 +218,128 @@ function CertificateSettingsForm({
 					mínima e o que aparece na verificação pública.
 				</p>
 			</div>
+
+			{sealed ? (
+				<Alert>
+					<Lock />
+					<AlertTitle>Emissão selada</AlertTitle>
+					<AlertDescription className="flex flex-col gap-3">
+						<p>
+							Este evento já tem {seal.certificateCount}{" "}
+							certificado(s) emitido(s)
+							{seal.sealedAt
+								? ` desde ${new Date(seal.sealedAt).toLocaleDateString("pt-BR")}`
+								: ""}
+							. Modo de emissão, recepção, carga mínima,
+							sobreposição e escopos por atividade não mudam mais:
+							alterar isso deixaria a mesma pessoa acumular
+							documentos com as mesmas horas.
+						</p>
+						{isOwner ? (
+							<Button
+								variant="outline"
+								size="sm"
+								className="self-start"
+								onClick={() => setReopenOpen(true)}
+							>
+								Reabrir emissão
+							</Button>
+						) : (
+							<p className="text-xs">
+								Só o dono do evento pode reabrir a emissão.
+							</p>
+						)}
+					</AlertDescription>
+				</Alert>
+			) : null}
+
+			<Dialog open={reopenOpen} onOpenChange={setReopenOpen}>
+				<DialogContent className="sm:max-w-[460px]">
+					<DialogHeader>
+						<DialogTitle>Reabrir a emissão?</DialogTitle>
+						<DialogDescription>
+							Isso revoga os certificados ativos deste evento e
+							libera as regras de novo. Os PDFs já baixados não
+							voltam: a verificação pública passa a mostrar cada
+							código como revogado, e a reemissão gera códigos
+							novos.
+						</DialogDescription>
+					</DialogHeader>
+					<Field label="Motivo" hint="Mínimo de 10 caracteres.">
+						<Textarea
+							value={reason}
+							onChange={(event) => setReason(event.target.value)}
+							rows={3}
+							placeholder="Ex.: a carga da recepção estava errada e o evento ainda não terminou."
+						/>
+					</Field>
+					<DialogFooter>
+						<Button
+							variant="outline"
+							disabled={reopen.isPending}
+							onClick={() => setReopenOpen(false)}
+						>
+							Cancelar
+						</Button>
+						<Button
+							variant="destructive"
+							disabled={
+								reopen.isPending || reason.trim().length < 10
+							}
+							onClick={() =>
+								reopen.mutate({
+									projectId,
+									reason: reason.trim(),
+								})
+							}
+						>
+							{reopen.isPending
+								? "Reabrindo…"
+								: "Revogar e reabrir"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Section
+				title="Quem emite"
+				description="A organização emite para quem escolher, ou convida cada titular a emitir o próprio certificado."
+				sealed={sealed}
+			>
+				<Field
+					label="Modo de emissão"
+					hint={
+						settings.issuance.mode === "on_demand"
+							? "Um convite por e-mail avisa quem tem horas contabilizadas. Na página de certificados, o titular escolhe entre o certificado do evento (total oficial) e os por atividade."
+							: "A prévia de emissão continua no painel de certificados, com seleção manual e ajustes por pessoa."
+					}
+				>
+					<Select
+						value={settings.issuance.mode}
+						onValueChange={(mode) =>
+							setSettings((current) => ({
+								...current,
+								issuance: {
+									mode: mode as "organizer" | "on_demand",
+								},
+							}))
+						}
+					>
+						<SelectTrigger className="text-sm">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{Object.entries(
+								CERTIFICATE_ISSUANCE_MODE_LABELS,
+							).map(([value, label]) => (
+								<SelectItem key={value} value={value}>
+									{label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</Field>
+			</Section>
 
 			<Section
 				title="Emissor"
@@ -272,7 +437,28 @@ function CertificateSettingsForm({
 			<Section
 				title="Crédito de recepção"
 				description="Somado à carga das atividades assistidas. No modo fixo, cada dia vale X minutos com check-in ou presença em atividade."
+				sealed={sealed}
 			>
+				<div className="flex items-start gap-3">
+					<Switch
+						id="reception-requires-activity"
+						checked={settings.reception.requiresActivity}
+						onCheckedChange={(checked) =>
+							updateReception("requiresActivity", checked)
+						}
+					/>
+					<div className="flex flex-col gap-1">
+						<Label htmlFor="reception-requires-activity">
+							Só creditar recepção a quem participou de alguma
+							atividade
+						</Label>
+						<p className="text-muted-foreground text-xs">
+							Sem isso, um check-in no credenciamento vira
+							certificado de horas para quem não assistiu nada.
+						</p>
+					</div>
+				</div>
+
 				<Field label="Modo">
 					<Select
 						value={settings.reception.mode}
@@ -425,6 +611,7 @@ function CertificateSettingsForm({
 			<Section
 				title="Carga mínima"
 				description="Aplicada apenas ao certificado de participação do evento inteiro."
+				sealed={sealed}
 			>
 				<div className="flex items-center gap-3">
 					<Switch
@@ -571,6 +758,7 @@ function CertificateSettingsForm({
 			<Section
 				title="Certificados por atividade"
 				description="Monitores e palestrantes podem receber um certificado por atividade ou um agregado."
+				sealed={sealed}
 			>
 				<div className="grid gap-4 sm:grid-cols-2">
 					<Field label="Palestrantes">
