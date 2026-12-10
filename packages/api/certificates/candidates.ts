@@ -11,7 +11,7 @@ import type {
 	CertificateSnapshot,
 	CertificateReceptionCredit,
 } from "@verific/drizzle/certificate-template";
-import { and, eq, isNull } from "@verific/drizzle/orm";
+import { and, eq, inArray, isNull } from "@verific/drizzle/orm";
 import {
 	activity,
 	activitySession,
@@ -24,7 +24,7 @@ import {
 	speaker,
 	speakerOnActivity,
 } from "@verific/drizzle/schema";
-import { eventTimeZone } from "@verific/drizzle/time";
+import { eventTimeZone, type DayKey } from "@verific/drizzle/time";
 
 import { excludeMonitorAttendance } from "./attendance";
 import {
@@ -79,6 +79,11 @@ export interface CertificateCandidate {
 	reception: CandidateReceptionCredit[];
 	/** Atividades inscritas mas não assistidas; não entram na carga. */
 	notCountedActivities: CandidateNotCountedActivity[];
+	/**
+	 * Só no escopo evento do participante: `true` quando havia crédito de
+	 * recepção que o piso do evento descartou.
+	 */
+	receptionNeedsActivity?: boolean;
 	overlap: CertificateCandidateOverlap;
 	/** Preenchido pela prévia de emissão (preflight). */
 	hasOverflow?: boolean;
@@ -163,13 +168,29 @@ export function eventDisplayName(row: {
 	return row.displayName?.trim() || row.user.name;
 }
 
-export async function buildCertificateCandidates(input: {
+export interface CertificateCandidatesInput {
 	eventId: string;
 	kind: CertificateKind;
 	scope: CertificateScope;
 	activityId?: string | null;
 	sort?: CertificateCandidateSort;
-}): Promise<CertificateCandidatesResult> {
+	/**
+	 * Restringe o cálculo a um titular. É o caminho do próprio participante:
+	 * as consultas passam a ser filtradas pelos vínculos dele, então o custo
+	 * não cresce com o tamanho do evento.
+	 */
+	userId?: string;
+}
+
+/**
+ * Tudo que o cálculo de candidatos precisa, já carregado. Existe para que o
+ * fluxo do titular carregue uma vez e avalie vários escopos sem repetir
+ * consultas — sem duplicar a regra de elegibilidade.
+ */
+export async function loadCertificateCandidateContext(input: {
+	eventId: string;
+	userId?: string;
+}) {
 	const projectRow = await db.query.project.findFirst({
 		where: eq(project.id, input.eventId),
 		columns: {
@@ -183,11 +204,22 @@ export async function buildCertificateCandidates(input: {
 	});
 	if (!projectRow) throw new Error("Evento não encontrado.");
 
-	const settings = parseCertificateSettings(projectRow.certificateSettings);
-	const timeZone = eventTimeZone(projectRow);
+	const scoped = input.userId !== undefined;
+	const participants = await db.query.participant.findMany({
+		where: scoped
+			? and(
+					eq(participant.projectId, input.eventId),
+					eq(participant.userId, input.userId!),
+				)
+			: eq(participant.projectId, input.eventId),
+		columns: { id: true, userId: true, displayName: true },
+		with: { user: { columns: { name: true } } },
+	});
+
+	const participantIds = participants.map((row) => row.id);
+	const userIds = participants.map((row) => row.userId);
 
 	const [
-		participants,
 		activities,
 		attendanceRows,
 		enrollments,
@@ -195,11 +227,6 @@ export async function buildCertificateCandidates(input: {
 		checkins,
 		activeCertificates,
 	] = await Promise.all([
-		db.query.participant.findMany({
-			where: eq(participant.projectId, input.eventId),
-			columns: { id: true, userId: true, displayName: true },
-			with: { user: { columns: { name: true } } },
-		}),
 		db.query.activity.findMany({
 			where: eq(activity.projectId, input.eventId),
 			columns: {
@@ -228,7 +255,17 @@ export async function buildCertificateCandidates(input: {
 				eq(activitySession.id, sessionAttendance.sessionId),
 			)
 			.innerJoin(activity, eq(activity.id, activitySession.activityId))
-			.where(eq(activity.projectId, input.eventId)),
+			.where(
+				and(
+					eq(activity.projectId, input.eventId),
+					scoped
+						? inArray(
+								sessionAttendance.participantId,
+								participantIds,
+							)
+						: undefined,
+				),
+			),
 		db
 			.select({
 				participantId: participantOnActivity.participantId,
@@ -240,7 +277,17 @@ export async function buildCertificateCandidates(input: {
 				activity,
 				eq(activity.id, participantOnActivity.activityId),
 			)
-			.where(eq(activity.projectId, input.eventId)),
+			.where(
+				and(
+					eq(activity.projectId, input.eventId),
+					scoped
+						? inArray(
+								participantOnActivity.participantId,
+								participantIds,
+							)
+						: undefined,
+				),
+			),
 		db
 			.select({
 				participantId: speaker.participantId,
@@ -251,7 +298,14 @@ export async function buildCertificateCandidates(input: {
 				speakerOnActivity,
 				eq(speakerOnActivity.speakerId, speaker.id),
 			)
-			.where(eq(speaker.projectId, input.eventId)),
+			.where(
+				and(
+					eq(speaker.projectId, input.eventId),
+					scoped
+						? inArray(speaker.participantId, participantIds)
+						: undefined,
+				),
+			),
 		db
 			.select({
 				participantId: participantCheckin.participantId,
@@ -259,7 +313,17 @@ export async function buildCertificateCandidates(input: {
 				checkedInAt: participantCheckin.checkedInAt,
 			})
 			.from(participantCheckin)
-			.where(eq(participantCheckin.projectId, input.eventId)),
+			.where(
+				and(
+					eq(participantCheckin.projectId, input.eventId),
+					scoped
+						? inArray(
+								participantCheckin.participantId,
+								participantIds,
+							)
+						: undefined,
+				),
+			),
 		db
 			.select({
 				id: eventCertificate.id,
@@ -273,9 +337,47 @@ export async function buildCertificateCandidates(input: {
 				and(
 					eq(eventCertificate.projectId, input.eventId),
 					isNull(eventCertificate.revokedAt),
+					scoped
+						? inArray(eventCertificate.userId, userIds)
+						: undefined,
 				),
 			),
 	]);
+
+	return {
+		project: projectRow,
+		participants,
+		activities,
+		attendanceRows,
+		enrollments,
+		speakers,
+		checkins,
+		activeCertificates,
+	};
+}
+
+export type CertificateCandidateContext = Awaited<
+	ReturnType<typeof loadCertificateCandidateContext>
+>;
+
+export async function buildCertificateCandidates(
+	input: CertificateCandidatesInput,
+	context?: CertificateCandidateContext,
+): Promise<CertificateCandidatesResult> {
+	const data = context ?? (await loadCertificateCandidateContext(input));
+	const {
+		project: projectRow,
+		participants,
+		activities,
+		attendanceRows,
+		enrollments,
+		speakers,
+		checkins,
+		activeCertificates,
+	} = data;
+
+	const settings = parseCertificateSettings(projectRow.certificateSettings);
+	const timeZone = eventTimeZone(projectRow);
 
 	const monitors = enrollments.filter((row) => row.role === "monitor");
 	// Quem monitora uma atividade não é participante dela: presenças restantes
@@ -608,6 +710,7 @@ export async function buildCertificateCandidates(input: {
 				}),
 				reception: receptionCredits(workload.reception, periodLabels),
 				notCountedActivities: notCountedFor(row.id),
+				receptionNeedsActivity: workload.receptionNeedsActivity,
 				overlap,
 			};
 		});
