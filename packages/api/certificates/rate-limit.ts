@@ -41,3 +41,48 @@ export async function checkVerificationRateLimit(identifier: string): Promise<{
 		return { success: true };
 	}
 }
+
+let issueLimiter: Ratelimit | null = null;
+
+function getIssueLimiter(): Ratelimit | null {
+	if (!env.UPSTASH_REDIS_REST_URL || !env.UPSTASH_REDIS_REST_TOKEN) {
+		return null;
+	}
+	if (!issueLimiter) {
+		issueLimiter = new Ratelimit({
+			redis: new Redis({
+				url: env.UPSTASH_REDIS_REST_URL,
+				token: env.UPSTASH_REDIS_REST_TOKEN,
+			}),
+			// Emitir é caro (renderiza PDF, grava snapshot) e a pessoa só
+			// precisa de uma unidade por vez.
+			limiter: Ratelimit.slidingWindow(20, "1 h"),
+			prefix: "certificate-issue",
+			analytics: false,
+		});
+	}
+	return issueLimiter;
+}
+
+/**
+ * Limite da emissão sob demanda, por titular. Fail-open pelo mesmo motivo da
+ * verificação: indisponibilidade do Redis não pode impedir alguém de emitir o
+ * próprio certificado.
+ */
+export async function checkSelfIssueRateLimit(userId: string): Promise<{
+	success: boolean;
+	reset?: number;
+}> {
+	const instance = getIssueLimiter();
+	if (!instance) return { success: true };
+	try {
+		const result = await instance.limit(userId);
+		return { success: result.success, reset: result.reset };
+	} catch (error) {
+		console.error(
+			"[certificates] rate limit de emissão indisponível:",
+			error,
+		);
+		return { success: true };
+	}
+}

@@ -17,6 +17,7 @@ import { LogoutForm } from "@/components/ui/logout-form";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { ConfirmDataButton } from "@/components/certificates/confirm-data-dialog";
+import { IssueCertificateCard } from "@/components/certificates/issue-certificate-card";
 import { EditMyAnswersForm } from "@/components/forms/dynamic/EditAnswersForm";
 
 import { authClient } from "@/lib/auth-client";
@@ -134,6 +135,7 @@ function ProfileAccountIslandInner({
 					</div>
 				}
 			/>
+			<IssueCertificateCard projectId={projectId} />
 			<ProfileOwnerTickets eventUrl={eventUrl} shortId={shortId} />
 		</div>
 	);
