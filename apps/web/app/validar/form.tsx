@@ -1,9 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 
-import { Search } from "lucide-react";
+import { LoaderCircle, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,20 +12,28 @@ export function ValidateCodeForm() {
 	const router = useRouter();
 	const [code, setCode] = useState("");
 	const [error, setError] = useState<string | null>(null);
+	const [isPending, startTransition] = useTransition();
 
 	function submit(event: React.FormEvent) {
 		event.preventDefault();
+		if (isPending) return;
 		const normalized = code.toUpperCase().replace(/[^A-Z0-9]/g, "");
 		if (normalized.length !== 12) {
 			setError("Digite o código de 12 caracteres do certificado.");
 			return;
 		}
 		setError(null);
-		router.push(`/validar/${normalized}`);
+		startTransition(() => {
+			router.push(`/validar/${normalized}`);
+		});
 	}
 
 	return (
-		<form onSubmit={submit} className="flex w-full max-w-xl flex-col gap-3">
+		<form
+			onSubmit={submit}
+			aria-busy={isPending}
+			className="flex w-full max-w-xl flex-col gap-3"
+		>
 			<label htmlFor="certificate-code" className="text-sm font-medium">
 				Código de verificação
 			</label>
@@ -39,8 +47,12 @@ export function ValidateCodeForm() {
 					autoCapitalize="characters"
 					className="font-mono tracking-wider uppercase"
 				/>
-				<Button type="submit">
-					<Search className="h-4 w-4" />
+				<Button type="submit" disabled={isPending}>
+					{isPending ? (
+						<LoaderCircle className="h-4 w-4 animate-spin" />
+					) : (
+						<Search className="h-4 w-4" />
+					)}
 					Verificar
 				</Button>
 			</div>
