@@ -16,9 +16,17 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 
 export interface ReissueCertificateTarget {
 	id: string;
+	scope: string;
 	snapshot: {
 		holderName: string;
 		workloadMinutes: number;
@@ -38,6 +46,7 @@ interface Props {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	certificate: ReissueCertificateTarget | null;
+	roleOptions: readonly string[];
 	isPending?: boolean;
 	onSubmit: (override: ReissueCertificateOverride) => void;
 }
@@ -46,6 +55,7 @@ export function ReissueCertificateDialog({
 	open,
 	onOpenChange,
 	certificate,
+	roleOptions,
 	isPending = false,
 	onSubmit,
 }: Props) {
@@ -57,6 +67,7 @@ export function ReissueCertificateDialog({
 				<ReissueCertificateForm
 					key={certificate.id}
 					certificate={certificate}
+					roleOptions={roleOptions}
 					isPending={isPending}
 					onCancel={() => onOpenChange(false)}
 					onSubmit={onSubmit}
@@ -68,6 +79,7 @@ export function ReissueCertificateDialog({
 
 interface FormProps {
 	certificate: ReissueCertificateTarget;
+	roleOptions: readonly string[];
 	isPending: boolean;
 	onCancel: () => void;
 	onSubmit: (override: ReissueCertificateOverride) => void;
@@ -75,12 +87,14 @@ interface FormProps {
 
 function ReissueCertificateForm({
 	certificate,
+	roleOptions,
 	isPending,
 	onCancel,
 	onSubmit,
 }: FormProps) {
 	// Mounted inside DialogContent, so it is recreated with fresh values
 	// whenever the dialog opens for a certificate.
+	const isActivityScope = certificate.scope === "activity";
 	const [holderName, setHolderName] = useState(
 		certificate.snapshot.holderName,
 	);
@@ -88,8 +102,16 @@ function ReissueCertificateForm({
 		String(certificate.snapshot.workloadMinutes),
 	);
 	const [roleLabel, setRoleLabel] = useState(certificate.snapshot.roleLabel);
+	const roleChoices = roleOptions.includes(certificate.snapshot.roleLabel)
+		? roleOptions
+		: [certificate.snapshot.roleLabel, ...roleOptions].filter(Boolean);
+	// No escopo evento o snapshot contém todas as atividades assistidas;
+	// `activities[0]` não é "o título do certificado" e não deve ir para o
+	// formulário.
 	const [activityTitle, setActivityTitle] = useState(
-		certificate.snapshot.activities[0]?.title ?? "",
+		isActivityScope
+			? (certificate.snapshot.activities[0]?.title ?? "")
+			: "",
 	);
 	const [recalculateWorkload, setRecalculateWorkload] = useState(false);
 
@@ -110,7 +132,9 @@ function ReissueCertificateForm({
 					? undefined
 					: parsedWorkload,
 			roleLabel: roleLabel.trim() || undefined,
-			activityTitle: activityTitle.trim() || undefined,
+			activityTitle: isActivityScope
+				? activityTitle.trim() || undefined
+				: undefined,
 		});
 	}
 
@@ -162,14 +186,18 @@ function ReissueCertificateForm({
 					</div>
 					<div className="grid gap-2">
 						<Label htmlFor="reissue-role">Função</Label>
-						<Input
-							id="reissue-role"
-							value={roleLabel}
-							onChange={(event) =>
-								setRoleLabel(event.target.value)
-							}
-							autoComplete="off"
-						/>
+						<Select value={roleLabel} onValueChange={setRoleLabel}>
+							<SelectTrigger id="reissue-role" className="w-full">
+								<SelectValue placeholder="Selecione…" />
+							</SelectTrigger>
+							<SelectContent>
+								{roleChoices.map((role) => (
+									<SelectItem key={role} value={role}>
+										{role}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
 					</div>
 				</div>
 
@@ -194,20 +222,22 @@ function ReissueCertificateForm({
 					</div>
 				</div>
 
-				<div className="grid gap-2">
-					<Label htmlFor="reissue-activity">
-						Título da atividade
-					</Label>
-					<Input
-						id="reissue-activity"
-						value={activityTitle}
-						onChange={(event) =>
-							setActivityTitle(event.target.value)
-						}
-						placeholder="Opcional"
-						autoComplete="off"
-					/>
-				</div>
+				{isActivityScope ? (
+					<div className="grid gap-2">
+						<Label htmlFor="reissue-activity">
+							Título da atividade
+						</Label>
+						<Input
+							id="reissue-activity"
+							value={activityTitle}
+							onChange={(event) =>
+								setActivityTitle(event.target.value)
+							}
+							placeholder="Opcional"
+							autoComplete="off"
+						/>
+					</div>
+				) : null}
 			</div>
 
 			<DialogFooter>

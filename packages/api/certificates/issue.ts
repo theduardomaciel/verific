@@ -359,6 +359,19 @@ export async function reissueCertificate(input: {
 
 	const kind = old.kind as CertificateKind;
 	const scope = old.scope as CertificateScope;
+	// `activityTitle` só existe no escopo por atividade. No escopo evento o
+	// snapshot guarda todas as atividades, então não há um título único a
+	// sobrescrever — ignoramos o campo para não gravar um override inútil.
+	const overrides =
+		scope === "activity"
+			? input.overrides
+			: input.overrides
+				? {
+						holderName: input.overrides.holderName,
+						workloadMinutes: input.overrides.workloadMinutes,
+						roleLabel: input.overrides.roleLabel,
+					}
+				: undefined;
 	const preview = await buildCertificateCandidates({
 		eventId: input.projectId,
 		kind,
@@ -467,7 +480,7 @@ export async function reissueCertificate(input: {
 					settings: preview.settings,
 					override: {
 						userId: candidate.userId,
-						...input.overrides,
+						...overrides,
 					},
 					formFields:
 						formFieldsByParticipant.get(candidate.participantId) ??
@@ -516,7 +529,7 @@ export async function reissueCertificate(input: {
 				oldCertificateId: old.id,
 				newCertificateId: created.id,
 				batchId,
-				overrides: input.overrides ?? {},
+				overrides: overrides ?? {},
 				supersededActivityCertificateIds,
 			},
 		});
