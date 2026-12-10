@@ -15,13 +15,13 @@ describe("certificateSettingsSchema", () => {
 		expect(settings.publicPage.allowedFormFieldKeys).toEqual([]);
 		expect(settings.roleMap.lecture.role).toBe("palestrante");
 		expect(settings.nameEdit.allowParticipantEdit).toBe(false);
-		expect(settings.overlapPolicy).toBe("allow");
+		expect(settings.overlapPolicy).toBe("block");
 	});
 
-	it("aceita o modo restrito de sobreposição", () => {
-		const settings = parseCertificateSettings({ overlapPolicy: "block" });
+	it("aceita o modo de sobreposição liberada (opt-in explícito)", () => {
+		const settings = parseCertificateSettings({ overlapPolicy: "allow" });
 
-		expect(settings.overlapPolicy).toBe("block");
+		expect(settings.overlapPolicy).toBe("allow");
 	});
 
 	it("rejeita períodos sobrepostos", () => {

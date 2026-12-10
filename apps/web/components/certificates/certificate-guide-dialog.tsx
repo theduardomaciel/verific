@@ -119,8 +119,10 @@ export function CertificateGuideDialog({
 						<li>
 							O certificado geral é o total oficial; os
 							certificados por atividade são partes dele e não
-							devem ser somados. Para exigir exclusividade, ative
-							a opção em Configurações → Certificados.
+							devem ser somados. A exclusividade já vem ativada
+							por padrão em Configurações → Certificados; se for
+							desativada, a mesma pessoa pode acumular os dois
+							documentos e somá-los por conta própria.
 						</li>
 					</ul>
 					{archived === false ? (

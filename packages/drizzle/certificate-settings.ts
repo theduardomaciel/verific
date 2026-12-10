@@ -164,12 +164,15 @@ export const certificateSettingsSchema = z
 		monitorMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
 		perActivityParticipantActivityIds: z.array(z.uuid()).default([]),
 		/**
+		 * block (padrão) = a mesma pessoa não pode ter os dois (por tipo):
+		 * emitir o geral substitui os certificados por atividade e a emissão
+		 * por atividade fica bloqueada para quem já tem o geral. Evita que a
+		 * pessoa some as cargas de PDFs sobrepostos por conta própria.
 		 * allow = certificado geral e por atividade podem coexistir; o geral
-		 * é o total oficial e o por atividade é uma parte dele.
-		 * block = a mesma pessoa não pode ter os dois (por tipo): emitir o
-		 * geral substitui os certificados por atividade.
+		 * é o total oficial e o por atividade é uma parte dele. Opt-in
+		 * explícito, para instituições que aceitam documentos sobrepostos.
 		 */
-		overlapPolicy: z.enum(["allow", "block"]).default("allow"),
+		overlapPolicy: z.enum(["allow", "block"]).default("block"),
 		/** Edição do nome por evento pelos participantes (antes do arquivo). */
 		nameEdit: z
 			.object({
@@ -211,7 +214,7 @@ export const certificateSettingsSchema = z
 		speakerMode: "aggregate",
 		monitorMode: "aggregate",
 		perActivityParticipantActivityIds: [],
-		overlapPolicy: "allow",
+		overlapPolicy: "block",
 		nameEdit: { allowParticipantEdit: false },
 		roleMap: DEFAULT_CERTIFICATE_ROLE_MAP,
 		notifications: { sendAvailable: true, sendMinimumNotMet: true },

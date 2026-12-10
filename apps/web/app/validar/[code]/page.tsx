@@ -11,6 +11,7 @@ import {
 import { checkVerificationRateLimit } from "@verific/api/certificates/rate-limit";
 import { DEFAULT_TIME_ZONE, formatInstant } from "@verific/drizzle/time";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { getPublicCertificate } from "@/lib/data";
@@ -190,35 +191,46 @@ export default async function ValidateResultPage({
 
 					{result.workload?.relationship === "part" &&
 					result.workload.officialCertificateCode ? (
-						<p className="text-muted-foreground text-sm">
-							Este documento comprova{" "}
-							{formatWorkloadMinutes(result.workloadMinutes)}
-							{result.activityTitle
-								? ` da atividade “${result.activityTitle}”`
-								: ""}
-							, já incluídas nas{" "}
-							{formatWorkloadMinutes(
-								result.workload.officialMinutes,
-							)}{" "}
-							do certificado geral do evento.{" "}
-							<Link
-								className="text-primary underline"
-								href={`/validar/${result.workload.officialCertificateCode}`}
-							>
-								Ver certificado geral
-							</Link>
-							. Não some as cargas.
-						</p>
+						<Alert className="border-warning/30 bg-warning/5 [&>svg]:text-warning">
+							<AlertTriangle />
+							<AlertTitle>Não some as cargas horárias</AlertTitle>
+							<AlertDescription>
+								Este documento comprova{" "}
+								{formatWorkloadMinutes(result.workloadMinutes)}
+								{result.activityTitle
+									? ` da atividade “${result.activityTitle}”`
+									: ""}
+								, já incluídas nas{" "}
+								{formatWorkloadMinutes(
+									result.workload.officialMinutes,
+								)}{" "}
+								do certificado geral do evento. A mesma carga
+								aparece nos dois documentos.{" "}
+								<Link
+									className="text-primary underline"
+									href={`/validar/${result.workload.officialCertificateCode}`}
+								>
+									Ver certificado geral
+								</Link>
+								.
+							</AlertDescription>
+						</Alert>
 					) : null}
 					{result.workload?.relationship === "additional" ? (
-						<p className="text-muted-foreground text-sm">
-							Esta atividade não consta no certificado geral do
-							evento. A carga oficial do evento é de{" "}
-							{formatWorkloadMinutes(
-								result.workload.officialMinutes,
-							)}
-							.
-						</p>
+						<Alert className="border-warning/30 bg-warning/5 [&>svg]:text-warning">
+							<AlertTriangle />
+							<AlertTitle>
+								Carga fora do certificado geral
+							</AlertTitle>
+							<AlertDescription>
+								Esta atividade não consta no certificado geral
+								do evento. A carga oficial do evento é de{" "}
+								{formatWorkloadMinutes(
+									result.workload.officialMinutes,
+								)}
+								. Não some este documento ao certificado geral.
+							</AlertDescription>
+						</Alert>
 					) : null}
 
 					{Object.keys(result.formFields).length > 0 ? (

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -10,6 +11,7 @@ import {
 	type CertificateSettings,
 } from "@verific/drizzle/certificate-settings";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -661,27 +663,51 @@ function CertificateSettingsForm({
 					</div>
 				</div>
 
-				<div className="flex items-start gap-3 rounded-md border p-3">
-					<Switch
-						id="overlap-policy"
-						checked={settings.overlapPolicy === "block"}
-						onCheckedChange={(checked) =>
-							update("overlapPolicy", checked ? "block" : "allow")
-						}
-					/>
-					<div className="flex flex-col gap-1">
-						<Label htmlFor="overlap-policy">
-							Não emitir certificado geral e por atividade para a
-							mesma pessoa
-						</Label>
-						<p className="text-muted-foreground text-xs">
-							Quando ativado, emitir o certificado geral substitui
-							os certificados por atividade da mesma pessoa e
-							tipo, e a emissão por atividade fica bloqueada para
-							quem já tem o geral. Use apenas se a instituição não
-							aceita documentos sobrepostos.
-						</p>
+				<div className="flex flex-col gap-3 rounded-md border p-3">
+					<div className="flex items-start gap-3">
+						<Switch
+							id="overlap-policy"
+							checked={settings.overlapPolicy === "block"}
+							onCheckedChange={(checked) =>
+								update(
+									"overlapPolicy",
+									checked ? "block" : "allow",
+								)
+							}
+						/>
+						<div className="flex flex-col gap-1">
+							<Label htmlFor="overlap-policy">
+								Não emitir certificado geral e por atividade
+								para a mesma pessoa
+							</Label>
+							<p className="text-muted-foreground text-xs">
+								Ativado por padrão. Emitir o certificado geral
+								substitui os certificados por atividade da mesma
+								pessoa e tipo, e a emissão por atividade fica
+								bloqueada para quem já tem o geral. Desative
+								apenas se a instituição aceita documentos
+								sobrepostos.
+							</p>
+						</div>
 					</div>
+					{settings.overlapPolicy === "allow" ? (
+						<Alert className="border-warning/30 bg-warning/5 [&>svg]:text-warning">
+							<TriangleAlert />
+							<AlertTitle>Risco de uso indevido</AlertTitle>
+							<AlertDescription>
+								Com a sobreposição liberada, a mesma pessoa pode
+								baixar o certificado geral e os certificados por
+								atividade e somar as cargas por conta própria,
+								apresentando os documentos como se as horas não
+								se repetissem. O sistema não soma essas cargas e
+								a verificação pública mostra a relação entre
+								elas, mas cada PDF é um documento independente e
+								pode ser usado de má-fé. Mantenha a opção
+								ativada, a menos que a instituição aceite
+								documentos sobrepostos.
+							</AlertDescription>
+						</Alert>
+					) : null}
 				</div>
 			</Section>
 
