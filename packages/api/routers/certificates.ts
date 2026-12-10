@@ -3,6 +3,11 @@ import { randomUUID } from "node:crypto";
 
 import { db } from "@verific/drizzle";
 import {
+	certificateRequestMessageSchema,
+	certificateRequestReasonSchema,
+	certificateRequestStatusSchema,
+} from "@verific/drizzle/certificate-requests";
+import {
 	certificateSettingsSchema,
 	parseCertificateSettings,
 } from "@verific/drizzle/certificate-settings";
@@ -66,6 +71,11 @@ import { renderCertificatePdf } from "../certificates/pdf";
 import { maskCertificateName } from "../certificates/public";
 import { checkSelfIssueRateLimit } from "../certificates/rate-limit";
 import {
+	createCertificateReviewRequest,
+	listCertificateReviewRequests,
+	resolveCertificateReviewRequest,
+} from "../certificates/requests";
+import {
 	assertSealedSettingsUnchanged,
 	getCertificateSeal,
 	reopenCertificationSeal as reopenCertificationSealImpl,
@@ -85,6 +95,7 @@ import {
 import {
 	loadNotificationRecipients,
 	notifyCertificatesAvailable,
+	notifyCertificateRequestReceived,
 	notifyCertificatesReadyToIssue,
 	notifyMinimumWorkloadNotMet,
 } from "../notifications/triggers";
@@ -1052,6 +1063,78 @@ export const certificatesRouter = createTRPCRouter({
 				withoutEmail,
 				counts: plan.counts,
 			};
+		}),
+
+	/**
+	 * Pedido de revisão da própria carga. O pedido não mexe em nada: a
+	 * organização confere a presença e corrige no lugar certo.
+	 */
+	requestCertificateReview: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				reason: certificateRequestReasonSchema,
+				activityId: z.uuid().optional().nullable(),
+				message: certificateRequestMessageSchema.optional(),
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			const result = await createCertificateReviewRequest({
+				projectId: input.projectId,
+				userId: ctx.session.user.id,
+				reason: input.reason,
+				activityId: input.activityId,
+				message: input.message,
+			});
+			// Duplo clique não gera segundo aviso: o pedido é o mesmo e o
+			// e-mail é idempotente por pedido + organizador.
+			if (result.created) {
+				void notifyCertificateRequestReceived({
+					eventId: input.projectId,
+					requestId: result.requestId,
+				});
+			}
+			return result;
+		}),
+
+	listCertificateRequests: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				status: certificateRequestStatusSchema.default("open"),
+				page: z.number().int().min(1).default(1),
+				pageSize: z.number().int().min(1).max(50).default(20),
+			}),
+		)
+		.query(async ({ input, ctx }) => {
+			await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			return listCertificateReviewRequests(input);
+		}),
+
+	resolveCertificateRequest: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				requestId: z.uuid(),
+				status: z.enum(["resolved", "dismissed"]),
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			return resolveCertificateReviewRequest({
+				projectId: input.projectId,
+				requestId: input.requestId,
+				actorUserId: ctx.session.user.id,
+				status: input.status,
+			});
 		}),
 
 	getMyCertificates: protectedProcedure.query(async ({ ctx }) => {
