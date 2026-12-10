@@ -26,7 +26,7 @@ const archiver = archiverModule as unknown as (
 
 export interface CertificateExportFilter {
 	kind?: "participant" | "monitor" | "speaker";
-	scope?: "event" | "activity";
+	scope?: "event" | "activity" | "reception";
 	activityId?: string;
 	search?: string;
 }

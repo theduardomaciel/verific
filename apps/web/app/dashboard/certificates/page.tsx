@@ -69,6 +69,7 @@ const KIND_LABELS = {
 const SCOPE_LABELS = {
 	event: "Evento inteiro",
 	activity: "Por atividade",
+	reception: "Só recepção",
 } as const;
 
 type CandidateSort = NonNullable<
@@ -170,7 +171,9 @@ export default function CertificatesPage() {
 	const [kind, setKind] = useState<"participant" | "monitor" | "speaker">(
 		"participant",
 	);
-	const [scope, setScope] = useState<"event" | "activity">("event");
+	const [scope, setScope] = useState<"event" | "activity" | "reception">(
+		"event",
+	);
 	const [activityId, setActivityId] = useState<string>("");
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [search, setSearch] = useState("");
@@ -219,7 +222,7 @@ export default function CertificatesPage() {
 			sort: candidateSort,
 		},
 		{
-			enabled: scope === "event" || Boolean(activityId),
+			enabled: scope !== "activity" || Boolean(activityId),
 			refetchOnWindowFocus: false,
 			placeholderData: keepPreviousData,
 			// Trocar de aba/voltar não remonta o cálculo caro da prévia.
@@ -523,10 +526,6 @@ export default function CertificatesPage() {
 				activities: candidate.activities,
 				reception: candidate.reception,
 				workloadMinutes: totalMinutes,
-				overrides:
-					override.workloadMinutes !== undefined
-						? { workloadMinutes: override.workloadMinutes }
-						: {},
 			}),
 			notCounted: candidate.notCountedActivities,
 		});
