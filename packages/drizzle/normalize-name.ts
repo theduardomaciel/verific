@@ -1,10 +1,12 @@
 /**
  * Normalização de nomes exibidos (certificados, perfis, listas).
  *
- * Só corrige nomes escritos inteiramente em maiúsculas ou inteiramente em
- * minúsculas. Nomes já capitalizados de forma mista são preservados: a regra
+ * Corrige nomes escritos inteiramente em maiúsculas ou inteiramente em
+ * minúsculas, além de nomes dominados por maiúsculas (ex.: "Sóstenes DA
+ * SILVA"). Nomes já capitalizados de forma mista são preservados: a regra
  * existe para consertar "JOAO DA SILVA" / "joao da silva", não para adivinhar
- * a capitalização de "McDonald" ou "iPhone".
+ * a capitalização de "McDonald" ou "iPhone". Em nomes mistos, apenas as
+ * partículas no meio ("da", "do", "de"...) são minusculizadas.
  *
  * Client-safe: nenhum import de banco, Node ou Next.
  */
@@ -50,6 +52,36 @@ export function isAllLower(value: string): boolean {
 		letters.length > 0 &&
 		letters.every((char) => char === char.toLowerCase())
 	);
+}
+
+/** `true` quando há mais letras maiúsculas que minúsculas. */
+function isMostlyUpper(value: string): boolean {
+	let upper = 0;
+	let lower = 0;
+	for (const char of value) {
+		if (!/\p{L}/u.test(char)) continue;
+		const upperChar = char.toLocaleUpperCase("pt-BR");
+		const lowerChar = char.toLocaleLowerCase("pt-BR");
+		// Letras sem caixa (ex.: ideogramas) não contam para nenhum dos lados.
+		if (upperChar === lowerChar) continue;
+		if (char === upperChar) upper++;
+		else lower++;
+	}
+	return upper > 0 && upper > lower;
+}
+
+/** Minúsculiza partículas (da/do/de...) no meio de nomes já capitalizados. */
+function lowerMiddleParticles(value: string): string {
+	const words = value.split(" ");
+	if (words.length < 3) return value;
+	return words
+		.map((word, index) => {
+			if (index === 0 || index === words.length - 1) return word;
+			const lower = word.toLocaleLowerCase("pt-BR");
+			// Partículas de uma letra podem ser iniciais ("Yuri M A de A").
+			return lower.length > 1 && PARTICLES.has(lower) ? lower : word;
+		})
+		.join(" ");
 }
 
 function capitalize(value: string): string {
@@ -120,19 +152,23 @@ function normalizeHyphenated(
 
 /**
  * Devolve o nome com capitalização de título quando ele está inteiramente
- * em maiúsculas ou inteiramente em minúsculas. Caso contrário, devolve o
- * valor apenas com espaços normalizados.
+ * em maiúsculas, inteiramente em minúsculas ou tem maioria de letras
+ * maiúsculas. Caso contrário, devolve o valor apenas com espaços normalizados.
  *
  * Exemplos:
  * - "JOAO DA SILVA" → "Joao da Silva"
  * - "maria d'ávila" → "Maria D'Ávila"
  * - "ANA PAULA DE SOUZA III" → "Ana Paula de Souza III"
+ * - "Sóstenes DA SILVA AGOSTINHO JÚNIOR" → "Sóstenes da Silva Agostinho Júnior"
+ * - "Alan Lima Dos Santos" → "Alan Lima dos Santos"
  * - "João da Silva" → "João da Silva"
  */
 export function normalizeDisplayName(value: string): string {
 	const collapsed = collapseWhitespace(value);
 	if (!collapsed) return collapsed;
-	if (!isAllUpper(collapsed) && !isAllLower(collapsed)) return collapsed;
+	if (!isAllLower(collapsed) && !isMostlyUpper(collapsed)) {
+		return lowerMiddleParticles(collapsed);
+	}
 
 	const words = collapsed.split(" ");
 	return words

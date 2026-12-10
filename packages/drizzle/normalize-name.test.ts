@@ -17,6 +17,33 @@ describe("normalizeDisplayName", () => {
 		);
 	});
 
+	it("converte nomes dominados por maiúsculas para título", () => {
+		expect(normalizeDisplayName("Sóstenes DA SILVA AGOSTINHO JÚNIOR")).toBe(
+			"Sóstenes da Silva Agostinho Júnior",
+		);
+		expect(normalizeDisplayName("JOAO da SILVA")).toBe("Joao da Silva");
+	});
+
+	it("preserva nomes mistos com maioria de minúsculas", () => {
+		expect(normalizeDisplayName("Beatriz Da Silva Ataíde Lima Rêgo")).toBe(
+			"Beatriz da Silva Ataíde Lima Rêgo",
+		);
+		expect(
+			normalizeDisplayName("SECOMP - Semana de Computação IC - UFAL"),
+		).toBe("SECOMP - Semana de Computação IC - UFAL");
+	});
+
+	it("minusculiza partículas no meio de nomes mistos", () => {
+		expect(normalizeDisplayName("Alan Lima Dos Santos")).toBe(
+			"Alan Lima dos Santos",
+		);
+		expect(normalizeDisplayName("McDonald Da Silva")).toBe(
+			"McDonald da Silva",
+		);
+		// "A" no meio é inicial, não a partícula "a".
+		expect(normalizeDisplayName("Yuri M A de A")).toBe("Yuri M A de A");
+	});
+
 	it("preserva nomes já capitalizados corretamente", () => {
 		expect(normalizeDisplayName("João da Silva")).toBe("João da Silva");
 		expect(normalizeDisplayName("McDonald")).toBe("McDonald");
