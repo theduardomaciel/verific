@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import { keepPreviousData } from "@tanstack/react-query";
 import {
 	Ban,
 	Calculator,
@@ -22,15 +23,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-	Pagination,
-	PaginationContent,
-	PaginationEllipsis,
-	PaginationItem,
-	PaginationLink,
-	PaginationNext,
-	PaginationPrevious,
-} from "@/components/ui/pagination";
 import {
 	Select,
 	SelectContent,
@@ -57,12 +49,14 @@ import { CertificateGuideDialog } from "@/components/certificates/certificate-gu
 import { ReissueCertificateDialog } from "@/components/certificates/reissue-certificate-dialog";
 import { RevokeCertificateDialog } from "@/components/certificates/revoke-certificate-dialog";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
+import { TablePagination } from "@/components/dashboard/pagination";
 
 import { useDebounce } from "@/hooks/use-debounce";
 import { useDialogTarget } from "@/hooks/use-dialog-target";
 import { trpc } from "@/lib/trpc/react";
 
 const CANDIDATES_PAGE_SIZE = 10;
+const ISSUED_PAGE_SIZE = 10;
 
 const KIND_LABELS = {
 	participant: "Participante",
@@ -82,105 +76,12 @@ interface RowOverride {
 	activityTitle?: string;
 }
 
-type IssuedCertificate = NonNullable<RouterOutput["listCertificates"]>[number];
+type IssuedCertificate = NonNullable<
+	RouterOutput["listCertificates"]
+>["certificates"][number];
 type CertificateCandidate = NonNullable<
 	RouterOutput["getCertificateIssuancePreview"]
 >["candidates"][number];
-
-function candidatePageItems(currentPage: number, totalPages: number) {
-	const pages: Array<number | "ellipsis"> = [];
-
-	if (totalPages <= 7) {
-		for (let page = 1; page <= totalPages; page += 1) {
-			pages.push(page);
-		}
-		return pages;
-	}
-
-	pages.push(1);
-	if (currentPage > 4) pages.push("ellipsis");
-
-	for (
-		let page = Math.max(2, currentPage - 1);
-		page <= Math.min(totalPages - 1, currentPage + 1);
-		page += 1
-	) {
-		pages.push(page);
-	}
-
-	if (currentPage < totalPages - 3) pages.push("ellipsis");
-	pages.push(totalPages);
-
-	return pages;
-}
-
-function CandidatesPagination({
-	currentPage,
-	totalPages,
-	onPageChange,
-}: {
-	currentPage: number;
-	totalPages: number;
-	onPageChange: (page: number) => void;
-}) {
-	return (
-		<Pagination className="justify-start sm:justify-end">
-			<PaginationContent>
-				<PaginationItem>
-					<PaginationPrevious
-						href="#"
-						className={
-							currentPage <= 1
-								? "pointer-events-none opacity-50"
-								: ""
-						}
-						onClick={(event) => {
-							event.preventDefault();
-							if (currentPage > 1) onPageChange(currentPage - 1);
-						}}
-					/>
-				</PaginationItem>
-				{candidatePageItems(currentPage, totalPages).map((page) =>
-					page === "ellipsis" ? (
-						<PaginationItem key={`ellipsis-${page}`}>
-							<PaginationEllipsis />
-						</PaginationItem>
-					) : (
-						<PaginationItem key={page}>
-							<PaginationLink
-								href="#"
-								isActive={page === currentPage}
-								onClick={(event) => {
-									event.preventDefault();
-									if (page !== currentPage)
-										onPageChange(page);
-								}}
-							>
-								{page}
-							</PaginationLink>
-						</PaginationItem>
-					),
-				)}
-				<PaginationItem>
-					<PaginationNext
-						href="#"
-						className={
-							currentPage >= totalPages
-								? "pointer-events-none opacity-50"
-								: ""
-						}
-						onClick={(event) => {
-							event.preventDefault();
-							if (currentPage < totalPages) {
-								onPageChange(currentPage + 1);
-							}
-						}}
-					/>
-				</PaginationItem>
-			</PaginationContent>
-		</Pagination>
-	);
-}
 
 function PreviewTableSkeleton() {
 	return (
@@ -260,11 +161,16 @@ export default function CertificatesPage() {
 	const [overrides, setOverrides] = useState<Record<string, RowOverride>>({});
 	const [showOnlyOverflow, setShowOnlyOverflow] = useState(false);
 	const [candidatePage, setCandidatePage] = useState(1);
+	const [issuedPage, setIssuedPage] = useState(1);
+	const [selectionMeta, setSelectionMeta] = useState<
+		Record<string, { overlapActivityCount: number }>
+	>({});
+	const [selectingAll, setSelectingAll] = useState(false);
 	const [acknowledgeSupersede, setAcknowledgeSupersede] = useState(false);
 
-	// Debounce da busca para não refiltrar a lista a cada tecla.
-	const debouncedSearch = useDebounce(search, 300);
-	// Sincroniza o reset da página na renderização (sem cascata de efeito).
+	// Busca com debounce: a query só muda depois que a digitação para.
+	const debouncedSearch = useDebounce(search, 350);
+	// Reset da página na renderização evita pedir uma página fora do intervalo.
 	const [paginationKey, setPaginationKey] = useState({
 		search: debouncedSearch,
 		showOnlyOverflow,
@@ -277,6 +183,7 @@ export default function CertificatesPage() {
 		setCandidatePage(1);
 	}
 	const isSearching = search !== debouncedSearch;
+
 	const reissueDialog = useDialogTarget<IssuedCertificate>();
 	const revokeDialog = useDialogTarget<IssuedCertificate>();
 	const breakdownDialog = useDialogTarget<CertificateBreakdownTarget>();
@@ -289,22 +196,40 @@ export default function CertificatesPage() {
 			kind,
 			scope,
 			activityId: scope === "activity" ? activityId : null,
+			query: debouncedSearch || undefined,
+			page: candidatePage,
+			pageSize: CANDIDATES_PAGE_SIZE,
+			onlyOverflow: showOnlyOverflow,
 		},
 		{
 			enabled: scope === "event" || Boolean(activityId),
 			refetchOnWindowFocus: false,
+			placeholderData: keepPreviousData,
+			// Trocar de aba/voltar não remonta o cálculo caro da prévia.
+			staleTime: 30 * 1000,
 		},
 	);
-	const issued = trpc.listCertificates.useQuery({
-		projectId,
-		kind,
-		scope,
-		activityId: scope === "activity" ? activityId || undefined : undefined,
-	});
+	const issued = trpc.listCertificates.useQuery(
+		{
+			projectId,
+			kind,
+			scope,
+			activityId:
+				scope === "activity" ? activityId || undefined : undefined,
+			page: issuedPage,
+			pageSize: ISSUED_PAGE_SIZE,
+		},
+		{
+			refetchOnWindowFocus: false,
+			placeholderData: keepPreviousData,
+			staleTime: 30 * 1000,
+		},
+	);
 
 	const issue = trpc.issueCertificates.useMutation({
 		onSuccess: async (result) => {
 			setSelected(new Set());
+			setSelectionMeta({});
 			setOverrides({});
 			setAcknowledgeSupersede(false);
 			await Promise.all([
@@ -414,65 +339,42 @@ export default function CertificatesPage() {
 		}
 	}
 
-	const candidates = useMemo(() => {
-		const all = preview.data?.candidates ?? [];
-		const query = debouncedSearch.trim().toLowerCase();
-		return all.filter((candidate) => {
-			if (showOnlyOverflow && !candidate.hasOverflow) {
-				return false;
-			}
-			if (!query) return true;
-			return (
-				candidate.holderName.toLowerCase().includes(query) ||
-				(candidate.activityTitle ?? "").toLowerCase().includes(query) ||
-				candidate.roleLabel.toLowerCase().includes(query)
-			);
-		});
-	}, [preview.data, debouncedSearch, showOnlyOverflow]);
-
-	const candidatePageCount = Math.max(
-		1,
-		Math.ceil(candidates.length / CANDIDATES_PAGE_SIZE),
-	);
-	const currentCandidatePage = Math.min(candidatePage, candidatePageCount);
-	const pagedRows = useMemo(() => {
-		const start = (currentCandidatePage - 1) * CANDIDATES_PAGE_SIZE;
-		return candidates.slice(start, start + CANDIDATES_PAGE_SIZE);
-	}, [candidates, currentCandidatePage]);
+	const candidates = preview.data?.candidates ?? [];
+	const totalCandidates = preview.data?.total ?? 0;
+	const candidatePageCount = preview.data?.pageCount ?? 1;
+	const currentCandidatePage = preview.data?.page ?? candidatePage;
 	const showingStart =
-		candidates.length > 0
+		totalCandidates > 0
 			? (currentCandidatePage - 1) * CANDIDATES_PAGE_SIZE + 1
 			: 0;
 	const showingEnd = Math.min(
 		currentCandidatePage * CANDIDATES_PAGE_SIZE,
-		candidates.length,
+		totalCandidates,
+	);
+
+	const issuedTotal = issued.data?.total ?? 0;
+	const issuedCurrentPage = issued.data?.page ?? issuedPage;
+	const issuedShowingStart =
+		issuedTotal > 0 ? (issuedCurrentPage - 1) * ISSUED_PAGE_SIZE + 1 : 0;
+	const issuedShowingEnd = Math.min(
+		issuedCurrentPage * ISSUED_PAGE_SIZE,
+		issuedTotal,
 	);
 
 	const eligible = useMemo(
 		() => candidates.filter((candidate) => candidate.eligible),
 		[candidates],
 	);
-	const overflowCount = useMemo(
-		() => candidates.filter((candidate) => candidate.hasOverflow).length,
-		[candidates],
-	);
-	const selectedEligible = useMemo(
-		() =>
-			eligible.filter((candidate) => selected.has(candidate.userId))
-				.length,
-		[eligible, selected],
-	);
+	const selectedEligible = selected.size;
 	const overlapPolicy = settings.data?.settings.overlapPolicy ?? "allow";
 	const supersedeCount = useMemo(() => {
 		if (overlapPolicy !== "block" || scope !== "event") return 0;
-		return eligible.reduce(
-			(total, candidate) =>
-				selected.has(candidate.userId)
-					? total + candidate.overlap.activityCertificateIds.length
-					: total,
+		return [...selected].reduce(
+			(total, userId) =>
+				total + (selectionMeta[userId]?.overlapActivityCount ?? 0),
 			0,
 		);
-	}, [eligible, overlapPolicy, scope, selected]);
+	}, [overlapPolicy, scope, selected, selectionMeta]);
 	const requiresSupersedeAcknowledgement = supersedeCount > 0;
 	const canIssue =
 		selectedEligible > 0 &&
@@ -484,6 +386,83 @@ export default function CertificatesPage() {
 
 	const allowedActivityIds =
 		settings.data?.settings.perActivityParticipantActivityIds ?? [];
+
+	function setCandidateSelected(
+		userId: string,
+		checked: boolean,
+		overlapActivityCount: number,
+	) {
+		setSelected((current) => {
+			const next = new Set(current);
+			if (checked) next.add(userId);
+			else next.delete(userId);
+			return next;
+		});
+		setSelectionMeta((current) => {
+			const next = { ...current };
+			if (checked) {
+				next[userId] = { overlapActivityCount };
+			} else {
+				delete next[userId];
+			}
+			return next;
+		});
+	}
+
+	function selectPageEligible() {
+		setSelected((current) => {
+			const next = new Set(current);
+			for (const candidate of eligible) next.add(candidate.userId);
+			return next;
+		});
+		setSelectionMeta((current) => {
+			const next = { ...current };
+			for (const candidate of eligible) {
+				next[candidate.userId] = {
+					overlapActivityCount:
+						candidate.overlap.activityCertificateIds.length,
+				};
+			}
+			return next;
+		});
+	}
+
+	function clearSelection() {
+		setSelected(new Set());
+		setSelectionMeta({});
+	}
+
+	async function selectAllEligible() {
+		if (selectingAll || !preview.data?.eligibleTotal) return;
+
+		setSelectingAll(true);
+		try {
+			const rows = await utils.listCertificateEligibleUsers.fetch({
+				projectId,
+				kind,
+				scope,
+				activityId: scope === "activity" ? activityId : null,
+				query: debouncedSearch || undefined,
+			});
+			setSelected(new Set(rows.map((row) => row.userId)));
+			setSelectionMeta(
+				Object.fromEntries(
+					rows.map((row) => [
+						row.userId,
+						{ overlapActivityCount: row.overlapActivityCount },
+					]),
+				),
+			);
+		} catch (error) {
+			toast.error(
+				error instanceof Error
+					? error.message
+					: "Não foi possível selecionar os elegíveis.",
+			);
+		} finally {
+			setSelectingAll(false);
+		}
+	}
 
 	function openCandidateBreakdown(
 		candidate: CertificateCandidate,
@@ -602,8 +581,10 @@ export default function CertificatesPage() {
 								onValueChange={(value) => {
 									setKind(value as typeof kind);
 									setSelected(new Set());
+									setSelectionMeta({});
 									setOverrides({});
 									setCandidatePage(1);
+									setIssuedPage(1);
 									setAcknowledgeSupersede(false);
 								}}
 							>
@@ -634,8 +615,10 @@ export default function CertificatesPage() {
 								onValueChange={(value) => {
 									setScope(value as typeof scope);
 									setSelected(new Set());
+									setSelectionMeta({});
 									setOverrides({});
 									setCandidatePage(1);
+									setIssuedPage(1);
 									setAcknowledgeSupersede(false);
 								}}
 							>
@@ -673,8 +656,10 @@ export default function CertificatesPage() {
 										value === "__none" ? "" : value,
 									);
 									setSelected(new Set());
+									setSelectionMeta({});
 									setOverrides({});
 									setCandidatePage(1);
+									setIssuedPage(1);
 								}}
 							>
 								<SelectTrigger
@@ -721,7 +706,7 @@ export default function CertificatesPage() {
 						Emitidos
 						{issued.data ? (
 							<span className="text-muted-foreground text-xs tabular-nums">
-								({issued.data.length})
+								({issued.data.total})
 							</span>
 						) : null}
 						{issued.isFetching ? (
@@ -751,15 +736,13 @@ export default function CertificatesPage() {
 									<input
 										type="checkbox"
 										checked={showOnlyOverflow}
-										onChange={(event) => {
+										onChange={(event) =>
 											setShowOnlyOverflow(
 												event.target.checked,
-											);
-											setCandidatePage(1);
-										}}
+											)
+										}
 									/>
-									Somente com estouro de texto (
-									{overflowCount})
+									Somente com estouro de texto
 								</label>
 								{isSearching ||
 								(preview.isFetching && !preview.isPending) ? (
@@ -807,26 +790,32 @@ export default function CertificatesPage() {
 										<Button
 											variant="outline"
 											size="sm"
-											onClick={() =>
-												setSelected(
-													new Set(
-														eligible.map(
-															(candidate) =>
-																candidate.userId,
-														),
-													),
-												)
-											}
+											onClick={selectPageEligible}
 										>
-											Selecionar elegíveis (
-											{eligible.length})
+											Selecionar página ({eligible.length}
+											)
 										</Button>
 										<Button
 											variant="outline"
 											size="sm"
-											onClick={() =>
-												setSelected(new Set())
+											disabled={
+												selectingAll ||
+												!preview.data?.eligibleTotal
 											}
+											onClick={() =>
+												void selectAllEligible()
+											}
+										>
+											{selectingAll ? (
+												<Loader2 className="animate-spin" />
+											) : null}
+											Selecionar todos (
+											{preview.data?.eligibleTotal ?? 0})
+										</Button>
+										<Button
+											variant="outline"
+											size="sm"
+											onClick={clearSelection}
 										>
 											Limpar
 										</Button>
@@ -841,22 +830,20 @@ export default function CertificatesPage() {
 														scope === "activity"
 															? activityId
 															: null,
-													rows: eligible
-														.filter((candidate) =>
-															selected.has(
-																candidate.userId,
-															),
-														)
-														.map((candidate) => {
+													rows: [...selected].map(
+														(userId) => {
 															const override =
 																overrides[
 																	keyFor(
-																		candidate.userId,
-																		candidate.activityId,
+																		userId,
+																		scope ===
+																			"activity"
+																			? activityId
+																			: null,
 																	)
 																];
 															return {
-																userId: candidate.userId,
+																userId,
 																...(override?.holderName
 																	? {
 																			holderName:
@@ -883,7 +870,8 @@ export default function CertificatesPage() {
 																		}
 																	: {}),
 															};
-														}),
+														},
+													),
 												})
 											}
 										>
@@ -939,7 +927,7 @@ export default function CertificatesPage() {
 												</tr>
 											</thead>
 											<tbody>
-												{pagedRows.map((candidate) => {
+												{candidates.map((candidate) => {
 													const key = keyFor(
 														candidate.userId,
 														candidate.activityId,
@@ -968,28 +956,18 @@ export default function CertificatesPage() {
 																	)}
 																	onChange={(
 																		event,
-																	) => {
-																		const next =
-																			new Set(
-																				selected,
-																			);
-																		if (
+																	) =>
+																		setCandidateSelected(
+																			candidate.userId,
 																			event
 																				.target
-																				.checked
-																		) {
-																			next.add(
-																				candidate.userId,
-																			);
-																		} else {
-																			next.delete(
-																				candidate.userId,
-																			);
-																		}
-																		setSelected(
-																			next,
-																		);
-																	}}
+																				.checked,
+																			candidate
+																				.overlap
+																				.activityCertificateIds
+																				.length,
+																		)
+																	}
 																/>
 															</td>
 															<td className="p-3">
@@ -1258,7 +1236,7 @@ export default function CertificatesPage() {
 														</tr>
 													);
 												})}
-												{candidates.length === 0 ? (
+												{totalCandidates === 0 ? (
 													<tr>
 														<td
 															colSpan={5}
@@ -1273,22 +1251,23 @@ export default function CertificatesPage() {
 											</tbody>
 										</table>
 									</div>
-									{candidates.length > 0 ? (
+									{totalCandidates > 0 ? (
 										<div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
 											<p className="text-muted-foreground text-sm">
 												Mostrando {showingStart}–
 												{showingEnd} de{" "}
-												{candidates.length} resultado
-												{candidates.length === 1
+												{totalCandidates} resultado
+												{totalCandidates === 1
 													? ""
 													: "s"}
 											</p>
-											<CandidatesPagination
+											<TablePagination
 												currentPage={
 													currentCandidatePage
 												}
 												totalPages={candidatePageCount}
 												onPageChange={setCandidatePage}
+												disabled={preview.isFetching}
 											/>
 										</div>
 									) : null}
@@ -1319,21 +1298,23 @@ export default function CertificatesPage() {
 									</Button>
 								</div>
 							) : (
-								<Table className="[&_td]:px-4 [&_td]:py-3 [&_th]:px-4">
-									<TableHeader className="bg-muted/50">
-										<TableRow>
-											<TableHead>Nome</TableHead>
-											<TableHead>Tipo</TableHead>
-											<TableHead>Carga</TableHead>
-											<TableHead>Código</TableHead>
-											<TableHead className="text-right">
-												Ações
-											</TableHead>
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{(issued.data ?? []).map(
-											(certificate) => (
+								<>
+									<Table className="[&_td]:px-4 [&_td]:py-3 [&_th]:px-4">
+										<TableHeader className="bg-muted/50">
+											<TableRow>
+												<TableHead>Nome</TableHead>
+												<TableHead>Tipo</TableHead>
+												<TableHead>Carga</TableHead>
+												<TableHead>Código</TableHead>
+												<TableHead className="text-right">
+													Ações
+												</TableHead>
+											</TableRow>
+										</TableHeader>
+										<TableBody>
+											{(
+												issued.data?.certificates ?? []
+											).map((certificate) => (
 												<TableRow key={certificate.id}>
 													<TableCell className="font-medium">
 														{
@@ -1416,22 +1397,41 @@ export default function CertificatesPage() {
 														</div>
 													</TableCell>
 												</TableRow>
-											),
-										)}
-										{issued.data &&
-										issued.data.length === 0 ? (
-											<TableRow>
-												<TableCell
-													colSpan={5}
-													className="text-muted-foreground py-8 text-center"
-												>
-													Nenhum certificado emitido
-													com os filtros atuais.
-												</TableCell>
-											</TableRow>
-										) : null}
-									</TableBody>
-								</Table>
+											))}
+											{issued.data &&
+											issuedTotal === 0 ? (
+												<TableRow>
+													<TableCell
+														colSpan={5}
+														className="text-muted-foreground py-8 text-center"
+													>
+														Nenhum certificado
+														emitido com os filtros
+														atuais.
+													</TableCell>
+												</TableRow>
+											) : null}
+										</TableBody>
+									</Table>
+									{issued.data && issuedTotal > 0 ? (
+										<div className="flex flex-col items-center justify-between gap-3 border-t px-4 py-3 sm:flex-row">
+											<p className="text-muted-foreground text-sm">
+												Mostrando {issuedShowingStart}–
+												{issuedShowingEnd} de{" "}
+												{issuedTotal} certificado
+												{issuedTotal === 1 ? "" : "s"}
+											</p>
+											<TablePagination
+												currentPage={issuedCurrentPage}
+												totalPages={
+													issued.data.pageCount
+												}
+												onPageChange={setIssuedPage}
+												disabled={issued.isFetching}
+											/>
+										</div>
+									) : null}
+								</>
 							)}
 						</CardContent>
 					</Card>

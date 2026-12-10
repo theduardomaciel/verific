@@ -13,6 +13,119 @@ import {
 	PaginationPrevious,
 } from "@/components/ui/pagination";
 
+import { cn } from "@/lib/utils";
+
+function pageItems(currentPage: number, totalPages: number) {
+	const pages: Array<number | "ellipsis"> = [];
+
+	if (totalPages <= 7) {
+		for (let page = 1; page <= totalPages; page += 1) {
+			pages.push(page);
+		}
+		return pages;
+	}
+
+	pages.push(1);
+	if (currentPage > 4) pages.push("ellipsis");
+
+	for (
+		let page = Math.max(2, currentPage - 1);
+		page <= Math.min(totalPages - 1, currentPage + 1);
+		page += 1
+	) {
+		pages.push(page);
+	}
+
+	if (currentPage < totalPages - 3) pages.push("ellipsis");
+	pages.push(totalPages);
+
+	return pages;
+}
+
+interface TablePaginationProps {
+	currentPage: number;
+	totalPages: number;
+	onPageChange: (page: number) => void;
+	disabled?: boolean;
+	className?: string;
+}
+
+/**
+ * Paginação em memória/estado local: recebe a página atual e devolve a
+ * escolhida. Para listas paginadas pela URL, use `DashboardPagination`.
+ */
+export function TablePagination({
+	currentPage,
+	totalPages,
+	onPageChange,
+	disabled = false,
+	className,
+}: TablePaginationProps) {
+	const isFirstPage = currentPage <= 1;
+	const isLastPage = currentPage >= totalPages;
+	const linkClassName = (inactive: boolean) =>
+		disabled || inactive ? "pointer-events-none opacity-50" : "";
+
+	return (
+		<Pagination className={cn("justify-center", className)}>
+			<PaginationContent>
+				<PaginationItem>
+					<PaginationPrevious
+						href="#"
+						aria-disabled={disabled || isFirstPage}
+						className={linkClassName(isFirstPage)}
+						onClick={(event) => {
+							event.preventDefault();
+							if (!disabled && !isFirstPage) {
+								onPageChange(currentPage - 1);
+							}
+						}}
+					/>
+				</PaginationItem>
+
+				{pageItems(currentPage, totalPages).map((page, index) =>
+					page === "ellipsis" ? (
+						<PaginationItem key={`ellipsis-${index}`}>
+							<PaginationEllipsis />
+						</PaginationItem>
+					) : (
+						<PaginationItem key={page}>
+							<PaginationLink
+								href="#"
+								isActive={page === currentPage}
+								aria-disabled={disabled}
+								className={linkClassName(page === currentPage)}
+								onClick={(event) => {
+									event.preventDefault();
+									if (!disabled && page !== currentPage) {
+										onPageChange(page);
+									}
+								}}
+							>
+								{page}
+							</PaginationLink>
+						</PaginationItem>
+					),
+				)}
+
+				<PaginationItem>
+					<PaginationNext
+						href="#"
+						aria-disabled={disabled || isLastPage}
+						className={linkClassName(isLastPage)}
+						onClick={(event) => {
+							event.preventDefault();
+							if (!disabled && !isLastPage) {
+								onPageChange(currentPage + 1);
+							}
+						}}
+					/>
+				</PaginationItem>
+			</PaginationContent>
+		</Pagination>
+	);
+}
+
 interface DashboardPaginationProps {
 	currentPage: number;
 	totalPages: number;
@@ -27,121 +140,22 @@ export function DashboardPagination({
 	const router = useRouter();
 	const searchParams = useSearchParams();
 
-	// Cria uma nova instância de URLSearchParams e atualiza a URL
-	const createQueryString = useCallback(
-		(name: string, value: string) => {
-			const params = new URLSearchParams(searchParams.toString());
-			params.set(name, value);
+	const goToPage = useCallback(
+		(page: number) => {
+			if (page < 1 || page > totalPages) return;
 
-			return params.toString();
+			const params = new URLSearchParams(searchParams.toString());
+			params.set("page", page.toString());
+			router.push(`/dashboard/${prefix}?${params.toString()}`);
 		},
-		[searchParams],
+		[prefix, router, searchParams, totalPages],
 	);
 
-	// Navega para uma página específica
-	const goToPage = (page: number) => {
-		if (page < 1 || page > totalPages) return;
-
-		const queryString = createQueryString("page", page.toString());
-		router.push(`/dashboard/${prefix}?${queryString}`);
-	};
-
-	// Gera os números de página para exibição
-	const getPageNumbers = () => {
-		const pages = [];
-		const totalPageCount = totalPages;
-
-		// Sempre mostra a primeira página
-		pages.push(1);
-
-		// Mostra elipses se necessário
-		if (currentPage > 4) {
-			pages.push("ellipsis");
-		}
-
-		// Mostra páginas ao redor da página atual
-		for (
-			let i = Math.max(2, currentPage - 1);
-			i <= Math.min(totalPageCount - 1, currentPage + 1);
-			i++
-		) {
-			pages.push(i);
-		}
-
-		// Mostra elipses se necessário
-		if (currentPage < totalPageCount - 3) {
-			pages.push("ellipsis");
-		}
-
-		// Sempre mostra a última página
-		if (totalPageCount > 1) {
-			pages.push(totalPageCount);
-		}
-
-		return pages;
-	};
-
 	return (
-		<Pagination>
-			<PaginationContent>
-				<PaginationItem>
-					<PaginationPrevious
-						href="#"
-						onClick={(e) => {
-							e.preventDefault();
-							goToPage(currentPage - 1);
-						}}
-						className={
-							currentPage <= 1
-								? "pointer-events-none opacity-50"
-								: ""
-						}
-					/>
-				</PaginationItem>
-
-				{getPageNumbers().map((page, __) =>
-					page === "ellipsis" ? (
-						<PaginationItem key={`ellipsis-${page}`}>
-							<PaginationEllipsis />
-						</PaginationItem>
-					) : (
-						<PaginationItem key={page}>
-							<PaginationLink
-								href="#"
-								isActive={currentPage === page}
-								className={
-									currentPage === page
-										? "pointer-events-none opacity-50"
-										: ""
-								}
-								onClick={(e) => {
-									if (currentPage !== page) {
-										e.preventDefault();
-										goToPage(page as number);
-									}
-								}}
-							>
-								{page}
-							</PaginationLink>
-						</PaginationItem>
-					),
-				)}
-
-				<PaginationItem>
-					<PaginationNext
-						href="#"
-						onClick={(e) => {
-							e.preventDefault();
-							goToPage(currentPage + 1);
-						}}
-						className={
-							currentPage >= totalPages
-								? "pointer-events-none opacity-50"
-								: ""
-						}
-					/>
-				</PaginationItem>
-			</PaginationContent>
-		</Pagination>
+		<TablePagination
+			currentPage={currentPage}
+			totalPages={totalPages}
+			onPageChange={goToPage}
+		/>
 	);
 }
