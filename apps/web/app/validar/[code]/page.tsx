@@ -193,26 +193,39 @@ export default async function ValidateResultPage({
 					result.workload.officialCertificateCode ? (
 						<Alert className="border-warning/30 bg-warning/5 [&>svg]:text-warning">
 							<AlertTriangle />
-							<AlertTitle>Não some as cargas horárias</AlertTitle>
-							<AlertDescription>
+							<AlertTitle className="font-bold">
+								Não some as cargas horárias
+							</AlertTitle>
+							<AlertDescription className="block">
 								Este documento comprova{" "}
-								{formatWorkloadMinutes(result.workloadMinutes)}
-								{result.activityTitle
-									? ` da atividade “${result.activityTitle}”`
-									: ""}
+								<strong>
+									{formatWorkloadMinutes(
+										result.workloadMinutes,
+									)}
+								</strong>{" "}
+								{` `}
+								{result.activityTitle ? (
+									<>
+										da atividade “
+										<i>{result.activityTitle}</i> ”
+									</>
+								) : (
+									""
+								)}
 								, já incluídas nas{" "}
-								{formatWorkloadMinutes(
-									result.workload.officialMinutes,
-								)}{" "}
+								<strong>
+									{formatWorkloadMinutes(
+										result.workload.officialMinutes,
+									)}
+								</strong>{" "}
 								do certificado geral do evento. A mesma carga
-								aparece nos dois documentos.{" "}
+								aparece nos dois documentos. <br />
 								<Link
 									className="text-primary underline"
 									href={`/validar/${result.workload.officialCertificateCode}`}
 								>
 									Ver certificado geral
 								</Link>
-								.
 							</AlertDescription>
 						</Alert>
 					) : null}

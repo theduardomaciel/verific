@@ -681,12 +681,11 @@ function CertificateSettingsForm({
 								para a mesma pessoa
 							</Label>
 							<p className="text-muted-foreground text-xs">
-								Ativado por padrão. Emitir o certificado geral
-								substitui os certificados por atividade da mesma
-								pessoa e tipo, e a emissão por atividade fica
-								bloqueada para quem já tem o geral. Desative
-								apenas se a instituição aceita documentos
-								sobrepostos.
+								Emitir o certificado geral substitui os
+								certificados por atividade da mesma pessoa e
+								tipo, e a emissão por atividade fica bloqueada
+								para quem já tem o geral. Desative apenas se a
+								instituição aceita documentos sobrepostos.
 							</p>
 						</div>
 					</div>
@@ -699,12 +698,12 @@ function CertificateSettingsForm({
 								baixar o certificado geral e os certificados por
 								atividade e somar as cargas por conta própria,
 								apresentando os documentos como se as horas não
-								se repetissem. O sistema não soma essas cargas e
-								a verificação pública mostra a relação entre
-								elas, mas cada PDF é um documento independente e
-								pode ser usado de má-fé. Mantenha a opção
-								ativada, a menos que a instituição aceite
-								documentos sobrepostos.
+								se repetissem. <br /> O sistema não soma essas
+								cargas e a verificação pública mostra a relação
+								entre elas, mas cada PDF é um documento
+								independente e pode ser usado de má-fé. Mantenha
+								a opção ativada, a menos que a instituição
+								aceite documentos sobrepostos.
 							</AlertDescription>
 						</Alert>
 					) : null}
