@@ -1,24 +1,66 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 
 import { LoaderCircle, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
+const CODE_LENGTH = 12;
+const FORMATTED_CODE_LENGTH = CODE_LENGTH + 2;
+
+function normalizeCode(value: string) {
+	return value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function formatCode(value: string) {
+	return normalizeCode(value)
+		.slice(0, CODE_LENGTH)
+		.replace(/(.{4})(?=.)/g, "$1-");
+}
+
+/** Posição do cursor contando só os caracteres, ignorando os hífens. */
+function caretForDigitPosition(digits: number) {
+	if (digits <= 0) return 0;
+	return Math.min(
+		digits + Math.floor((digits - 1) / 4),
+		FORMATTED_CODE_LENGTH,
+	);
+}
+
 export function ValidateCodeForm() {
 	const router = useRouter();
+	const inputRef = useRef<HTMLInputElement>(null);
 	const [code, setCode] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
 
+	function handleCodeChange(event: React.ChangeEvent<HTMLInputElement>) {
+		const input = event.target;
+		const caret = input.selectionStart ?? input.value.length;
+		const digitsBeforeCaret = normalizeCode(
+			input.value.slice(0, caret),
+		).length;
+		const formatted = formatCode(input.value);
+		setCode(formatted);
+
+		// Reposiciona o cursor depois que o React aplica o valor formatado,
+		// senão editar no meio do código manda o cursor para o fim.
+		requestAnimationFrame(() => {
+			const element = inputRef.current;
+			if (!element) return;
+			const position = caretForDigitPosition(digitsBeforeCaret);
+			element.setSelectionRange(position, position);
+		});
+	}
+
 	function submit(event: React.FormEvent) {
 		event.preventDefault();
 		if (isPending) return;
-		const normalized = code.toUpperCase().replace(/[^A-Z0-9]/g, "");
-		if (normalized.length !== 12) {
+		const normalized = normalizeCode(code);
+		if (normalized.length !== CODE_LENGTH) {
 			setError("Digite o código de 12 caracteres do certificado.");
 			return;
 		}
@@ -39,9 +81,11 @@ export function ValidateCodeForm() {
 			</label>
 			<div className="flex flex-col gap-2 sm:flex-row">
 				<Input
+					ref={inputRef}
 					id="certificate-code"
 					value={code}
-					onChange={(event) => setCode(event.target.value)}
+					onChange={handleCodeChange}
+					maxLength={FORMATTED_CODE_LENGTH}
 					placeholder="ABCD-EFGH-JKLM"
 					autoComplete="off"
 					autoCapitalize="characters"
