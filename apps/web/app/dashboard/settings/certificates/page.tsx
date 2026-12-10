@@ -68,8 +68,9 @@ function Section({
 				) : null}
 			</CardHeader>
 			<CardContent>
-				{/* `fieldset` desabilita inputs, selects e os botões do Radix;
-				    o servidor recusa a mudança de qualquer forma. */}
+				{/* O `fieldset` desabilita os campos nativos (input, textarea);
+				    os controles do Radix (Select, Switch) leem apenas a própria
+				    prop `disabled`, por isso ela é passada em cada um abaixo. */}
 				<fieldset
 					disabled={sealed}
 					className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0"
@@ -315,6 +316,7 @@ function CertificateSettingsForm({
 					}
 				>
 					<Select
+						disabled={sealed}
 						value={settings.issuance.mode}
 						onValueChange={(mode) =>
 							setSettings((current) => ({
@@ -441,6 +443,7 @@ function CertificateSettingsForm({
 			>
 				<div className="flex items-start gap-3">
 					<Switch
+						disabled={sealed}
 						id="reception-requires-activity"
 						checked={settings.reception.requiresActivity}
 						onCheckedChange={(checked) =>
@@ -461,6 +464,7 @@ function CertificateSettingsForm({
 
 				<Field label="Modo">
 					<Select
+						disabled={sealed}
 						value={settings.reception.mode}
 						onValueChange={(value) =>
 							updateReception(
@@ -615,6 +619,7 @@ function CertificateSettingsForm({
 			>
 				<div className="flex items-center gap-3">
 					<Switch
+						disabled={sealed}
 						checked={settings.minimumWorkload.enabled}
 						onCheckedChange={(checked) =>
 							updateMinimum("enabled", checked)
@@ -646,6 +651,7 @@ function CertificateSettingsForm({
 						</Field>
 						<div className="flex items-center gap-3">
 							<Switch
+								disabled={sealed}
 								checked={settings.minimumWorkload.notify}
 								onCheckedChange={(checked) =>
 									updateMinimum("notify", checked)
@@ -763,6 +769,7 @@ function CertificateSettingsForm({
 				<div className="grid gap-4 sm:grid-cols-2">
 					<Field label="Palestrantes">
 						<Select
+							disabled={sealed}
 							value={settings.speakerMode}
 							onValueChange={(value) =>
 								update(
@@ -786,6 +793,7 @@ function CertificateSettingsForm({
 					</Field>
 					<Field label="Monitores">
 						<Select
+							disabled={sealed}
 							value={settings.monitorMode}
 							onValueChange={(value) =>
 								update(
@@ -854,6 +862,7 @@ function CertificateSettingsForm({
 				<div className="flex flex-col gap-3 rounded-md border p-3">
 					<div className="flex items-start gap-3">
 						<Switch
+							disabled={sealed}
 							id="overlap-policy"
 							checked={settings.overlapPolicy === "block"}
 							onCheckedChange={(checked) =>
