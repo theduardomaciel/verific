@@ -147,7 +147,7 @@
 	@media (width >=56rem
 
 		/* 1024px */) {
-		padding-inline: calc((100% - 48rem) / 2);
+		padding-inline: calc((100% - 52rem) / 2);
 	}
 
 	@media (width >=64rem
@@ -225,4 +225,25 @@
 	html {
 		@apply scroll-smooth;
 	}
+}
+
+/* Chips de campo nos editores: peso médio, mas acompanham o negrito do texto. */
+.placeholder-chip {
+	font-weight: 500;
+}
+
+:is(b, strong) .placeholder-chip {
+	font-weight: 700;
+}
+
+:is(u, ins) .placeholder-chip {
+	text-decoration-line: underline;
+}
+
+:is(s, strike, del) .placeholder-chip {
+	text-decoration-line: line-through;
+}
+
+:is(u, ins):is(s, strike, del) .placeholder-chip {
+	text-decoration-line: underline line-through;
 }

@@ -436,8 +436,7 @@ function MutateSpeakerForm({
 						<FormControl>
 							<ImageUploader
 								label="Foto do palestrante"
-								hint="PNG/JPG/WebP/SVG até 512px"
-								aspect="aspect-square max-h-48"
+								aspect="aspect-square w-48 max-w-full"
 								shape="circle"
 								fit="cover"
 								purpose="speaker"

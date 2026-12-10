@@ -18,6 +18,7 @@ import { slugify } from "@verific/drizzle/slug";
 import { eventThemeSchema } from "@verific/drizzle/theme";
 import { z } from "@verific/zod";
 
+import { recordEvent } from "../lib/event-log";
 import { deleteReplacedImages } from "../lib/image-cleanup";
 import {
 	getProjectAccess,
@@ -43,7 +44,6 @@ export const updateProjectSchema = z.object({
 	latitude: z.number().optional(),
 	longitude: z.number().optional(),
 	isRegistrationEnabled: z.boolean().optional(),
-	isArchived: z.boolean().optional(),
 	logoUrl: z.string().optional(),
 	logoDarkUrl: z.string().optional().nullable(),
 	largeLogoUrl: z.string().optional().nullable(),
@@ -100,7 +100,15 @@ const PROJECT_IMAGE_COLUMNS = [
 ] as const;
 
 // Pastas de `apps/web/app`: têm prioridade sobre a rota do evento
-const RESERVED_URLS = ["account", "api", "auth", "dashboard", "dev"];
+const RESERVED_URLS = [
+	"account",
+	"api",
+	"auth",
+	"certificados",
+	"dashboard",
+	"dev",
+	"validar",
+];
 
 /** Primeira URL livre entre `base`, `base-2`, `base-3`… */
 async function findFreeProjectUrl(name: string) {
@@ -264,6 +272,56 @@ export const projectsRouter = createTRPCRouter({
 				images({ ...current, ...updateData }),
 			);
 			return { updated: true, url: rest.url ?? current.url };
+		}),
+
+	/**
+	 * Arquiva/desarquiva o evento. Arquivar congela o nome exibido nos
+	 * certificados (`participants.certificate_name`) e habilita a emissão;
+	 * desarquivar permite corrigir os dados e arquivar de novo.
+	 */
+	setProjectArchived: protectedProcedure
+		.input(
+			z.object({
+				id: z.uuid(),
+				archived: z.boolean(),
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			const current = await requireProjectPermission(
+				input.id,
+				ctx.session.user.id,
+				"event.manage",
+			);
+			if (Boolean(current.isArchived) === input.archived) {
+				return { archived: input.archived, changed: false };
+			}
+
+			const participantCount = input.archived
+				? await db.$count(
+						participant,
+						eq(participant.projectId, input.id),
+					)
+				: 0;
+
+			await db.transaction(async (tx) => {
+				await tx
+					.update(project)
+					.set({ isArchived: input.archived })
+					.where(eq(project.id, input.id));
+
+				await recordEvent(tx, {
+					projectId: input.id,
+					type: input.archived
+						? "project.archived"
+						: "project.unarchived",
+					actorUserId: ctx.session.user.id,
+					metadata: {
+						participants: participantCount,
+					},
+				});
+			});
+
+			return { archived: input.archived, changed: true };
 		}),
 
 	getProject: publicProcedure

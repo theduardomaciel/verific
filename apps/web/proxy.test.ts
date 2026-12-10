@@ -45,4 +45,14 @@ describe("proxy e o marcador de sessão", () => {
 
 		expect(markerOf(response)).toBeUndefined();
 	});
+
+	it("manda quem não tem sessão para o login com retorno à página de certificados", () => {
+		const response = proxy(
+			new NextRequest("https://verific.app/certificados"),
+		);
+
+		expect(response.headers.get("location")).toContain(
+			"/auth?callbackUrl=%2Fcertificados",
+		);
+	});
 });

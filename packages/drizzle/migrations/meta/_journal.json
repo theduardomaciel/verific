@@ -141,6 +141,48 @@
 			"when": 1793390106096,
 			"tag": "0019_inclusive_event_end",
 			"breakpoints": true
+		},
+		{
+			"idx": 20,
+			"version": "7",
+			"when": 1793890486214,
+			"tag": "0020_clear_goblin_queen",
+			"breakpoints": true
+		},
+		{
+			"idx": 21,
+			"version": "7",
+			"when": 1793890590159,
+			"tag": "0021_empty_forge",
+			"breakpoints": true
+		},
+		{
+			"idx": 22,
+			"version": "7",
+			"when": 1793890790115,
+			"tag": "0022_cheerful_warlock",
+			"breakpoints": true
+		},
+		{
+			"idx": 23,
+			"version": "7",
+			"when": 1793893550207,
+			"tag": "0023_lonely_morbius",
+			"breakpoints": true
+		},
+		{
+			"idx": 24,
+			"version": "7",
+			"when": 1793895000000,
+			"tag": "0024_drop_legacy_certificate_tables",
+			"breakpoints": true
+		},
+		{
+			"idx": 25,
+			"version": "7",
+			"when": 1793895064554,
+			"tag": "0025_luxuriant_killraven",
+			"breakpoints": true
 		}
 	]
 }

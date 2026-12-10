@@ -3,30 +3,38 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
+	Braces,
 	ChevronDown,
 	Eye,
 	EyeOff,
+	Image as ImageIcon,
 	Plus,
 	Printer,
+	QrCode,
 	Redo2,
 	RotateCcw,
 	Save,
 	Trash2,
+	Type,
 	Undo2,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
+	alignRects,
 	badgeLayoutSchema,
 	computeImposition,
 	defaultBadgeItems,
 	isLowResolution,
 	qrSizeWarnings,
 	relativeToBadge,
+	type AlignAxis,
 	type BadgeItem,
 	type BadgeLayout,
-} from "@verific/badges";
+} from "@verific/document-editor";
 
+import { ArtworkUpload } from "@/components/ui/artwork-upload";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -45,6 +53,13 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 
+import { KeybindingsDialog } from "@/components/template-editor/keybindings-dialog";
+import { MultiSelectionPanel } from "@/components/template-editor/multi-selection-panel";
+import { SelectionContextMenu } from "@/components/template-editor/selection-context-menu";
+import { useEditorClipboard } from "@/components/template-editor/use-editor-clipboard";
+import { useEditorSelection } from "@/components/template-editor/use-editor-selection";
+import { useEditorShortcuts } from "@/components/template-editor/use-editor-shortcuts";
+
 import {
 	allowedWeightsForItem,
 	buildRowPrimitives,
@@ -61,8 +76,10 @@ import {
 import { contrastRatio } from "@/lib/theme/resolve";
 import { trpc } from "@/lib/trpc/react";
 
-import { BadgeCanvas, type SnapSettings } from "./canvas";
+import { BadgeCanvas } from "./canvas";
 import { BadgePreviewSvg } from "./preview";
+
+import type { SnapSettings } from "./badge-canvas-types";
 
 interface Props {
 	projectId: string;
@@ -157,7 +174,8 @@ export function BadgeEditor({
 	const future = useRef<BadgeLayout[]>([]);
 	const [undoDepth, setUndoDepth] = useState(0);
 	const [redoDepth, setRedoDepth] = useState(0);
-	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const selection = useEditorSelection();
+	const selectedId = selection.selectedId;
 	const [snap, setSnap] = useState<SnapSettings>({
 		gridOn: true,
 		gridSizeMm: 2,
@@ -204,7 +222,6 @@ export function BadgeEditor({
 
 	const utils = trpc.useUtils();
 	const saveMutation = trpc.saveLayout.useMutation();
-	const uploadMutation = trpc.requestImageUpload.useMutation();
 
 	const draftRef = useRef(draft);
 	const commit = (next: BadgeLayout) => {
@@ -246,7 +263,7 @@ export function BadgeEditor({
 		past.current.push(clone(draft));
 		future.current = [];
 		commit(defaultLayout());
-		setSelectedId(null);
+		selection.clear();
 		setUndoDepth(past.current.length);
 		setRedoDepth(0);
 	};
@@ -355,6 +372,79 @@ export function BadgeEditor({
 	}, [ctx, draft, samples, sampleKey]);
 
 	const selected = draft.items.find((i) => i.id === selectedId) ?? null;
+	const selectedItems = draft.items.filter((item) =>
+		selection.selectedIds.includes(item.id),
+	);
+
+	const insertItems = (items: BadgeItem[]) => {
+		if (items.length === 0) return;
+		patch((draftLayout) => {
+			draftLayout.items.push(...items);
+		}, true);
+		selection.set(items.map((item) => item.id));
+	};
+
+	const clipboard = useEditorClipboard<BadgeItem>({
+		clone: (item, index) => ({
+			...structuredClone(item),
+			id: `${item.kind}-${Date.now()}-${index}`,
+			rect: {
+				...item.rect,
+				x: Math.max(0, Math.min(1 - item.rect.w, item.rect.x + 0.02)),
+				y: Math.max(0, Math.min(1 - item.rect.h, item.rect.y + 0.02)),
+			},
+		}),
+		onInsert: insertItems,
+		onCopy: (count) =>
+			toast.success(
+				`${count} elemento${count === 1 ? "" : "s"} copiado${count === 1 ? "" : "s"}.`,
+			),
+	});
+
+	const copySelection = () => clipboard.copy(selectedItems);
+	const pasteClipboard = () => clipboard.paste();
+	const duplicateSelection = () => clipboard.duplicate(selectedItems);
+	const deleteSelection = () => {
+		if (selection.selectedIds.length === 0) return;
+		const ids = new Set(selection.selectedIds);
+		patch((draftLayout) => {
+			draftLayout.items = draftLayout.items.filter(
+				(item) =>
+					!ids.has(item.id) ||
+					(item.kind === "text" && item.source === "name"),
+			);
+		}, true);
+		selection.clear();
+	};
+
+	const alignSelected = (axis: AlignAxis) => {
+		if (selection.selectedIds.length < 2) return;
+		patch((draftLayout) => {
+			const targets = draftLayout.items.filter((item) =>
+				selection.selectedIds.includes(item.id),
+			);
+			const aligned = alignRects(
+				targets.map((item) => item.rect),
+				axis,
+			);
+			targets.forEach((item, index) => {
+				const next = aligned[index];
+				if (next) item.rect = next;
+			});
+		}, true);
+	};
+
+	useEditorShortcuts({
+		undo,
+		redo,
+		copy: copySelection,
+		paste: pasteClipboard,
+		duplicate: duplicateSelection,
+		remove: deleteSelection,
+		selectAll: () =>
+			selection.selectAll(draft.items.map((item) => item.id)),
+		escape: () => selection.clear(),
+	});
 
 	const [fontWarnings, setFontWarnings] = useState<string[]>([]);
 	useEffect(() => {
@@ -518,95 +608,66 @@ export function BadgeEditor({
 			.catch(() => null);
 	}, [draft.artworkUrl, draft.artworkKind]);
 
-	const uploadArtwork = async (file: File) => {
-		try {
-			let blob: Blob = file;
-			let kind: "png" | "jpg" | "pdf" = "png";
-			if (
-				file.type === "image/svg+xml" ||
-				file.name.toLowerCase().endsWith(".svg")
-			) {
-				// Rasteriza o SVG a ≥300dpi na largura do crachá.
-				const url = URL.createObjectURL(file);
-				try {
-					const img = new Image();
-					img.src = url;
-					await img.decode();
-					const scale = draft.badgeW / 25.4 / (img.width / 300);
-					const w = Math.max(1, Math.round(img.width * scale));
-					const h = Math.max(1, Math.round(img.height * scale));
-					const canvas = document.createElement("canvas");
-					canvas.width = w;
-					canvas.height = h;
-					const g = canvas.getContext("2d");
-					if (!g) throw new Error("Canvas indisponível.");
-					g.drawImage(img, 0, 0, w, h);
-					blob = await new Promise<Blob>((resolve, reject) =>
-						canvas.toBlob(
-							(b) =>
-								b
-									? resolve(b)
-									: reject(new Error("Falha ao rasterizar.")),
-							"image/png",
-						),
-					);
-				} finally {
-					URL.revokeObjectURL(url);
-				}
-				kind = "png";
-			} else if (
-				file.type === "image/jpeg" ||
-				file.name.toLowerCase().match(/\.jpe?g$/)
-			) {
-				kind = "jpg";
-			} else if (file.type === "image/png") {
-				kind = "png";
-			} else if (
-				file.type === "application/pdf" ||
-				file.name.toLowerCase().endsWith(".pdf")
-			) {
-				kind = "pdf";
-			} else {
-				throw new Error("Envie PNG, JPG, SVG ou PDF.");
+	const processArtwork = async (file: File) => {
+		let blob: Blob = file;
+		let kind: "png" | "jpg" | "pdf" = "png";
+		let pixels: { w: number; h: number } | null = null;
+		const name = file.name.toLowerCase();
+		if (file.type === "image/svg+xml" || name.endsWith(".svg")) {
+			// Rasteriza o SVG a ≥300dpi na largura do crachá.
+			const url = URL.createObjectURL(file);
+			try {
+				const img = new Image();
+				img.src = url;
+				await img.decode();
+				const scale = draft.badgeW / 25.4 / (img.width / 300);
+				const w = Math.max(1, Math.round(img.width * scale));
+				const h = Math.max(1, Math.round(img.height * scale));
+				const canvas = document.createElement("canvas");
+				canvas.width = w;
+				canvas.height = h;
+				const g = canvas.getContext("2d");
+				if (!g) throw new Error("Canvas indisponível.");
+				g.drawImage(img, 0, 0, w, h);
+				blob = await new Promise<Blob>((resolve, reject) =>
+					canvas.toBlob(
+						(b) =>
+							b
+								? resolve(b)
+								: reject(new Error("Falha ao rasterizar.")),
+						"image/png",
+					),
+				);
+				pixels = { w, h };
+			} finally {
+				URL.revokeObjectURL(url);
 			}
-			const contentType =
-				kind === "pdf"
-					? "application/pdf"
-					: kind === "jpg"
-						? "image/jpeg"
-						: "image/png";
-			const { uploadUrl, publicUrl } = await uploadMutation.mutateAsync({
-				purpose: "badge-artwork",
-				projectId,
-				contentType,
-				contentLength: blob.size,
-			});
-			const put = await fetch(uploadUrl, { method: "PUT", body: blob });
-			if (!put.ok) throw new Error(`Upload falhou (HTTP ${put.status}).`);
-
-			// A arte anterior é apagada pelo servidor ao salvar o layout
-			patch((d) => {
-				d.artworkUrl = publicUrl;
-				d.artworkKind = kind;
-				d.artworkPixels = null;
-			});
-
-			if (kind !== "pdf") {
-				const probe = new Image();
-				probe.src = publicUrl;
-				await probe.decode().catch(() => null);
-				if (probe.naturalWidth > 0) {
-					setArtworkPixels(
-						probe.naturalWidth,
-						probe.naturalHeight,
-						true,
-					);
-				}
-			}
-			toast.success("Arte enviada.");
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Falha no upload.");
+			kind = "png";
+		} else if (file.type === "image/jpeg" || name.match(/\.jpe?g$/)) {
+			kind = "jpg";
+		} else if (file.type === "image/png") {
+			kind = "png";
+		} else if (file.type === "application/pdf" || name.endsWith(".pdf")) {
+			kind = "pdf";
+		} else {
+			throw new Error("Envie PNG, JPG, SVG ou PDF.");
 		}
+		const contentType =
+			kind === "pdf"
+				? "application/pdf"
+				: kind === "jpg"
+					? "image/jpeg"
+					: "image/png";
+		if (kind !== "pdf" && !pixels) {
+			try {
+				const bitmap = await createImageBitmap(blob);
+				pixels = { w: bitmap.width, h: bitmap.height };
+				bitmap.close();
+			} catch {
+				pixels = null;
+			}
+		}
+		return { blob, contentType, kind, pixels };
 	};
 
 	// Compute bound field IDs from the current draft layout
@@ -735,6 +796,13 @@ export function BadgeEditor({
 					<Save className="size-4" />{" "}
 					{saveMutation.isPending ? "Salvando…" : "Salvar"}
 				</Button>
+				<KeybindingsDialog
+					trigger={
+						<Button size="sm" variant="ghost">
+							Atalhos
+						</Button>
+					}
+				/>
 				<div className="ml-auto flex items-center gap-2 text-xs">
 					<Label>Grade</Label>
 					<Switch checked={showGrid} onCheckedChange={setShowGrid} />
@@ -758,22 +826,42 @@ export function BadgeEditor({
 								</CardTitle>
 							</CardHeader>
 							<CardContent>
-								<BadgeCanvas
-									layout={draft}
-									roles={roles}
-									sample={samples[sampleKey]}
-									primitives={canvasPrimitives}
-									fieldLabels={fieldLabels}
-									selectedId={selectedId}
-									onSelect={setSelectedId}
-									onPatch={patch}
-									snap={snap}
-									showGrid={showGrid}
-								/>
+								<SelectionContextMenu
+									selectedCount={selection.selectedIds.length}
+									onAlign={alignSelected}
+									onCopy={copySelection}
+									onDuplicate={duplicateSelection}
+									onRemove={deleteSelection}
+								>
+									<div>
+										<BadgeCanvas
+											layout={draft}
+											sample={samples[sampleKey]}
+											primitives={canvasPrimitives}
+											fieldLabels={fieldLabels}
+											selectedIds={selection.selectedIds}
+											onSelect={selection.select}
+											onSelectMany={selection.set}
+											onContextMenu={(_event, id) => {
+												if (
+													id &&
+													!selection.selectedIds.includes(
+														id,
+													)
+												) {
+													selection.set([id]);
+												}
+											}}
+											onPatch={patch}
+											snap={snap}
+											showGrid={showGrid}
+										/>
+									</div>
+								</SelectionContextMenu>
 								<p className="text-muted-foreground mt-2 text-xs">
-									Arraste para mover/redimensionar. Setas
-									movem 1mm (Shift: 5mm). Clique fora para
-									desselecionar.
+									Arraste para mover/redimensionar. Arraste no
+									vazio para selecionar vários; Shift adiciona
+									à seleção. Setas movem 1mm (Shift: 5mm).
 								</p>
 							</CardContent>
 						</Card>
@@ -1004,6 +1092,24 @@ export function BadgeEditor({
 				</div>
 
 				<aside className="flex flex-col gap-4 lg:sticky lg:top-14 lg:max-h-[calc(100svh-4.5rem)] lg:overflow-y-auto lg:pr-1">
+					{selection.selectedIds.length > 1 ? (
+						<Card>
+							<CardHeader>
+								<CardTitle className="text-base">
+									Seleção
+								</CardTitle>
+							</CardHeader>
+							<CardContent>
+								<MultiSelectionPanel
+									count={selection.selectedIds.length}
+									onAlign={alignSelected}
+									onCopy={copySelection}
+									onDuplicate={duplicateSelection}
+									onRemove={deleteSelection}
+								/>
+							</CardContent>
+						</Card>
+					) : null}
 					{selected?.kind === "text" ? (
 						<TextPanel
 							item={selected}
@@ -1062,7 +1168,7 @@ export function BadgeEditor({
 							{draft.items.map((item) => (
 								<div
 									key={item.id}
-									className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs ${selectedId === item.id ? "border-blue-500" : ""}`}
+									className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs ${selection.selectedIds.includes(item.id) ? "border-blue-500" : ""}`}
 								>
 									<button
 										aria-label={
@@ -1084,9 +1190,27 @@ export function BadgeEditor({
 											<EyeOff className="size-4" />
 										)}
 									</button>
+									{item.kind === "text" ? (
+										item.source ? (
+											<Braces className="text-muted-foreground size-3.5 shrink-0" />
+										) : (
+											<Type className="text-muted-foreground size-3.5 shrink-0" />
+										)
+									) : item.kind === "qr" ? (
+										<QrCode className="text-muted-foreground size-3.5 shrink-0" />
+									) : (
+										<ImageIcon className="text-muted-foreground size-3.5 shrink-0" />
+									)}
 									<button
 										className="flex-1 text-left"
-										onClick={() => setSelectedId(item.id)}
+										onClick={(event) =>
+											selection.select(
+												item.id,
+												event.shiftKey ||
+													event.metaKey ||
+													event.ctrlKey,
+											)
+										}
 									>
 										{item.kind === "text"
 											? item.source === "name"
@@ -1106,13 +1230,14 @@ export function BadgeEditor({
 									item.source !== "name" ? (
 										<button
 											aria-label="Remover linha"
-											onClick={() =>
+											onClick={() => {
 												patch((d) => {
 													d.items = d.items.filter(
 														(i) => i.id !== item.id,
 													);
-												}, true)
-											}
+												}, true);
+												selection.remove(item.id);
+											}}
 										>
 											<Trash2 className="size-4" />
 										</button>
@@ -1309,33 +1434,59 @@ export function BadgeEditor({
 							/>
 							Manter proporção da arte
 						</label>
-						<div className="flex flex-col gap-1 text-xs">
-							<span className="text-muted-foreground">
-								Arte (PNG, JPG, SVG ou PDF)
+						<div className="flex flex-col gap-1">
+							<span className="text-muted-foreground text-xs">
+								Arte do crachá
 							</span>
-							<Input
-								type="file"
-								accept=".png,.jpg,.jpeg,.svg,.pdf"
-								onChange={(e) => {
-									const f = e.target.files?.[0];
-									if (f) void uploadArtwork(f);
-									e.target.value = "";
+							<ArtworkUpload
+								projectId={projectId}
+								purpose="badge-artwork"
+								value={draft.artworkUrl}
+								name={draft.artworkName}
+								kind={draft.artworkKind}
+								pixels={draft.artworkPixels}
+								hint="SVG é rasterizado a 300 dpi na largura do crachá."
+								quality={
+									draft.artworkPixels &&
+									(draft.artworkKind === "png" ||
+										draft.artworkKind === "jpg") ? (
+										isLowResolution(
+											draft.artworkPixels.w,
+											draft.badgeW,
+										) ? (
+											<Badge variant="warning">
+												Baixa resolução
+											</Badge>
+										) : (
+											<Badge variant="secondary">
+												300 dpi
+											</Badge>
+										)
+									) : null
+								}
+								processFile={processArtwork}
+								onUploaded={({
+									url,
+									fileName,
+									kind,
+									pixels,
+								}) => {
+									patch((d) => {
+										d.artworkUrl = url;
+										d.artworkKind = kind;
+										d.artworkPixels = pixels;
+										d.artworkName = fileName;
+									}, true);
+									toast.success("Arte enviada.");
+								}}
+								onRemove={() => {
+									patch((d) => {
+										d.artworkUrl = "";
+										d.artworkPixels = null;
+										d.artworkName = "";
+									}, true);
 								}}
 							/>
-							{draft.artworkUrl ? (
-								<Button
-									size="sm"
-									variant="outline"
-									onClick={() => {
-										patch((d) => {
-											d.artworkUrl = "";
-											d.artworkPixels = null;
-										}, true);
-									}}
-								>
-									Remover arte
-								</Button>
-							) : null}
 						</div>
 					</CollapsibleCard>
 

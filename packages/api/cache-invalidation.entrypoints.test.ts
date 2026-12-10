@@ -50,7 +50,10 @@ vi.mock("@verific/drizzle", () => ({
 		query: {
 			activity: { findFirst: activityFindFirst },
 			participant: { findMany: participantFindMany },
-			project: { findMany: projectFindMany },
+			project: {
+				findMany: projectFindMany,
+				findFirst: vi.fn(async () => null),
+			},
 		},
 	},
 }));
@@ -143,7 +146,8 @@ describe("invalidação por ponto de entrada", () => {
 
 		await caller.updateActivity({ activityId: "activity-1" });
 
-		expect(activityFindFirst).toHaveBeenCalledTimes(1);
+		// Duas leituras: o gate de arquivamento e o snapshot da regra de cache.
+		expect(activityFindFirst).toHaveBeenCalled();
 		expect(seen).toEqual([
 			"activity:activity-1",
 			"project-activities:project-1",

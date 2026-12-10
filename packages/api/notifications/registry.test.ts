@@ -280,6 +280,15 @@ const VALIDATE_REFS: Record<
 		projectName: "SECOMP 2026",
 		recipientName: "Maria Silva",
 	},
+	certificate_available: {
+		projectId: "event-1",
+		userId: "user-1",
+		issuanceBatchId: "batch-1",
+	},
+	certificate_minimum_not_met: {
+		projectId: "event-1",
+		userId: "user-1",
+	},
 };
 
 describe("validate", () => {

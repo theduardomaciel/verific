@@ -17,12 +17,15 @@ interface ColorPickerProps {
 	color?: string | null;
 	defaultColor?: string | null;
 	onChange?: (color: string | null) => void;
+	/** Aplica a cor a cada movimento, além do botão Confirmar. */
+	live?: boolean;
 }
 
 export function ColorPicker({
 	color,
 	defaultColor,
 	onChange,
+	live = false,
 }: ColorPickerProps) {
 	const [inputColor, setInputColor] = useState(
 		color || defaultColor || FALLBACK_COLOR,
@@ -45,7 +48,15 @@ export function ColorPicker({
 		if (colorPickerRef.current) {
 			// oxlint-disable-line react-hooks/exhaustive-deps -- inputColor is a prop that only changes on external reset; the effect intentionally runs once on mount to initialize the picker state.
 			const initialHsl = hexToHsl(inputColor);
-			setHsl(initialHsl);
+			// Cores muito escuras/claras deixam o gradiente quase invisível
+			// (o eixo é matiz × saturação; o brilho fica no slider). Para
+			// edição, começa numa faixa utilizável sem alterar o valor atual:
+			// Confirmar sem tocar mantém a cor original.
+			const editingHsl = {
+				...initialHsl,
+				l: Math.min(0.85, Math.max(0.35, initialHsl.l)),
+			};
+			setHsl(editingHsl);
 
 			const rect = colorPickerRef.current.getBoundingClientRect();
 			const x = (initialHsl.h / 360) * rect.width;
@@ -53,7 +64,7 @@ export function ColorPicker({
 			setPickerPosition({ x, y });
 
 			// Set slider position based on lightness
-			setSliderPosition(initialHsl.l * 100);
+			setSliderPosition(editingHsl.l * 100);
 		}
 	}, []);
 
@@ -76,6 +87,7 @@ export function ColorPicker({
 		// Convert HSL to hex
 		const newColor = hslToHex(newHsl);
 		setInputColor(newColor);
+		if (live) onChange?.(newColor);
 	};
 
 	// Update slider position and brightness
@@ -95,6 +107,7 @@ export function ColorPicker({
 		// Convert updated HSL to hex
 		const newColor = hslToHex(newHsl);
 		setInputColor(newColor);
+		if (live) onChange?.(newColor);
 	};
 
 	// Start dragging color picker
@@ -187,6 +200,7 @@ export function ColorPicker({
 
 			// Update slider position
 			setSliderPosition(newHsl.l * 100);
+			if (live) onChange?.(value);
 		}
 	};
 

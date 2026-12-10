@@ -42,6 +42,16 @@ export interface ScheduleNotificationRetryArgs {
 	notBefore: Date;
 }
 
+export interface CertificateJobScheduler {
+	scheduleCertificateRender(args: {
+		exportId: string;
+		certificateId: string;
+	}): Promise<ScheduleOfferExpiryResult>;
+	scheduleCertificateBundle(args: {
+		exportId: string;
+	}): Promise<ScheduleOfferExpiryResult>;
+}
+
 /**
  * Reenvio de notificações que falharam por erro temporário (limite de
  * taxa do provedor, 5xx). Implementações: qstash (produção), console.
@@ -86,6 +96,22 @@ export async function getNotificationRetryScheduler(): Promise<NotificationRetry
 			const { createConsoleNotificationRetryScheduler } =
 				await import("./console");
 			return createConsoleNotificationRetryScheduler();
+		}
+	}
+}
+
+export async function getCertificateJobScheduler(): Promise<CertificateJobScheduler> {
+	switch (schedulerProvider()) {
+		case "qstash": {
+			const { createQStashCertificateScheduler } =
+				await import("./qstash");
+			return createQStashCertificateScheduler();
+		}
+		case "console":
+		default: {
+			const { createConsoleCertificateScheduler } =
+				await import("./console");
+			return createConsoleCertificateScheduler();
 		}
 	}
 }

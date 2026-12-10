@@ -1,0 +1,201 @@
+import { z } from "@verific/zod";
+
+/**
+ * Modelo de certificado/crachá e snapshot imutável emitido.
+ *
+ * O layout é deliberadamente tolerante nesta primeira versão: o editor e o
+ * renderer evoluem juntos, mas um layout já salvo nunca deve quebrar a
+ * leitura do banco. A validação estrita fica na camada de edição/render.
+ */
+
+export const documentTemplateKindSchema = z.enum([
+	"badge",
+	"certificate_participant",
+	"certificate_monitor",
+	"certificate_speaker",
+]);
+
+export const documentTemplateScopeSchema = z.enum(["event", "activity"]);
+
+export const certificateKindSchema = z.enum([
+	"participant",
+	"monitor",
+	"speaker",
+]);
+
+export const certificateScopeSchema = z.enum(["event", "activity"]);
+
+/**
+ * Crédito de recepção congelado no snapshot. `day` é o dia do evento
+ * (`YYYY-MM-DD`), não um instante, para que a exibição não dependa do fuso.
+ * Certificados emitidos antes deste campo têm `reception` vazio.
+ */
+export const certificateReceptionCreditSchema = z.object({
+	day: z.string().min(1).max(10),
+	minutes: z.number().int().min(0),
+	reason: z.enum(["checkin", "attendance", "period"]),
+	periodLabel: z.string().nullable().default(null),
+});
+
+export type CertificateReceptionCredit = z.infer<
+	typeof certificateReceptionCreditSchema
+>;
+
+export const certificateSnapshotSchema = z.object({
+	holderName: z.string().min(1),
+	workloadMinutes: z.number().int().min(0),
+	roleLabel: z.string().default(""),
+	formFields: z
+		.record(
+			z.string(),
+			z.object({
+				label: z.string(),
+				value: z.string(),
+			}),
+		)
+		.default({}),
+	activities: z
+		.array(
+			z.object({
+				id: z.string(),
+				title: z.string(),
+				type: z.string(),
+				dateStart: z.string(),
+				dateEnd: z.string(),
+				durationMinutes: z.number().int().min(0),
+			}),
+		)
+		.default([]),
+	/**
+	 * Créditos de recepção que entraram no total. Vazio em certificados por
+	 * atividade e em certificados emitidos antes desta versão.
+	 */
+	reception: z.array(certificateReceptionCreditSchema).default([]),
+	event: z.object({
+		name: z.string(),
+		startDate: z.string(),
+		endDate: z.string(),
+		institution: z.string(),
+		edition: z.string().nullable().default(null),
+		acronym: z.string().nullable().default(null),
+		modality: z.enum(["presencial", "online", "hibrido"]),
+	}),
+	overrides: z
+		.object({
+			holderName: z.string().optional(),
+			activityTitle: z.string().optional(),
+			rolePhrase: z.string().optional(),
+			workloadMinutes: z.number().int().min(0).optional(),
+		})
+		.default({}),
+});
+
+export type CertificateSnapshot = z.infer<typeof certificateSnapshotSchema>;
+
+export const certificateTemplateElementSchema = z.object({
+	id: z.string().min(1),
+	type: z.enum([
+		"text",
+		"dynamic_field",
+		"qr",
+		"verification_code",
+		"image",
+		"verification",
+	]),
+	enabled: z.boolean().default(true),
+	/** Bloqueado: visível, mas não pode ser movido/editado. */
+	locked: z.boolean().default(false),
+	/** Frações da página (0..1), origem no topo-esquerdo. */
+	x: z.number().min(0).max(1),
+	y: z.number().min(0).max(1),
+	w: z.number().min(0).max(1),
+	h: z.number().min(0).max(1),
+	align: z.enum(["left", "center", "right"]).default("left"),
+	anchor: z.enum(["top", "bottom"]).default("top"),
+	family: z.string().max(64).default("Poppins"),
+	fontSizePt: z.number().min(4).max(144).default(12),
+	minFontSizePt: z.number().min(4).max(144).default(8),
+	weight: z.number().int().min(100).max(900).default(400),
+	color: z
+		.string()
+		.regex(/^#[0-9A-Fa-f]{6}$/)
+		.default("#111111"),
+	/**
+	 * Limite de linhas de textos fixos. Campos dinâmicos ignoram este valor:
+	 * eles seguem o modo da caixa e o comportamento de overflow.
+	 */
+	maxLines: z.number().int().min(1).max(1000).nullable().default(null),
+	/** Multiplicador de altura de linha (1.3 = padrao do PDF). */
+	lineHeight: z.number().min(0.8).max(3).default(1.3),
+	/** O que fazer quando o texto nao cabe no bloco. */
+	overflow: z.enum(["ellipsis", "shrink"]).default("ellipsis"),
+	/**
+	 * fit = caixa fixa, texto quebra/reduz para caber.
+	 * scale = redimensionar a caixa também escala a fonte.
+	 * Em ambos, `overflow` define entre reduzir a fonte ou usar reticências.
+	 */
+	boxMode: z.enum(["fit", "scale"]).default("fit"),
+	content: z.string().max(4000).default(""),
+	field: z.string().max(120).optional(),
+	imageUrl: z.string().optional(),
+	/** Referência à assinatura da biblioteca (`event_signatures`). */
+	signatureId: z.string().uuid().optional(),
+	message: z.string().max(1000).optional(),
+	showQr: z.boolean().optional(),
+	showCode: z.boolean().optional(),
+	qrSizeMm: z.number().min(10).max(80).optional(),
+	/** Canto do QR dentro do bloco de verificação. */
+	qrCorner: z
+		.enum(["bottom-right", "top-right", "bottom-left", "top-left"])
+		.default("bottom-right"),
+});
+
+export type CertificateTemplateElement = z.infer<
+	typeof certificateTemplateElementSchema
+>;
+
+export const certificateTemplateLayoutSchema = z.object({
+	version: z.literal(1).default(1),
+	page: z
+		.object({
+			size: z.enum(["a4", "letter"]).default("a4"),
+			orientation: z.enum(["portrait", "landscape"]).default("landscape"),
+		})
+		.default({ size: "a4", orientation: "landscape" }),
+	artworkUrl: z.string().default(""),
+	artworkName: z.string().max(200).default(""),
+	artworkPixels: z
+		.object({
+			w: z.number().int().positive(),
+			h: z.number().int().positive(),
+		})
+		.nullable()
+		.default(null),
+	elements: z.array(certificateTemplateElementSchema).default([]),
+});
+
+export type CertificateTemplateLayout = z.infer<
+	typeof certificateTemplateLayoutSchema
+>;
+
+export function parseCertificateTemplateLayout(
+	input: unknown,
+): CertificateTemplateLayout {
+	const parsed = certificateTemplateLayoutSchema.safeParse(input ?? {});
+	if (!parsed.success) return certificateTemplateLayoutSchema.parse({});
+
+	// Campos dinâmicos (nome, carga, formulário…) não usam limite de linhas:
+	// o modo da caixa e o overflow é que definem como o texto se ajusta.
+	return {
+		...parsed.data,
+		elements: parsed.data.elements.map((element) =>
+			element.type === "dynamic_field" && element.maxLines !== null
+				? { ...element, maxLines: null }
+				: element,
+		),
+	};
+}
+
+/** Mensagem inicial do bloco de verificacao (usada tambem como fallback). */
+export const DEFAULT_VERIFICATION_MESSAGE =
+	"Para verificar a validade deste certificado, acesse {{verification_url}} e insira o código abaixo.";

@@ -4,6 +4,7 @@ import { betterAuth } from "better-auth/minimal";
 import { nextCookies } from "better-auth/next-js";
 
 import { db } from "@verific/drizzle";
+import { normalizeDisplayName } from "@verific/drizzle/normalize-name";
 import { account, session, user, verification } from "@verific/drizzle/schema";
 import { env } from "@verific/env";
 
@@ -104,21 +105,32 @@ export const auth = betterAuth({
 				before: async (userData) => ({
 					data: {
 						...userData,
+						name: userData.name
+							? normalizeDisplayName(userData.name)
+							: userData.name,
 						publicEmail: userData.email,
 					},
 				}),
 			},
-			// Escritas de identidade fora do tRPC (update-user/change-email/
-			// exclusão de conta) mudam `user.name`/`user.image_url`, que
-			// aparecem em páginas públicas cacheadas. O ouvinte (registrado
-			// pelo app em `@/lib/server-cache-invalidation`) derruba as tags
-			// dos perfis e eventos do usuário. Sem ouvinte registrado, é
-			// no-op silencioso.
-			//
-			// O filtro por endpoint descarta atualizações internas do login
-			// (emailVerified / avatar do provedor no vínculo de conta): só
-			// edições do próprio usuário justificam derrubar o cache público.
 			update: {
+				before: async (userData) => ({
+					data: {
+						...userData,
+						...(typeof userData.name === "string"
+							? { name: normalizeDisplayName(userData.name) }
+							: {}),
+					},
+				}),
+				// Escritas de identidade fora do tRPC (update-user/change-email/
+				// exclusão de conta) mudam `user.name`/`user.image_url`, que
+				// aparecem em páginas públicas cacheadas. O ouvinte (registrado
+				// pelo app em `@/lib/server-cache-invalidation`) derruba as tags
+				// dos perfis e eventos do usuário. Sem ouvinte registrado, é
+				// no-op silencioso.
+				//
+				// O filtro por endpoint descarta atualizações internas do login
+				// (emailVerified / avatar do provedor no vínculo de conta): só
+				// edições do próprio usuário justificam derrubar o cache público.
 				after: async (userData, context) => {
 					if (!isAuthIdentityEndpoint(context?.path)) return;
 					await emitAuthUserChanged({

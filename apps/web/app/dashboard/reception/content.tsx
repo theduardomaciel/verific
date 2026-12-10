@@ -70,7 +70,6 @@ export function ReceptionPage() {
 	}
 
 	const {
-		config,
 		day,
 		todayCount,
 		totalUniqueCount,
@@ -87,38 +86,14 @@ export function ReceptionPage() {
 			? Math.round((newTodayCount / notYetCheckedIn) * 100)
 			: 0;
 
-	if (!config.enabled) {
-		return (
-			<div className="container-d py-container-v flex min-h-[calc(100dvh-var(--dashboard-header-height))] flex-col gap-4">
-				<h1 className="text-foreground text-3xl font-bold">Recepção</h1>
-				<Card>
-					<CardHeader>
-						<CardTitle>Gamificação desativada</CardTitle>
-					</CardHeader>
-					<CardContent className="flex flex-col items-start gap-4">
-						<p className="text-muted-foreground text-sm">
-							Ative a gamificação para registrar check-ins diários
-							e pontuar os participantes.
-						</p>
-						<Button asChild>
-							<Link href="/dashboard/settings/gamification">
-								<Settings />
-								Configurar gamificação
-							</Link>
-						</Button>
-					</CardContent>
-				</Card>
-			</div>
-		);
-	}
-
 	return (
 		<div className="container-d py-container-v flex min-h-[calc(100dvh-var(--dashboard-header-height))] flex-col gap-6">
 			<div className="flex flex-col gap-1">
 				<h1 className="text-foreground text-3xl font-bold">Recepção</h1>
 				<p className="text-muted-foreground text-sm">
-					Escaneie o QR do perfil de cada participante. O primeiro
-					check-in e o check-in do dia pontuam automaticamente.
+					Escaneie o QR do perfil de cada participante. O check-in
+					registra presença; quando a gamificação está ativa, ele
+					também pontua automaticamente.
 				</p>
 			</div>
 

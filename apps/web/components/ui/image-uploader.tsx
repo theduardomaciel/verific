@@ -1,14 +1,20 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { ImagePlus, Loader2, Trash2 } from "lucide-react";
-
-import { Button } from "@/components/ui/button";
+import { FileUpload } from "@/components/ui/file-upload";
 
 import { processImageFile, type ImagePurpose } from "@/lib/images/optimization";
-import { trpc } from "@/lib/trpc/react";
+import {
+	describeUpload,
+	formatBytes,
+	formatDimensions,
+	formatExtension,
+	formatMime,
+	uploadAccept,
+} from "@/lib/uploads/rules";
+import { usePresignedUpload } from "@/lib/uploads/use-presigned-upload";
 
 interface ImageUploaderProps {
 	value?: string;
@@ -24,12 +30,19 @@ interface ImageUploaderProps {
 	shape?: "rect" | "circle";
 }
 
-type Status = "idle" | "processing" | "uploading" | "error";
+function formatFromUrl(url: string): string {
+	try {
+		const path = new URL(url, "https://placeholder.local").pathname;
+		return formatExtension(path) || "Imagem";
+	} catch {
+		return "Imagem";
+	}
+}
 
 /**
  * Seletor de arquivo com upload direto ao storage (presigned URL).
- * Substitui todos os inputs de URL de imagem. Sem campo de URL. A imagem
- * substituída só é apagada pelo servidor, quando o formulário é salvo.
+ * Otimiza a imagem no cliente, aceita arrastar-e-soltar e mostra
+ * progresso, troca e remoção. Substitui todos os inputs de URL de imagem.
  */
 export function ImageUploader({
 	value,
@@ -42,58 +55,83 @@ export function ImageUploader({
 	fit = "cover",
 	shape = "rect",
 }: ImageUploaderProps) {
-	const inputRef = useRef<HTMLInputElement>(null);
-	const [status, setStatus] = useState<Status>("idle");
-	const [error, setError] = useState<string | null>(null);
-	const requestUpload = trpc.requestImageUpload.useMutation();
+	const [processing, setProcessing] = useState(false);
+	const [local, setLocal] = useState<{
+		url: string;
+		name: string;
+		meta: string;
+	} | null>(null);
+	const [validationError, setValidationError] = useState<string | null>(null);
+	const [uploadError, setUploadError] = useState<string | null>(null);
+	const upload = usePresignedUpload();
 
-	async function handleFile(file: File | undefined) {
+	const busy = processing || upload.busy;
+	const error = validationError ?? uploadError;
+
+	async function handleFiles(files: File[]) {
+		const file = files[0];
 		if (!file) return;
-		setError(null);
+		setValidationError(null);
+		setUploadError(null);
 		try {
-			setStatus("processing");
+			setProcessing(true);
 			const processed = await processImageFile(file, purpose);
-			setStatus("uploading");
-			const { uploadUrl, publicUrl } = await requestUpload.mutateAsync({
+			setProcessing(false);
+			const result = await upload.upload({
 				purpose,
 				projectId,
+				blob: processed.blob,
 				contentType: processed.contentType,
-				contentLength: processed.blob.size,
 			});
-			const res = await fetch(uploadUrl, {
-				method: "PUT",
-				body: processed.blob,
-				headers: { "Content-Type": processed.contentType },
+			if (result.aborted) return;
+			if (!result.url) {
+				setUploadError(result.error);
+				return;
+			}
+			const meta = [
+				formatMime(processed.contentType),
+				formatDimensions({
+					w: processed.width,
+					h: processed.height,
+				}),
+				formatBytes(processed.blob.size),
+			];
+			if (file.size > 1024 * 1024 && processed.blob.size < file.size) {
+				meta.push(`original ${formatBytes(file.size)}`);
+			}
+			setLocal({
+				url: result.url,
+				name: file.name,
+				meta: meta.join(" · "),
 			});
-			if (!res.ok) throw new Error("Falha no envio. Tente novamente.");
-			onChange(publicUrl, {
+			onChange(result.url, {
 				width: processed.width,
 				height: processed.height,
 			});
-			setStatus("idle");
-		} catch (e) {
-			setStatus("error");
-			setError(e instanceof Error ? e.message : "Falha no envio.");
+		} catch (error) {
+			setUploadError(
+				error instanceof Error
+					? error.message
+					: "Falha ao processar a imagem.",
+			);
+		} finally {
+			setProcessing(false);
 		}
 	}
 
 	function handleRemove() {
+		setLocal(null);
+		setValidationError(null);
+		setUploadError(null);
 		onChange("");
-		setError(null);
-		setStatus("idle");
 	}
 
-	const busy = status === "processing" || status === "uploading";
-
-	return (
-		<div className="flex flex-col gap-2">
-			<span className="text-sm font-medium">{label}</span>
-			<div
-				className={`relative w-full overflow-hidden border ${aspect} bg-muted ${
-					shape === "circle" ? "rounded-full" : "rounded-xl"
-				}`}
-			>
-				{value ? (
+	const current = value
+		? {
+				name: local?.url === value ? local.name : label,
+				meta: local?.url === value ? local.meta : formatFromUrl(value),
+				href: value,
+				preview: (
 					// Prévia de um upload recém-feito: otimizar gastaria uma
 					// transformação por arquivo enviado
 					<Image
@@ -106,59 +144,36 @@ export function ImageUploader({
 								? "object-contain"
 								: "object-cover"
 						}
-						sizes="(max-width: 768px) 100vw, 50vw"
+						sizes="(max-width: 768px) 100vw, 320px"
 					/>
-				) : (
-					<div className="flex h-full w-full items-center justify-center p-6 text-center">
-						<span className="text-muted-foreground text-sm">
-							{hint ?? "Nenhuma imagem enviada"}
-						</span>
-					</div>
-				)}
-				{busy && (
-					<div className="bg-background/70 absolute inset-0 flex items-center justify-center">
-						<Loader2 className="h-6 w-6 animate-spin" />
-					</div>
-				)}
-			</div>
-			<input
-				ref={inputRef}
-				type="file"
-				accept="image/png,image/jpeg,image/webp,image/svg+xml"
-				className="hidden"
-				onChange={(e) => void handleFile(e.target.files?.[0])}
-			/>
-			<div className="flex gap-2">
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					disabled={busy}
-					onClick={() => inputRef.current?.click()}
-				>
-					<ImagePlus className="mr-2 h-4 w-4" />
-					{status === "processing"
-						? "Otimizando…"
-						: status === "uploading"
-							? "Enviando…"
-							: value
-								? "Trocar imagem"
-								: "Enviar imagem"}
-				</Button>
-				{value && (
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						disabled={busy}
-						onClick={handleRemove}
-					>
-						<Trash2 className="mr-2 h-4 w-4" />
-						Remover
-					</Button>
-				)}
-			</div>
-			{error && <span className="text-destructive text-sm">{error}</span>}
-		</div>
+				),
+			}
+		: null;
+
+	return (
+		<FileUpload
+			value={current}
+			accept={uploadAccept(purpose)}
+			description={describeUpload(purpose)}
+			note={hint}
+			emptyTitle={
+				shape === "circle"
+					? "Enviar foto"
+					: "Arraste e solte ou escolha uma imagem"
+			}
+			busy={busy}
+			busyLabel={processing ? "Otimizando…" : "Enviando…"}
+			progress={upload.progress}
+			error={error}
+			variant="large"
+			shape={shape}
+			aspectClassName={aspect}
+			replaceLabel="Trocar imagem"
+			removeLabel="Remover"
+			onFiles={(files) => void handleFiles(files)}
+			onRemove={value ? handleRemove : undefined}
+			onCancel={upload.busy ? upload.cancel : undefined}
+			onError={(message) => setValidationError(message || null)}
+		/>
 	);
 }

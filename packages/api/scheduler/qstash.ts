@@ -6,6 +6,7 @@ import { env } from "@verific/env";
 import { emailUrl } from "../notifications/urls";
 
 import type {
+	CertificateJobScheduler,
 	NotificationRetryScheduler,
 	OfferExpiryScheduler,
 	ScheduleOfferExpiryArgs,
@@ -89,6 +90,37 @@ export function createQStashNotificationRetryScheduler(): NotificationRetrySched
 				notBefore: Math.ceil(notBefore.getTime() / 1000),
 				retries: 3,
 				deduplicationId: `notification-retry:${notificationId}:${round}`,
+			});
+			return { messageId: (res as { messageId?: string }).messageId };
+		},
+	};
+}
+
+export function createQStashCertificateScheduler(): CertificateJobScheduler {
+	const token = env.QSTASH_TOKEN;
+	if (!token) {
+		throw new Error(
+			"QSTASH_TOKEN is not set. Set it or use SCHEDULER_PROVIDER=console.",
+		);
+	}
+	const client = new Client({ token });
+
+	return {
+		async scheduleCertificateRender({ exportId, certificateId }) {
+			const res = await client.publishJSON({
+				url: emailUrl("/api/jobs/certificate-render"),
+				body: { exportId, certificateId },
+				retries: 3,
+				deduplicationId: `certificate-render:${exportId}:${certificateId}`,
+			});
+			return { messageId: (res as { messageId?: string }).messageId };
+		},
+		async scheduleCertificateBundle({ exportId }) {
+			const res = await client.publishJSON({
+				url: emailUrl("/api/jobs/certificate-export"),
+				body: { exportId },
+				retries: 3,
+				deduplicationId: `certificate-export:${exportId}`,
 			});
 			return { messageId: (res as { messageId?: string }).messageId };
 		},

@@ -1,0 +1,815 @@
+"use client";
+
+import { useState } from "react";
+
+import { TriangleAlert } from "lucide-react";
+import { toast } from "sonner";
+
+import {
+	CERTIFICATE_MODALITY_LABELS,
+	parseCertificateSettings,
+	type CertificateSettings,
+} from "@verific/drizzle/certificate-settings";
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+
+import { useDashboard } from "@/components/dashboard/dashboard-context";
+
+import { trpc } from "@/lib/trpc/react";
+
+function Section({
+	title,
+	description,
+	children,
+}: {
+	title: string;
+	description?: string;
+	children: React.ReactNode;
+}) {
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>{title}</CardTitle>
+				{description ? (
+					<CardDescription>{description}</CardDescription>
+				) : null}
+			</CardHeader>
+			<CardContent className="flex flex-col gap-4">
+				{children}
+			</CardContent>
+		</Card>
+	);
+}
+
+function Field({
+	label,
+	hint,
+	children,
+}: {
+	label: string;
+	hint?: string;
+	children: React.ReactNode;
+}) {
+	return (
+		<div className="flex flex-col gap-1.5">
+			<Label>{label}</Label>
+			{children}
+			{hint ? (
+				<p className="text-muted-foreground text-xs">{hint}</p>
+			) : null}
+		</div>
+	);
+}
+
+export default function CertificateSettingsPage() {
+	const { projectId } = useDashboard();
+	const query = trpc.getCertificateSettings.useQuery({ projectId });
+
+	if (query.isPending) {
+		return (
+			<div className="flex flex-col gap-4">
+				<Skeleton className="h-40 w-full" />
+				<Skeleton className="h-40 w-full" />
+			</div>
+		);
+	}
+
+	if (query.isError || !query.data) {
+		return (
+			<p className="text-muted-foreground text-sm">
+				Não foi possível carregar as configurações de certificados.
+			</p>
+		);
+	}
+
+	return (
+		<CertificateSettingsForm
+			key={projectId}
+			projectId={projectId}
+			initial={parseCertificateSettings(query.data.settings)}
+		/>
+	);
+}
+
+function CertificateSettingsForm({
+	projectId,
+	initial,
+}: {
+	projectId: string;
+	initial: CertificateSettings;
+}) {
+	const utils = trpc.useUtils();
+	const [settings, setSettings] = useState<CertificateSettings>(initial);
+
+	const save = trpc.updateCertificateSettings.useMutation({
+		onSuccess: async () => {
+			await utils.getCertificateSettings.invalidate({ projectId });
+			toast.success("Configurações de certificados salvas.");
+		},
+		onError: (error) => {
+			toast.error(error.message || "Não foi possível salvar.");
+		},
+	});
+	const activities = trpc.listCertificateActivities.useQuery({ projectId });
+	const fields = trpc.getCertificateFieldOptions.useQuery({ projectId });
+
+	const update = <K extends keyof CertificateSettings>(
+		key: K,
+		value: CertificateSettings[K],
+	) => setSettings((current) => ({ ...current, [key]: value }));
+
+	const updateIssuer = <K extends keyof CertificateSettings["issuer"]>(
+		key: K,
+		value: CertificateSettings["issuer"][K],
+	) =>
+		setSettings((current) => ({
+			...current,
+			issuer: { ...current.issuer, [key]: value },
+		}));
+
+	const updateReception = <K extends keyof CertificateSettings["reception"]>(
+		key: K,
+		value: CertificateSettings["reception"][K],
+	) =>
+		setSettings((current) => ({
+			...current,
+			reception: { ...current.reception, [key]: value },
+		}));
+
+	const updateMinimum = <
+		K extends keyof CertificateSettings["minimumWorkload"],
+	>(
+		key: K,
+		value: CertificateSettings["minimumWorkload"][K],
+	) =>
+		setSettings((current) => ({
+			...current,
+			minimumWorkload: { ...current.minimumWorkload, [key]: value },
+		}));
+
+	return (
+		<div className="flex flex-col gap-6">
+			<div>
+				<h2 className="text-2xl font-semibold">Certificados</h2>
+				<p className="text-muted-foreground text-sm">
+					Defina o emissor, a carga da recepção, a regra de carga
+					mínima e o que aparece na verificação pública.
+				</p>
+			</div>
+
+			<Section
+				title="Emissor"
+				description="Usado no texto inicial dos modelos e na página de verificação."
+			>
+				<Field label="Instituição emissora">
+					<Input
+						value={settings.issuer.institution}
+						onChange={(event) =>
+							updateIssuer("institution", event.target.value)
+						}
+						placeholder="Instituto de Computação da Universidade Federal de Alagoas (UFAL)"
+					/>
+				</Field>
+				<div className="grid gap-4 sm:grid-cols-3">
+					<Field
+						label="Artigo"
+						hint="O, A ou vazio (texto editável)."
+					>
+						<Select
+							value={
+								settings.issuer.institutionArticle || "__none__"
+							}
+							onValueChange={(value) =>
+								updateIssuer(
+									"institutionArticle",
+									(value === "__none__" ? "" : value) as
+										| "O"
+										| "A"
+										| "",
+								)
+							}
+						>
+							<SelectTrigger className="text-sm">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="O">O</SelectItem>
+								<SelectItem value="A">A</SelectItem>
+								<SelectItem value="__none__">—</SelectItem>
+							</SelectContent>
+						</Select>
+					</Field>
+					<Field label="Edição">
+						<Input
+							value={settings.issuer.edition ?? ""}
+							onChange={(event) =>
+								updateIssuer(
+									"edition",
+									event.target.value || null,
+								)
+							}
+							placeholder="8ª"
+						/>
+					</Field>
+					<Field label="Sigla">
+						<Input
+							value={settings.issuer.acronym ?? ""}
+							onChange={(event) =>
+								updateIssuer(
+									"acronym",
+									event.target.value || null,
+								)
+							}
+							placeholder="Secomp"
+						/>
+					</Field>
+				</div>
+				<Field label="Modalidade">
+					<Select
+						value={settings.issuer.modality}
+						onValueChange={(value) =>
+							updateIssuer(
+								"modality",
+								value as CertificateSettings["issuer"]["modality"],
+							)
+						}
+					>
+						<SelectTrigger className="text-sm">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{Object.entries(CERTIFICATE_MODALITY_LABELS).map(
+								([value, label]) => (
+									<SelectItem key={value} value={value}>
+										{label}
+									</SelectItem>
+								),
+							)}
+						</SelectContent>
+					</Select>
+				</Field>
+			</Section>
+
+			<Section
+				title="Crédito de recepção"
+				description="Somado à carga das atividades assistidas. No modo fixo, cada dia vale X minutos com check-in ou presença em atividade."
+			>
+				<Field label="Modo">
+					<Select
+						value={settings.reception.mode}
+						onValueChange={(value) =>
+							updateReception(
+								"mode",
+								value as "fixed" | "periods",
+							)
+						}
+					>
+						<SelectTrigger className="text-sm">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="fixed">Fixo por dia</SelectItem>
+							<SelectItem value="periods">Por período</SelectItem>
+						</SelectContent>
+					</Select>
+				</Field>
+
+				{settings.reception.mode === "fixed" ? (
+					<Field
+						label="Minutos por dia"
+						hint="0 desativa o crédito de recepção."
+					>
+						<Input
+							type="number"
+							min={0}
+							value={settings.reception.fixedMinutesPerDay}
+							onChange={(event) =>
+								updateReception(
+									"fixedMinutesPerDay",
+									Number(event.target.value),
+								)
+							}
+						/>
+					</Field>
+				) : (
+					<div className="flex flex-col gap-3">
+						{settings.reception.periods.map((period, index) => (
+							<div
+								key={period.id}
+								className="grid gap-2 rounded-md border p-3 sm:grid-cols-5"
+							>
+								<Field label="Rótulo">
+									<Input
+										value={period.label}
+										onChange={(event) => {
+											const periods = [
+												...settings.reception.periods,
+											];
+											periods[index] = {
+												...period,
+												label: event.target.value,
+											};
+											updateReception("periods", periods);
+										}}
+									/>
+								</Field>
+								<Field label="Início">
+									<Input
+										type="time"
+										value={period.start}
+										onChange={(event) => {
+											const periods = [
+												...settings.reception.periods,
+											];
+											periods[index] = {
+												...period,
+												start: event.target.value,
+											};
+											updateReception("periods", periods);
+										}}
+									/>
+								</Field>
+								<Field label="Fim">
+									<Input
+										type="time"
+										value={period.end}
+										onChange={(event) => {
+											const periods = [
+												...settings.reception.periods,
+											];
+											periods[index] = {
+												...period,
+												end: event.target.value,
+											};
+											updateReception("periods", periods);
+										}}
+									/>
+								</Field>
+								<Field label="Minutos">
+									<Input
+										type="number"
+										min={0}
+										value={period.minutes}
+										onChange={(event) => {
+											const periods = [
+												...settings.reception.periods,
+											];
+											periods[index] = {
+												...period,
+												minutes: Number(
+													event.target.value,
+												),
+											};
+											updateReception("periods", periods);
+										}}
+									/>
+								</Field>
+								<Button
+									type="button"
+									variant="destructive"
+									className="self-end"
+									onClick={() =>
+										updateReception(
+											"periods",
+											settings.reception.periods.filter(
+												(item) => item.id !== period.id,
+											),
+										)
+									}
+								>
+									Remover
+								</Button>
+							</div>
+						))}
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() =>
+								updateReception("periods", [
+									...settings.reception.periods,
+									{
+										id: crypto.randomUUID(),
+										label: `Período ${settings.reception.periods.length + 1}`,
+										start: "08:00",
+										end: "12:00",
+										minutes: 30,
+									},
+								])
+							}
+						>
+							Adicionar período
+						</Button>
+					</div>
+				)}
+			</Section>
+
+			<Section
+				title="Carga mínima"
+				description="Aplicada apenas ao certificado de participação do evento inteiro."
+			>
+				<div className="flex items-center gap-3">
+					<Switch
+						checked={settings.minimumWorkload.enabled}
+						onCheckedChange={(checked) =>
+							updateMinimum("enabled", checked)
+						}
+					/>
+					<div>
+						<p className="text-sm font-medium">
+							Exigir carga mínima para emitir
+						</p>
+						<p className="text-muted-foreground text-xs">
+							Desativado por padrão.
+						</p>
+					</div>
+				</div>
+				{settings.minimumWorkload.enabled ? (
+					<>
+						<Field label="Carga mínima (minutos)">
+							<Input
+								type="number"
+								min={1}
+								value={settings.minimumWorkload.minutes}
+								onChange={(event) =>
+									updateMinimum(
+										"minutes",
+										Number(event.target.value),
+									)
+								}
+							/>
+						</Field>
+						<div className="flex items-center gap-3">
+							<Switch
+								checked={settings.minimumWorkload.notify}
+								onCheckedChange={(checked) =>
+									updateMinimum("notify", checked)
+								}
+							/>
+							<p className="text-sm">
+								Enviar e-mail neutro para quem não atingir o
+								mínimo
+							</p>
+						</div>
+					</>
+				) : null}
+			</Section>
+
+			<Section
+				title="Verificação pública"
+				description="A página de verificação mostra apenas os campos permitidos."
+			>
+				<Field label="Nome do titular">
+					<Select
+						value={settings.publicPage.nameMode}
+						onValueChange={(value) =>
+							setSettings((current) => ({
+								...current,
+								publicPage: {
+									...current.publicPage,
+									nameMode: value as "full" | "masked",
+								},
+							}))
+						}
+					>
+						<SelectTrigger className="text-sm">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="full">Nome completo</SelectItem>
+							<SelectItem value="masked">
+								Nome mascarado
+							</SelectItem>
+						</SelectContent>
+					</Select>
+				</Field>
+
+				<div className="flex flex-col gap-2">
+					<Label>Campos do formulário exibidos</Label>
+					<p className="text-muted-foreground text-xs">
+						Nenhum por padrão. Campos sensíveis (CPF, telefone,
+						e-mail, nascimento) devem ficar ocultos.
+					</p>
+					<div className="grid gap-2 sm:grid-cols-2">
+						{(fields.data?.fields ?? []).map((field) => {
+							const sensitive =
+								field.type === "phone" ||
+								field.type === "email" ||
+								field.type === "date" ||
+								/cpf|telefone|phone|e-?mail|nascimento|birth/i.test(
+									field.label,
+								);
+							const checked =
+								settings.publicPage.allowedFormFieldKeys.includes(
+									field.key,
+								);
+							return (
+								<label
+									key={field.key}
+									className="flex items-start gap-2 text-sm"
+								>
+									<input
+										type="checkbox"
+										className="mt-0.5"
+										checked={checked}
+										onChange={(event) =>
+											setSettings((current) => ({
+												...current,
+												publicPage: {
+													...current.publicPage,
+													allowedFormFieldKeys: event
+														.target.checked
+														? [
+																...current
+																	.publicPage
+																	.allowedFormFieldKeys,
+																field.key,
+															]
+														: current.publicPage.allowedFormFieldKeys.filter(
+																(key) =>
+																	key !==
+																	field.key,
+															),
+												},
+											}))
+										}
+									/>
+									<span>
+										{field.label}
+										{sensitive ? (
+											<span className="text-destructive block text-xs">
+												Campo sensível — revise antes de
+												expor.
+											</span>
+										) : null}
+									</span>
+								</label>
+							);
+						})}
+					</div>
+				</div>
+			</Section>
+
+			<Section
+				title="Certificados por atividade"
+				description="Monitores e palestrantes podem receber um certificado por atividade ou um agregado."
+			>
+				<div className="grid gap-4 sm:grid-cols-2">
+					<Field label="Palestrantes">
+						<Select
+							value={settings.speakerMode}
+							onValueChange={(value) =>
+								update(
+									"speakerMode",
+									value as "aggregate" | "per_activity",
+								)
+							}
+						>
+							<SelectTrigger className="text-sm">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="aggregate">
+									Agregado
+								</SelectItem>
+								<SelectItem value="per_activity">
+									Por atividade
+								</SelectItem>
+							</SelectContent>
+						</Select>
+					</Field>
+					<Field label="Monitores">
+						<Select
+							value={settings.monitorMode}
+							onValueChange={(value) =>
+								update(
+									"monitorMode",
+									value as "aggregate" | "per_activity",
+								)
+							}
+						>
+							<SelectTrigger className="text-sm">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="aggregate">
+									Agregado
+								</SelectItem>
+								<SelectItem value="per_activity">
+									Por atividade
+								</SelectItem>
+							</SelectContent>
+						</Select>
+					</Field>
+				</div>
+
+				<div className="flex flex-col gap-2">
+					<Label>
+						Atividades que emitem certificado de participação
+					</Label>
+					<p className="text-muted-foreground text-xs">
+						Nenhuma por padrão. As horas da atividade também entram
+						no certificado geral do evento; por isso os dois
+						documentos não devem ser somados. A verificação pública
+						mostra a relação entre eles.
+					</p>
+					<div className="grid gap-2 sm:grid-cols-2">
+						{(activities.data ?? []).map((activity) => (
+							<label
+								key={activity.id}
+								className="flex items-center gap-2 text-sm"
+							>
+								<input
+									type="checkbox"
+									checked={settings.perActivityParticipantActivityIds.includes(
+										activity.id,
+									)}
+									onChange={(event) =>
+										update(
+											"perActivityParticipantActivityIds",
+											event.target.checked
+												? [
+														...settings.perActivityParticipantActivityIds,
+														activity.id,
+													]
+												: settings.perActivityParticipantActivityIds.filter(
+														(id) =>
+															id !== activity.id,
+													),
+										)
+									}
+								/>
+								{activity.name}
+							</label>
+						))}
+					</div>
+				</div>
+
+				<div className="flex flex-col gap-3 rounded-md border p-3">
+					<div className="flex items-start gap-3">
+						<Switch
+							id="overlap-policy"
+							checked={settings.overlapPolicy === "block"}
+							onCheckedChange={(checked) =>
+								update(
+									"overlapPolicy",
+									checked ? "block" : "allow",
+								)
+							}
+						/>
+						<div className="flex flex-col gap-1">
+							<Label htmlFor="overlap-policy">
+								Não emitir certificado geral e por atividade
+								para a mesma pessoa
+							</Label>
+							<p className="text-muted-foreground text-xs">
+								Emitir o certificado geral substitui os
+								certificados por atividade da mesma pessoa e
+								tipo, e a emissão por atividade fica bloqueada
+								para quem já tem o geral. Desative apenas se a
+								instituição aceita documentos sobrepostos.
+							</p>
+						</div>
+					</div>
+					{settings.overlapPolicy === "allow" ? (
+						<Alert className="border-warning/30 bg-warning/5 [&>svg]:text-warning">
+							<TriangleAlert />
+							<AlertTitle>Risco de uso indevido</AlertTitle>
+							<AlertDescription>
+								Com a sobreposição liberada, a mesma pessoa pode
+								baixar o certificado geral e os certificados por
+								atividade e somar as cargas por conta própria,
+								apresentando os documentos como se as horas não
+								se repetissem. <br /> O sistema não soma essas
+								cargas e a verificação pública mostra a relação
+								entre elas, mas cada PDF é um documento
+								independente e pode ser usado de má-fé. Mantenha
+								a opção ativada, a menos que a instituição
+								aceite documentos sobrepostos.
+							</AlertDescription>
+						</Alert>
+					) : null}
+				</div>
+			</Section>
+
+			<Section
+				title="Nome por evento"
+				description="Participantes podem corrigir o nome do certificado antes do arquivamento. Desativado por padrão."
+			>
+				<div className="flex items-center gap-3">
+					<Switch
+						checked={settings.nameEdit.allowParticipantEdit}
+						onCheckedChange={(checked) =>
+							setSettings((current) => ({
+								...current,
+								nameEdit: { allowParticipantEdit: checked },
+							}))
+						}
+					/>
+					<p className="text-sm">
+						Permitir que participantes editem o nome do evento
+					</p>
+				</div>
+				<p className="text-muted-foreground text-xs">
+					Organizadores sempre podem corrigir via emissão/reemissão.
+					Após arquivar, só a organização corrige.
+				</p>
+			</Section>
+
+			<Section
+				title="Papéis por tipo de atividade"
+				description="Termo neutro usado em {{role}} e gênero gramatical para {{do_da}}, {{no_na}} e {{realizado}}."
+			>
+				<div className="grid gap-3 sm:grid-cols-2">
+					{(
+						Object.entries(settings.roleMap) as Array<
+							[
+								keyof typeof settings.roleMap,
+								{ role: string; gender: "m" | "f" },
+							]
+						>
+					).map(([category, value]) => (
+						<div
+							key={category}
+							className="grid grid-cols-1 gap-2 rounded-md border p-3 xl:grid-cols-2"
+						>
+							<Field label={category}>
+								<Input
+									value={value.role}
+									onChange={(event) =>
+										setSettings((current) => ({
+											...current,
+											roleMap: {
+												...current.roleMap,
+												[category]: {
+													...value,
+													role: event.target.value,
+												},
+											},
+										}))
+									}
+								/>
+							</Field>
+							<Field label="Gênero">
+								<Select
+									value={value.gender}
+									onValueChange={(gender) =>
+										setSettings((current) => ({
+											...current,
+											roleMap: {
+												...current.roleMap,
+												[category]: {
+													...value,
+													gender: gender as "m" | "f",
+												},
+											},
+										}))
+									}
+								>
+									<SelectTrigger className="text-sm">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="m">
+											masc. (do/no/realizado)
+										</SelectItem>
+										<SelectItem value="f">
+											fem. (da/na/realizada)
+										</SelectItem>
+									</SelectContent>
+								</Select>
+							</Field>
+						</div>
+					))}
+				</div>
+			</Section>
+
+			<div className="flex justify-end">
+				<Button
+					disabled={save.isPending}
+					onClick={() => save.mutate({ projectId, settings })}
+				>
+					{save.isPending ? "Salvando…" : "Salvar configurações"}
+				</Button>
+			</div>
+		</div>
+	);
+}

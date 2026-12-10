@@ -1,5 +1,7 @@
 import { db } from "@verific/drizzle";
+import { parseCertificateSettings } from "@verific/drizzle/certificate-settings";
 import { parseGamificationConfig } from "@verific/drizzle/gamification";
+import { normalizeDisplayName } from "@verific/drizzle/normalize-name";
 import type { SQL } from "@verific/drizzle/orm";
 import {
 	and,
@@ -1051,5 +1053,126 @@ export const participantsRouter = createTRPCRouter({
 			});
 
 			return { success: true };
+		}),
+
+	updateParticipantDisplayName: protectedProcedure
+		.input(
+			z.object({
+				participantId: z.string().uuid(),
+				displayName: z.string().trim().min(1).max(240),
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			const row = await db.query.participant.findFirst({
+				where: eq(participant.id, input.participantId),
+				columns: { id: true, projectId: true },
+			});
+			if (!row) {
+				throw new TRPCError({
+					code: "NOT_FOUND",
+					message: "Participante não encontrado.",
+				});
+			}
+			await requireProjectPermission(
+				row.projectId,
+				ctx.session.user.id,
+				"participants.manage",
+			);
+			const normalized = normalizeDisplayName(input.displayName);
+			await db
+				.update(participant)
+				.set({ displayName: normalized })
+				.where(eq(participant.id, input.participantId));
+			return { displayName: normalized };
+		}),
+
+	updateMyDisplayName: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.string().uuid(),
+				displayName: z.string().trim().min(1).max(240),
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			const projectRow = await db.query.project.findFirst({
+				where: eq(project.id, input.projectId),
+				columns: {
+					id: true,
+					isArchived: true,
+					certificateSettings: true,
+				},
+			});
+			if (!projectRow) {
+				throw new TRPCError({
+					code: "NOT_FOUND",
+					message: "Evento não encontrado.",
+				});
+			}
+			if (projectRow.isArchived) {
+				throw new TRPCError({
+					code: "PRECONDITION_FAILED",
+					message:
+						"Evento arquivado: o nome só pode ser corrigido pela organização.",
+				});
+			}
+			const settings = parseCertificateSettings(
+				projectRow.certificateSettings,
+			);
+			if (!settings.nameEdit.allowParticipantEdit) {
+				throw new TRPCError({
+					code: "FORBIDDEN",
+					message:
+						"Edição de nome pelo participante está desativada neste evento.",
+				});
+			}
+			const normalized = normalizeDisplayName(input.displayName);
+			const updated = await db
+				.update(participant)
+				.set({ displayName: normalized })
+				.where(
+					and(
+						eq(participant.projectId, input.projectId),
+						eq(participant.userId, ctx.session.user.id),
+					),
+				)
+				.returning({ id: participant.id });
+			if (updated.length === 0) {
+				throw new TRPCError({
+					code: "NOT_FOUND",
+					message: "Inscrição não encontrada.",
+				});
+			}
+			return { displayName: normalized };
+		}),
+
+	getMyDisplayNameSettings: protectedProcedure
+		.input(z.object({ projectId: z.string().uuid() }))
+		.query(async ({ input, ctx }) => {
+			const [projectRow, participantRow] = await Promise.all([
+				db.query.project.findFirst({
+					where: eq(project.id, input.projectId),
+					columns: {
+						id: true,
+						isArchived: true,
+						certificateSettings: true,
+					},
+				}),
+				db.query.participant.findFirst({
+					where: and(
+						eq(participant.projectId, input.projectId),
+						eq(participant.userId, ctx.session.user.id),
+					),
+					columns: { id: true, displayName: true },
+				}),
+			]);
+			if (!projectRow || !participantRow) return null;
+			const settings = parseCertificateSettings(
+				projectRow.certificateSettings,
+			);
+			return {
+				allowParticipantEdit: settings.nameEdit.allowParticipantEdit,
+				isArchived: Boolean(projectRow.isArchived),
+				displayName: participantRow.displayName,
+			};
 		}),
 });

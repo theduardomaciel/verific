@@ -34,6 +34,16 @@ export const EVENT_LOG_TYPES = [
 	"reception.checkin",
 	"participant.joined_event",
 	"participant.removed_event",
+	"project.archived",
+	"project.unarchived",
+	"certificate.settings_changed",
+	"certificate.template_published",
+	"certificate.signature_created",
+	"certificate.issued",
+	"certificate.revoked",
+	"certificate.reissued",
+	"certificate.bulk_export",
+	"certificate.backfill_run",
 ] as const;
 
 export type EventLogType = (typeof EVENT_LOG_TYPES)[number];

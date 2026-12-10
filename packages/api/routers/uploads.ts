@@ -10,16 +10,9 @@ import {
 	type ImagePurpose,
 } from "../lib/storage";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
+import { CLIENT_UPLOAD_PURPOSES } from "../uploads";
 
-const purposeSchema = z.enum([
-	"event-logo",
-	"event-logo-wide",
-	"event-cover",
-	"event-thumbnail",
-	"speaker",
-	"activity-banner",
-	"badge-artwork",
-]);
+const purposeSchema = z.enum(CLIENT_UPLOAD_PURPOSES);
 
 export const uploadsRouter = createTRPCRouter({
 	requestImageUpload: protectedProcedure
@@ -43,7 +36,10 @@ export const uploadsRouter = createTRPCRouter({
 				ctx.session.user.id,
 				purpose === "speaker" || purpose === "activity-banner"
 					? "activities.manage"
-					: "event.manage",
+					: purpose === "certificate-artwork" ||
+						  purpose === "signature-artwork"
+						? "certificates.manage"
+						: "event.manage",
 			);
 			if (!storage.isConfigured()) {
 				throw new TRPCError({

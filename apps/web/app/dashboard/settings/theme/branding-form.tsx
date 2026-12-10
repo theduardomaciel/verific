@@ -104,7 +104,6 @@ export function ProjectBrandingForm({ project }: Props) {
 						render={({ field }) => (
 							<ImageUploader
 								label="Logo quadrada"
-								hint="PNG/JPG/WebP/SVG até 512px"
 								aspect="aspect-square max-h-48"
 								fit="contain"
 								purpose="event-logo"
@@ -139,7 +138,6 @@ export function ProjectBrandingForm({ project }: Props) {
 						render={({ field }) => (
 							<ImageUploader
 								label="Logo horizontal"
-								hint="PNG/JPG/WebP/SVG até 768px"
 								aspect="aspect-[2/1] max-h-48"
 								fit="contain"
 								purpose="event-logo-wide"
@@ -177,7 +175,7 @@ export function ProjectBrandingForm({ project }: Props) {
 						render={({ field }) => (
 							<ImageUploader
 								label="Capa do evento"
-								hint="Fundo do hero, até 1920px"
+								hint="Fundo do hero."
 								aspect="aspect-video max-h-48"
 								fit="cover"
 								purpose="event-cover"
@@ -193,7 +191,7 @@ export function ProjectBrandingForm({ project }: Props) {
 						render={({ field }) => (
 							<ImageUploader
 								label="Miniatura"
-								hint="Cartões e prévia social, até 1200px"
+								hint="Cartões e prévia social."
 								aspect="aspect-[2/1] max-h-48"
 								fit="contain"
 								purpose="event-thumbnail"

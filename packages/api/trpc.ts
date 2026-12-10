@@ -6,6 +6,11 @@ import { isQueryError } from "@verific/drizzle/redact";
 import { ZodError } from "@verific/zod";
 
 import { invalidateCacheTags, mutationCacheRules } from "./cache-invalidation";
+import {
+	assertProjectNotArchived,
+	isArchiveFreezeAllowed,
+	resolveMutationProjectId,
+} from "./lib/archive-freeze";
 
 type TRPCContext = {
 	session: Session | null;
@@ -99,13 +104,36 @@ const cacheInvalidationMiddleware = t.middleware(async (opts) => {
 });
 
 /**
+ * Congelamento de evento arquivado.
+ *
+ * Aplicado a TODAS as mutations. Resolve o evento a partir dos ids do input
+ * (projectId, activityId, participantId, sessionId, etc.) e recusa a escrita
+ * quando `projects.is_archived`. O módulo de certificados e o próprio
+ * desarquivamento ficam de fora; leituras nunca passam por aqui.
+ */
+const archiveFreezeMiddleware = t.middleware(async (opts) => {
+	if (opts.type !== "mutation" || isArchiveFreezeAllowed(opts.path)) {
+		return opts.next();
+	}
+
+	const input = opts.input ?? (await opts.getRawInput());
+	const projectId = await resolveMutationProjectId(opts.path, input);
+	if (!projectId) return opts.next();
+
+	await assertProjectNotArchived(projectId);
+	return opts.next();
+});
+
+/**
  * Public (unauthed) procedure
  *
  * This is the base piece you use to build new queries and mutations on your
  * tRPC API. It does not guarantee that a user querying is authorized, but you
  * can still access user session data if they are logged in
  */
-export const publicProcedure = t.procedure.use(cacheInvalidationMiddleware);
+export const publicProcedure = t.procedure
+	.use(archiveFreezeMiddleware)
+	.use(cacheInvalidationMiddleware);
 
 /**
  * Protected (authenticated) procedure
@@ -129,4 +157,5 @@ export const protectedProcedure = t.procedure
 			},
 		});
 	})
+	.use(archiveFreezeMiddleware)
 	.use(cacheInvalidationMiddleware);

@@ -1,6 +1,6 @@
 /**
  * Cliente do navegador para prévia e impressão de crachás.
- * Reusa o núcleo puro (`@verific/badges`): a prévia (SVG) e o PDF
+ * Reusa o núcleo puro (`@verific/document-editor`): a prévia (SVG) e o PDF
  * consomem a mesma display list, e a medida de texto usa os mesmos
  * bytes TTF do PDF (nunca DOM measureText).
  */
@@ -18,7 +18,7 @@ import {
 	type BadgeItem,
 	type BadgeLayout,
 	type DisplayPrimitive,
-} from "@verific/badges";
+} from "@verific/document-editor";
 
 export interface ThemeFontRole {
 	family: string;

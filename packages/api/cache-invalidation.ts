@@ -3,6 +3,7 @@ import { and, eq, inArray } from "@verific/drizzle/orm";
 import {
 	activity,
 	activitySession,
+	eventCertificate,
 	formField,
 	formSection,
 	formVersion,
@@ -17,6 +18,7 @@ import {
 import {
 	activityAvailabilityCacheTag,
 	activityCacheTag,
+	certificateVerificationTag,
 	GLOBAL_CACHE_TAGS,
 	participantProfileCacheTag,
 	profileLayoutCacheTag,
@@ -267,6 +269,38 @@ export const mutationCacheRules: Record<string, MutationCacheRule> = {
 				id ? projectCacheTag(id) : undefined,
 				url ? projectUrlCacheTag(url) : undefined,
 			];
+		},
+	},
+
+	reissueCertificate: {
+		snapshot: async (input) => {
+			const id = readString(input, "certificateId");
+			if (!id) return undefined;
+			const row = await db.query.eventCertificate.findFirst({
+				where: eq(eventCertificate.id, id),
+				columns: { code: true },
+			});
+			return { code: row?.code };
+		},
+		tags: ({ snapshot }) => {
+			const code = readString(snapshot, "code");
+			return [code ? certificateVerificationTag(code) : undefined];
+		},
+	},
+
+	revokeCertificate: {
+		snapshot: async (input) => {
+			const id = readString(input, "certificateId");
+			if (!id) return undefined;
+			const row = await db.query.eventCertificate.findFirst({
+				where: eq(eventCertificate.id, id),
+				columns: { code: true },
+			});
+			return { code: row?.code };
+		},
+		tags: ({ snapshot }) => {
+			const code = readString(snapshot, "code");
+			return [code ? certificateVerificationTag(code) : undefined];
 		},
 	},
 

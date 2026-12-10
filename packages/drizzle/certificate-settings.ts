@@ -1,0 +1,250 @@
+import { z } from "@verific/zod";
+
+import { activityCategories, activityCategoryLabels } from "./enum/category";
+import { WALL_TIME_REGEX } from "./time";
+
+/**
+ * Configuração de certificados por evento (`projects.certificate_settings`).
+ *
+ * Client-safe: só zod e constantes. O parser sempre devolve um objeto
+ * completo, com defaults, mesmo para linhas antigas/null.
+ */
+
+export const CERTIFICATE_SETTINGS_VERSION = 1 as const;
+
+export type ActivityCategory = (typeof activityCategories)[number];
+
+export interface CertificateRole {
+	role: string;
+	gender: "m" | "f";
+}
+
+export const DEFAULT_CERTIFICATE_ROLE_MAP: Record<
+	ActivityCategory,
+	CertificateRole
+> = {
+	lecture: { role: "palestrante", gender: "f" },
+	workshop: { role: "ministrante", gender: "f" },
+	"round-table": { role: "integrante", gender: "f" },
+	course: { role: "ministrante", gender: "m" },
+	seminar: { role: "palestrante", gender: "m" },
+	competition: { role: "participante", gender: "f" },
+	hackathon: { role: "participante", gender: "m" },
+	ceremony: { role: "participante", gender: "f" },
+	other: { role: "participante", gender: "m" },
+};
+
+export const certificateRoleSchema = z.object({
+	role: z.string().trim().min(1).max(60),
+	gender: z.enum(["m", "f"]).default("m"),
+});
+
+const wallTimeSchema = z.string().regex(WALL_TIME_REGEX, "Use HH:mm.");
+
+export const certificateReceptionPeriodSchema = z.object({
+	id: z.string().trim().min(1).max(40),
+	label: z.string().trim().min(1).max(40),
+	start: wallTimeSchema,
+	end: wallTimeSchema,
+	minutes: z
+		.number()
+		.int()
+		.min(0)
+		.max(24 * 60),
+});
+
+function wallMinutes(time: string): number {
+	const [hour, minute] = time.split(":").map(Number);
+	return hour! * 60 + minute!;
+}
+
+export const certificateSettingsSchema = z
+	.object({
+		version: z.literal(CERTIFICATE_SETTINGS_VERSION).default(1),
+		issuer: z
+			.object({
+				institution: z.string().trim().max(240).default(""),
+				institutionArticle: z.enum(["O", "A", ""]).default("O"),
+				edition: z.string().trim().max(40).nullable().default(null),
+				acronym: z.string().trim().max(40).nullable().default(null),
+				modality: z
+					.enum(["presencial", "online", "hibrido"])
+					.default("presencial"),
+			})
+			.default({
+				institution: "",
+				institutionArticle: "O",
+				edition: null,
+				acronym: null,
+				modality: "presencial",
+			}),
+		reception: z
+			.object({
+				mode: z.enum(["fixed", "periods"]).default("fixed"),
+				fixedMinutesPerDay: z
+					.number()
+					.int()
+					.min(0)
+					.max(24 * 60)
+					.default(0),
+				periods: z.array(certificateReceptionPeriodSchema).default([]),
+			})
+			.default({
+				mode: "fixed",
+				fixedMinutesPerDay: 0,
+				periods: [],
+			})
+			.superRefine((reception, ctx) => {
+				if (reception.mode !== "periods") return;
+				if (reception.periods.length === 0) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["periods"],
+						message: "Defina ao menos um período.",
+					});
+					return;
+				}
+				const sorted = [...reception.periods].sort(
+					(a, b) => wallMinutes(a.start) - wallMinutes(b.start),
+				);
+				for (let index = 0; index < sorted.length; index++) {
+					const period = sorted[index]!;
+					if (wallMinutes(period.start) >= wallMinutes(period.end)) {
+						ctx.addIssue({
+							code: "custom",
+							path: ["periods", index, "end"],
+							message:
+								"O fim do período deve ser depois do início.",
+						});
+					}
+					const previous = sorted[index - 1];
+					if (
+						previous &&
+						wallMinutes(period.start) < wallMinutes(previous.end)
+					) {
+						ctx.addIssue({
+							code: "custom",
+							path: ["periods", index, "start"],
+							message: "Os períodos não podem se sobrepor.",
+						});
+					}
+				}
+			}),
+		minimumWorkload: z
+			.object({
+				enabled: z.boolean().default(false),
+				minutes: z
+					.number()
+					.int()
+					.min(0)
+					.max(24 * 60 * 366)
+					.default(0),
+				notify: z.boolean().default(true),
+			})
+			.default({ enabled: false, minutes: 0, notify: true })
+			.superRefine((minimum, ctx) => {
+				if (minimum.enabled && minimum.minutes <= 0) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["minutes"],
+						message:
+							"Informe a carga mínima em minutos quando a regra está ativa.",
+					});
+				}
+			}),
+		publicPage: z
+			.object({
+				nameMode: z.enum(["full", "masked"]).default("full"),
+				allowedFormFieldKeys: z
+					.array(z.string().trim().min(1))
+					.default([]),
+			})
+			.default({ nameMode: "full", allowedFormFieldKeys: [] }),
+		speakerMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
+		monitorMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
+		perActivityParticipantActivityIds: z.array(z.uuid()).default([]),
+		/**
+		 * block (padrão) = a mesma pessoa não pode ter os dois (por tipo):
+		 * emitir o geral substitui os certificados por atividade e a emissão
+		 * por atividade fica bloqueada para quem já tem o geral. Evita que a
+		 * pessoa some as cargas de PDFs sobrepostos por conta própria.
+		 * allow = certificado geral e por atividade podem coexistir; o geral
+		 * é o total oficial e o por atividade é uma parte dele. Opt-in
+		 * explícito, para instituições que aceitam documentos sobrepostos.
+		 */
+		overlapPolicy: z.enum(["allow", "block"]).default("block"),
+		/** Edição do nome por evento pelos participantes (antes do arquivo). */
+		nameEdit: z
+			.object({
+				allowParticipantEdit: z.boolean().default(false),
+			})
+			.default({ allowParticipantEdit: false }),
+		roleMap: z
+			.preprocess(
+				(value) => ({
+					...DEFAULT_CERTIFICATE_ROLE_MAP,
+					...(value && typeof value === "object" ? value : {}),
+				}),
+				z.record(z.enum(activityCategories), certificateRoleSchema),
+			)
+			.default(DEFAULT_CERTIFICATE_ROLE_MAP),
+		notifications: z
+			.object({
+				sendAvailable: z.boolean().default(true),
+				sendMinimumNotMet: z.boolean().default(true),
+			})
+			.default({ sendAvailable: true, sendMinimumNotMet: true }),
+	})
+	.default({
+		version: 1,
+		issuer: {
+			institution: "",
+			institutionArticle: "O",
+			edition: null,
+			acronym: null,
+			modality: "presencial",
+		},
+		reception: {
+			mode: "fixed",
+			fixedMinutesPerDay: 0,
+			periods: [],
+		},
+		minimumWorkload: { enabled: false, minutes: 0, notify: true },
+		publicPage: { nameMode: "full", allowedFormFieldKeys: [] },
+		speakerMode: "aggregate",
+		monitorMode: "aggregate",
+		perActivityParticipantActivityIds: [],
+		overlapPolicy: "block",
+		nameEdit: { allowParticipantEdit: false },
+		roleMap: DEFAULT_CERTIFICATE_ROLE_MAP,
+		notifications: { sendAvailable: true, sendMinimumNotMet: true },
+	});
+
+export type CertificateSettings = z.infer<typeof certificateSettingsSchema>;
+
+export function parseCertificateSettings(input: unknown): CertificateSettings {
+	const parsed = certificateSettingsSchema.safeParse(input ?? {});
+	if (parsed.success) {
+		return {
+			...parsed.data,
+			roleMap: {
+				...DEFAULT_CERTIFICATE_ROLE_MAP,
+				...parsed.data.roleMap,
+			},
+		};
+	}
+	return certificateSettingsSchema.parse({});
+}
+
+export function defaultCertificateSettings(): CertificateSettings {
+	return certificateSettingsSchema.parse({});
+}
+
+/** Rótulos do card de configuração. */
+export const CERTIFICATE_MODALITY_LABELS = {
+	presencial: "Presencial",
+	online: "Online",
+	hibrido: "Híbrido",
+} as const;
+
+export const CERTIFICATE_ACTIVITY_LABELS = activityCategoryLabels;
