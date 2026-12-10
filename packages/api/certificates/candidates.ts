@@ -414,6 +414,7 @@ export async function buildCertificateCandidates(input: {
 							fixedMinutesPerDay:
 								settings.reception.fixedMinutesPerDay,
 						},
+			receptionRequiresActivity: settings.reception.requiresActivity,
 			minimumWorkload: {
 				enabled: settings.minimumWorkload.enabled,
 				minutes: settings.minimumWorkload.minutes,
@@ -495,6 +496,9 @@ export async function buildCertificateCandidates(input: {
 			const minimumMet =
 				!settings.minimumWorkload.enabled ||
 				workload.totalMinutes >= settings.minimumWorkload.minutes;
+			// Certificado de zero minuto não é documento: com o piso da
+			// recepção, quem só passou no credenciamento chega aqui sem carga.
+			const hasWorkload = workload.totalMinutes > 0;
 			const overlap = overlapFor(row.userId, "participant", null);
 			const alreadyIssued = alreadyIssuedFor(overlap, "event");
 			return {
@@ -507,12 +511,16 @@ export async function buildCertificateCandidates(input: {
 				activityTitle: null,
 				roleLabel: "participante",
 				workloadMinutes: workload.totalMinutes,
-				eligible: minimumMet && !alreadyIssued,
+				eligible: hasWorkload && minimumMet && !alreadyIssued,
 				reason: alreadyIssued
 					? "Já possui este certificado."
-					: minimumMet
-						? null
-						: "Carga horária mínima não atingida.",
+					: !hasWorkload
+						? workload.receptionNeedsActivity
+							? "Recepção só conta para quem participou de alguma atividade."
+							: "Sem carga horária registrada."
+						: minimumMet
+							? null
+							: "Carga horária mínima não atingida.",
 				activities: workload.activities.flatMap((item) => {
 					const act = activityById.get(item.activityId);
 					return act ? [candidateActivity(act)] : [];
