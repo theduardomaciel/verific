@@ -43,6 +43,19 @@ const ARCHIVE_FREEZE_ALLOWED_PATHS = new Set([
 	"startCertificateExport",
 	"reissueCertificate",
 	"revokeCertificate",
+	// Emissão e convites sob demanda só acontecem depois do arquivamento: o
+	// fluxo inteiro do titular vive nesta janela. Sem estas entradas o
+	// congelamento fecha a porta que o gate de arquivo exige aberta.
+	"issueMyCertificate",
+	"sendCertificateInvitations",
+	"requestCertificateReview",
+	"resolveCertificateRequest",
+	// Reabrir o selo é o caminho de volta justamente para evento arquivado.
+	"reopenCertificationSeal",
+	// Confirmação de dados do titular (`routers/forms.ts`): é a última chance
+	// de corrigir nome e formulário antes de emitir, e o evento já está
+	// arquivado quando ela acontece.
+	"confirmMyCertificateData",
 	// Assinaturas usadas nos templates (`routers/signatures.ts`).
 	"createSignature",
 	"updateSignature",
