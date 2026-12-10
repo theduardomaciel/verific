@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import type { RouterOutput } from "@verific/api";
+import type { RouterInputs, RouterOutput } from "@verific/api";
 import { buildWorkloadBreakdown } from "@verific/api/certificates/breakdown";
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 
@@ -70,6 +70,16 @@ const SCOPE_LABELS = {
 	event: "Evento inteiro",
 	activity: "Por atividade",
 } as const;
+
+type CandidateSort = NonNullable<
+	RouterInputs["getCertificateIssuancePreview"]["sort"]
+>;
+
+const CANDIDATE_SORT_LABELS: Record<CandidateSort, string> = {
+	name_asc: "Nome (A–Z)",
+	workload_desc: "Carga horária (maior primeiro)",
+	workload_asc: "Carga horária (menor primeiro)",
+};
 
 function countLabel(count: number, singular: string, plural: string) {
 	return `${count} ${pluralize(count, singular, plural)}`;
@@ -165,7 +175,8 @@ export default function CertificatesPage() {
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [search, setSearch] = useState("");
 	const [overrides, setOverrides] = useState<Record<string, RowOverride>>({});
-	const [showOnlyOverflow, setShowOnlyOverflow] = useState(false);
+	const [candidateSort, setCandidateSort] =
+		useState<CandidateSort>("name_asc");
 	const [candidatePage, setCandidatePage] = useState(1);
 	const [issuedPage, setIssuedPage] = useState(1);
 	const [selectionMeta, setSelectionMeta] = useState<
@@ -179,13 +190,13 @@ export default function CertificatesPage() {
 	// Reset da página na renderização evita pedir uma página fora do intervalo.
 	const [paginationKey, setPaginationKey] = useState({
 		search: debouncedSearch,
-		showOnlyOverflow,
+		sort: candidateSort,
 	});
 	if (
 		paginationKey.search !== debouncedSearch ||
-		paginationKey.showOnlyOverflow !== showOnlyOverflow
+		paginationKey.sort !== candidateSort
 	) {
-		setPaginationKey({ search: debouncedSearch, showOnlyOverflow });
+		setPaginationKey({ search: debouncedSearch, sort: candidateSort });
 		setCandidatePage(1);
 	}
 	const isSearching = search !== debouncedSearch;
@@ -205,7 +216,7 @@ export default function CertificatesPage() {
 			query: debouncedSearch || undefined,
 			page: candidatePage,
 			pageSize: CANDIDATES_PAGE_SIZE,
-			onlyOverflow: showOnlyOverflow,
+			sort: candidateSort,
 		},
 		{
 			enabled: scope === "event" || Boolean(activityId),
@@ -754,18 +765,38 @@ export default function CertificatesPage() {
 										placeholder="Nome, atividade, função…"
 									/>
 								</div>
-								<label className="flex items-center gap-2 pb-2 text-sm">
-									<input
-										type="checkbox"
-										checked={showOnlyOverflow}
-										onChange={(event) =>
-											setShowOnlyOverflow(
-												event.target.checked,
+								<div className="flex w-full flex-col gap-1.5 text-sm sm:w-64">
+									<Label htmlFor="certificate-sort">
+										Ordenar por
+									</Label>
+									<Select
+										value={candidateSort}
+										onValueChange={(value) =>
+											setCandidateSort(
+												value as CandidateSort,
 											)
 										}
-									/>
-									Somente com estouro de texto
-								</label>
+									>
+										<SelectTrigger
+											id="certificate-sort"
+											className="w-full"
+										>
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											{Object.entries(
+												CANDIDATE_SORT_LABELS,
+											).map(([value, label]) => (
+												<SelectItem
+													key={value}
+													value={value}
+												>
+													{label}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</div>
 								{isSearching ||
 								(preview.isFetching && !preview.isPending) ? (
 									<span className="text-muted-foreground inline-flex items-center gap-1 pb-2 text-xs">
