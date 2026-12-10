@@ -36,7 +36,7 @@ function context(input: {
 			certificateSettings: {
 				reception: { mode: "fixed", fixedMinutesPerDay: 30 },
 				perActivityParticipantActivityIds: [ACTIVITY_ID],
-				...(input.settings ?? {}),
+				...input.settings,
 			},
 		},
 		participants: enrolled

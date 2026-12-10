@@ -24,7 +24,7 @@ import {
 	speaker,
 	speakerOnActivity,
 } from "@verific/drizzle/schema";
-import { eventTimeZone, type DayKey } from "@verific/drizzle/time";
+import { eventTimeZone } from "@verific/drizzle/time";
 
 import { excludeMonitorAttendance } from "./attendance";
 import {
