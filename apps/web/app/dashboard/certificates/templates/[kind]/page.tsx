@@ -1886,8 +1886,8 @@ function ElementPanel({
 								<InfoTip
 									text={
 										element.boxMode === "scale"
-											? "Redimensione pelas alças verticais ou cantos para aumentar/diminuir a fonte. O texto que não couber é cortado com reticências."
-											: "O texto quebra e reduz até o tamanho mínimo para caber na caixa."
+											? "Redimensione pelas alças verticais ou cantos para aumentar/diminuir a fonte. “Quando o texto não cabe” define se a fonte reduz ou se entram reticências."
+											: "O texto quebra e se ajusta à caixa. “Quando o texto não cabe” define se a fonte reduz ou se entram reticências."
 									}
 								/>
 							</Label>
@@ -1969,69 +1969,67 @@ function ElementPanel({
 								</SelectContent>
 							</Select>
 						</div>
-						{element.boxMode === "fit" ? (
-							<>
-								<div className="flex flex-col gap-2 text-sm">
-									<Label className="flex items-center gap-1">
-										Máx. linhas
-										<InfoTip text="Quando desligado, a altura da caixa decide quantas linhas cabem." />
-									</Label>
-									<label className="flex items-center gap-2 text-sm">
-										<input
-											type="checkbox"
-											checked={element.maxLines !== null}
-											onChange={(event) =>
-												onChange({
-													maxLines: event.target
-														.checked
-														? 4
-														: null,
-												})
-											}
-										/>
-										Limitar linhas
-									</label>
-									{element.maxLines !== null ? (
-										<NumberField
-											value={element.maxLines}
-											min={1}
-											max={1000}
-											step={1}
-											suggestions={MAX_LINES_SUGGESTIONS}
-											ariaLabel="máximo de linhas"
-											onChange={(maxLines) =>
-												onChange({ maxLines })
-											}
-										/>
-									) : null}
-								</div>
-								<div className="flex flex-col gap-2 text-sm">
-									<Label>Quando o texto não cabe</Label>
-									<Select
-										value={element.overflow}
-										onValueChange={(value) =>
+						{element.boxMode === "fit" &&
+						element.type !== "dynamic_field" ? (
+							<div className="flex flex-col gap-2 text-sm">
+								<Label className="flex items-center gap-1">
+									Máx. linhas
+									<InfoTip text="Quando desligado, a altura da caixa decide quantas linhas cabem." />
+								</Label>
+								<label className="flex items-center gap-2 text-sm">
+									<input
+										type="checkbox"
+										checked={element.maxLines !== null}
+										onChange={(event) =>
 											onChange({
-												overflow: value as
-													| "ellipsis"
-													| "shrink",
+												maxLines: event.target.checked
+													? 4
+													: null,
 											})
 										}
-									>
-										<SelectTrigger>
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="ellipsis">
-												Reticências
-											</SelectItem>
-											<SelectItem value="shrink">
-												Reduzir fonte para caber
-											</SelectItem>
-										</SelectContent>
-									</Select>
-								</div>
-							</>
+									/>
+									Limitar linhas
+								</label>
+								{element.maxLines !== null ? (
+									<NumberField
+										value={element.maxLines}
+										min={1}
+										max={1000}
+										step={1}
+										suggestions={MAX_LINES_SUGGESTIONS}
+										ariaLabel="máximo de linhas"
+										onChange={(maxLines) =>
+											onChange({ maxLines })
+										}
+									/>
+								) : null}
+							</div>
 						) : null}
+						<div className="flex flex-col gap-2 text-sm">
+							<Label>Quando o texto não cabe</Label>
+							<Select
+								value={element.overflow}
+								onValueChange={(value) =>
+									onChange({
+										overflow: value as
+											| "ellipsis"
+											| "shrink",
+									})
+								}
+							>
+								<SelectTrigger>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="ellipsis">
+										Reticências
+									</SelectItem>
+									<SelectItem value="shrink">
+										Reduzir fonte para caber
+									</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
 					</>
 				) : null}
 			</fieldset>

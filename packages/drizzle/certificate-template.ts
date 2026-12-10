@@ -120,6 +120,10 @@ export const certificateTemplateElementSchema = z.object({
 		.string()
 		.regex(/^#[0-9A-Fa-f]{6}$/)
 		.default("#111111"),
+	/**
+	 * Limite de linhas de textos fixos. Campos dinâmicos ignoram este valor:
+	 * eles seguem o modo da caixa e o comportamento de overflow.
+	 */
 	maxLines: z.number().int().min(1).max(1000).nullable().default(null),
 	/** Multiplicador de altura de linha (1.3 = padrao do PDF). */
 	lineHeight: z.number().min(0.8).max(3).default(1.3),
@@ -128,6 +132,7 @@ export const certificateTemplateElementSchema = z.object({
 	/**
 	 * fit = caixa fixa, texto quebra/reduz para caber.
 	 * scale = redimensionar a caixa também escala a fonte.
+	 * Em ambos, `overflow` define entre reduzir a fonte ou usar reticências.
 	 */
 	boxMode: z.enum(["fit", "scale"]).default("fit"),
 	content: z.string().max(4000).default(""),
@@ -177,9 +182,18 @@ export function parseCertificateTemplateLayout(
 	input: unknown,
 ): CertificateTemplateLayout {
 	const parsed = certificateTemplateLayoutSchema.safeParse(input ?? {});
-	return parsed.success
-		? parsed.data
-		: certificateTemplateLayoutSchema.parse({});
+	if (!parsed.success) return certificateTemplateLayoutSchema.parse({});
+
+	// Campos dinâmicos (nome, carga, formulário…) não usam limite de linhas:
+	// o modo da caixa e o overflow é que definem como o texto se ajusta.
+	return {
+		...parsed.data,
+		elements: parsed.data.elements.map((element) =>
+			element.type === "dynamic_field" && element.maxLines !== null
+				? { ...element, maxLines: null }
+				: element,
+		),
+	};
 }
 
 /** Mensagem inicial do bloco de verificacao (usada tambem como fallback). */

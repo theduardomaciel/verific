@@ -152,7 +152,7 @@ async function drawRichTextBlock(
 		lineHeight: input.lineHeight,
 		ascent: metrics.ascent,
 		descent: metrics.descent,
-		overflow: input.boxMode === "scale" ? "ellipsis" : input.overflow,
+		overflow: input.overflow,
 		measure,
 	});
 	const lineHeight = fitted.size * fitted.lineHeight;
@@ -415,7 +415,7 @@ async function measureBlock(input: {
 		lineHeight: input.lineHeight,
 		ascent: Math.max(normalMetrics.ascent, boldMetrics.ascent),
 		descent: Math.max(normalMetrics.descent, boldMetrics.descent),
-		overflow: input.boxMode === "scale" ? "ellipsis" : input.overflow,
+		overflow: input.overflow,
 		measure: (text, isBold, size) =>
 			(isBold ? bold : normal).widthOfTextAtSize(text, size),
 	});
