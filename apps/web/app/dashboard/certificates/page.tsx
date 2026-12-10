@@ -367,7 +367,7 @@ export default function CertificatesPage() {
 		[candidates],
 	);
 	const selectedEligible = selected.size;
-	const overlapPolicy = settings.data?.settings.overlapPolicy ?? "allow";
+	const overlapPolicy = settings.data?.settings.overlapPolicy ?? "block";
 	const supersedeCount = useMemo(() => {
 		if (overlapPolicy !== "block" || scope !== "event") return 0;
 		return [...selected].reduce(
