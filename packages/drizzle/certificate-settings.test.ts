@@ -11,6 +11,8 @@ describe("certificateSettingsSchema", () => {
 		const settings = defaultCertificateSettings();
 
 		expect(settings.reception.mode).toBe("fixed");
+		expect(settings.reception.requiresActivity).toBe(true);
+		expect(settings.issuance.mode).toBe("organizer");
 		expect(settings.minimumWorkload.enabled).toBe(false);
 		expect(settings.publicPage.allowedFormFieldKeys).toEqual([]);
 		expect(settings.roleMap.lecture.role).toBe("palestrante");
@@ -94,5 +96,50 @@ describe("certificateSettingsSchema", () => {
 
 		expect(settings.roleMap.lecture.role).toBe("convidada");
 		expect(settings.roleMap["round-table"].role).toBe("integrante");
+	});
+
+	it("aceita a emissão sob demanda pelo titular", () => {
+		const settings = parseCertificateSettings({
+			issuance: { mode: "on_demand" },
+		});
+
+		expect(settings.issuance.mode).toBe("on_demand");
+	});
+
+	it("permite desligar o piso de recepção", () => {
+		const settings = parseCertificateSettings({
+			reception: { mode: "fixed", requiresActivity: false },
+		});
+
+		expect(settings.reception.requiresActivity).toBe(false);
+		expect(settings.reception.mode).toBe("fixed");
+	});
+
+	/**
+	 * `version` é `z.literal(1)`: bumpar quebraria o parse de toda linha já
+	 * gravada, e `parseCertificateSettings` cairia nos defaults, apagando a
+	 * configuração do evento. Campos novos entram com `.default()`, sem bump.
+	 */
+	it("mantém a versão 1 ao receber campos novos", () => {
+		const settings = parseCertificateSettings({
+			version: 1,
+			issuance: { mode: "on_demand" },
+			reception: { mode: "fixed", requiresActivity: false },
+		});
+
+		expect(settings.version).toBe(1);
+		expect(settings.issuance.mode).toBe("on_demand");
+		expect(settings.reception.requiresActivity).toBe(false);
+	});
+
+	it("não descarta a configuração de uma linha antiga", () => {
+		const settings = parseCertificateSettings({
+			issuer: { institution: "UFAL", institutionArticle: "A" },
+			overlapPolicy: "allow",
+		});
+
+		expect(settings.issuer.institution).toBe("UFAL");
+		expect(settings.overlapPolicy).toBe("allow");
+		expect(settings.issuance.mode).toBe("organizer");
 	});
 });
