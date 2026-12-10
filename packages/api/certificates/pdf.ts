@@ -214,10 +214,15 @@ async function drawRichTextBlock(
 }
 
 function activityTypeGender(snapshot: CertificateSnapshot): "m" | "f" {
-	const type = snapshot.activities[0]?.type as
-		| keyof typeof DEFAULT_CERTIFICATE_ROLE_MAP
-		| undefined;
-	return type ? DEFAULT_CERTIFICATE_ROLE_MAP[type].gender : "m";
+	const type = snapshot.activities[0]?.type;
+	// O certificado de recepção carrega um tipo sintético ("reception") que não
+	// está no mapa de papéis, e um modelo publicado pode usar `{{activity_type}}`
+	// em qualquer lugar. Tipo desconhecido cai no masculino em vez de derrubar
+	// a renderização de um PDF já emitido.
+	if (!type || !(type in DEFAULT_CERTIFICATE_ROLE_MAP)) return "m";
+	return DEFAULT_CERTIFICATE_ROLE_MAP[
+		type as keyof typeof DEFAULT_CERTIFICATE_ROLE_MAP
+	].gender;
 }
 
 export function resolveCertificatePlaceholders(

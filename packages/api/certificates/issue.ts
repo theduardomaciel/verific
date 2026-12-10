@@ -2,7 +2,11 @@ import { TRPCError } from "@trpc/server";
 import { randomUUID } from "node:crypto";
 
 import { db } from "@verific/drizzle";
-import type { CertificateSnapshot } from "@verific/drizzle/certificate-template";
+import {
+	CERTIFICATE_RECEPTION_ACTIVITY_ID,
+	templateScopeForIssueScope,
+	type CertificateSnapshot,
+} from "@verific/drizzle/certificate-template";
 import { and, eq, inArray, isNull, sql } from "@verific/drizzle/orm";
 import {
 	documentTemplate,
@@ -35,6 +39,22 @@ export interface IssueCertificatesInput {
 	scope: CertificateScope;
 	activityId?: string | null;
 	rows: IssueCertificateRow[];
+}
+
+/**
+ * Valor de `event_certificates.activity_key`: o id da atividade, `"reception"`
+ * para o documento de recepção (que não tem atividade) e `""` no escopo
+ * evento. O índice único usa a coluna junto com o escopo, então os três nunca
+ * colidem.
+ */
+function activityKeyFor(candidate: {
+	scope: CertificateScope;
+	activityId: string | null;
+}) {
+	if (candidate.activityId) return candidate.activityId;
+	return candidate.scope === "reception"
+		? CERTIFICATE_RECEPTION_ACTIVITY_ID
+		: "";
 }
 
 function snapshotFor(input: {
@@ -113,7 +133,7 @@ async function supersedeActivityCertificates(
 			and(
 				eq(eventCertificate.projectId, input.projectId),
 				eq(eventCertificate.kind, input.kind),
-				eq(eventCertificate.scope, "activity"),
+				inArray(eventCertificate.scope, ["activity", "reception"]),
 				isNull(eventCertificate.revokedAt),
 				inArray(eventCertificate.userId, userIds),
 			),
@@ -207,7 +227,7 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 		// esta transação.
 		const blockedUserIds = new Set<string>();
 		if (
-			input.scope === "activity" &&
+			input.scope !== "event" &&
 			preview.settings.overlapPolicy === "block" &&
 			selected.length > 0
 		) {
@@ -271,7 +291,7 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 					kind: input.kind,
 					scope: input.scope,
 					activityId: candidate.activityId,
-					activityKey: candidate.activityId ?? "",
+					activityKey: activityKeyFor(candidate),
 					templateId: template.id,
 					templateVersion: template.version,
 					snapshot,
@@ -410,10 +430,7 @@ export async function reissueCertificate(input: {
 		);
 		// Reemissão também cria certificado: o selo vale aqui igual.
 		await sealCertification(tx, input.projectId);
-		if (
-			scope === "activity" &&
-			preview.settings.overlapPolicy === "block"
-		) {
+		if (scope !== "event" && preview.settings.overlapPolicy === "block") {
 			const activeEventCertificate = await tx
 				.select({ id: eventCertificate.id })
 				.from(eventCertificate)
@@ -478,7 +495,7 @@ export async function reissueCertificate(input: {
 				kind,
 				scope,
 				activityId: candidate.activityId,
-				activityKey: candidate.activityId ?? "",
+				activityKey: activityKeyFor(candidate),
 				templateId: template.id,
 				templateVersion: template.version,
 				snapshot: snapshotFor({
@@ -602,7 +619,7 @@ export async function getActiveTemplateVersion(input: {
 		where: and(
 			eq(documentTemplate.projectId, input.projectId),
 			eq(documentTemplate.kind, `certificate_${input.kind}`),
-			eq(documentTemplate.scope, input.scope),
+			eq(documentTemplate.scope, templateScopeForIssueScope(input.scope)),
 		),
 	});
 }

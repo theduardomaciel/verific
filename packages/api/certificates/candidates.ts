@@ -3,6 +3,10 @@ import {
 	parseCertificateSettings,
 	type CertificateSettings,
 } from "@verific/drizzle/certificate-settings";
+import {
+	CERTIFICATE_RECEPTION_ACTIVITY_ID,
+	CERTIFICATE_RECEPTION_TITLE,
+} from "@verific/drizzle/certificate-template";
 import type {
 	CertificateSnapshot,
 	CertificateReceptionCredit,
@@ -32,7 +36,11 @@ import { computeWorkloadFromRecords } from "./workload";
 import type { WorkloadReceptionCredit } from "./workload";
 
 export type CertificateKind = "participant" | "monitor" | "speaker";
-export type CertificateScope = "event" | "activity";
+/**
+ * `reception` é o documento que cobre apenas as horas de recepção — uma parte
+ * como o por atividade, mas sem atividade associada.
+ */
+export type CertificateScope = "event" | "activity" | "reception";
 
 export type CandidateActivity = CertificateSnapshot["activities"][number];
 
@@ -50,6 +58,8 @@ export interface CertificateCandidateOverlap {
 	activityCertificateIds: string[];
 	/** Já existe certificado desta atividade específica. */
 	hasActivityCertificate: boolean;
+	/** Já existe o certificado de recepção do mesmo tipo. */
+	hasReceptionCertificate: boolean;
 }
 
 export interface CertificateCandidate {
@@ -335,6 +345,9 @@ export async function buildCertificateCandidates(input: {
 						row.activityId === activityId,
 				),
 			),
+			hasReceptionCertificate: rows.some(
+				(row) => row.scope === "reception",
+			),
 		};
 	};
 
@@ -347,10 +360,11 @@ export async function buildCertificateCandidates(input: {
 	const alreadyIssuedFor = (
 		overlap: CertificateCandidateOverlap,
 		scope: CertificateScope,
-	) =>
-		scope === "event"
-			? overlap.hasEventCertificate
-			: overlap.hasActivityCertificate;
+	) => {
+		if (scope === "event") return overlap.hasEventCertificate;
+		if (scope === "reception") return overlap.hasReceptionCertificate;
+		return overlap.hasActivityCertificate;
+	};
 
 	const notCountedFor = (participantId: string) => {
 		const attended =
@@ -432,6 +446,73 @@ export async function buildCertificateCandidates(input: {
 			project: projectRow,
 			settings,
 			candidates: [],
+		};
+	}
+
+	if (input.scope === "reception") {
+		// A recepção não é uma atividade: só o certificado de participação faz
+		// sentido, e como parte das horas — o texto é o do certificado do
+		// evento (`templateScopeForIssueScope`).
+		if (input.kind !== "participant") {
+			return { project: projectRow, settings, candidates: [] };
+		}
+		const candidates = participants.map((row) => {
+			const workload = participantWorkload(row.id);
+			const minutes = workload.reception.reduce(
+				(total, credit) => total + credit.minutes,
+				0,
+			);
+			const overlap = overlapFor(row.userId, "participant", null);
+			const blocked = blockedByOverlap(overlap);
+			const alreadyIssued = alreadyIssuedFor(overlap, "reception");
+			return {
+				userId: row.userId,
+				participantId: row.id,
+				holderName: eventDisplayName(row),
+				kind: "participant" as const,
+				scope: "reception" as const,
+				activityId: null,
+				activityTitle: CERTIFICATE_RECEPTION_TITLE,
+				roleLabel: "participante",
+				workloadMinutes: minutes,
+				eligible: minutes > 0 && !blocked && !alreadyIssued,
+				reason: alreadyIssued
+					? "Já possui este certificado."
+					: blocked
+						? "Já possui o certificado geral do evento."
+						: minutes > 0
+							? null
+							: workload.receptionNeedsActivity
+								? "Recepção só conta para quem participou de alguma atividade."
+								: "Sem crédito de recepção.",
+				// Uma linha só, com as datas do evento: é o que o PDF imprime
+				// em `{{activities}}` e no breakdown.
+				activities:
+					minutes > 0
+						? [
+								{
+									id: CERTIFICATE_RECEPTION_ACTIVITY_ID,
+									title: CERTIFICATE_RECEPTION_TITLE,
+									type: CERTIFICATE_RECEPTION_ACTIVITY_ID,
+									dateStart:
+										projectRow.startDate.toISOString(),
+									dateEnd: projectRow.endDate.toISOString(),
+									durationMinutes: minutes,
+								},
+							]
+						: [],
+				reception: receptionCredits(workload.reception, periodLabels),
+				notCountedActivities: [],
+				overlap,
+			};
+		});
+		return {
+			project: projectRow,
+			settings,
+			candidates: sortCertificateCandidates(
+				candidates,
+				input.sort ?? "name_asc",
+			),
 		};
 	}
 
