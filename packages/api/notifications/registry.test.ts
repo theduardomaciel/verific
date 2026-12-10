@@ -290,6 +290,11 @@ const VALIDATE_REFS: Record<
 		userId: "user-1",
 		invitationBatchId: "batch-1",
 	},
+	certificate_request_received: {
+		projectId: "event-1",
+		requestId: "request-1",
+		userId: "user-1",
+	},
 	certificate_minimum_not_met: {
 		projectId: "event-1",
 		userId: "user-1",
@@ -342,6 +347,25 @@ describe("validate", () => {
 
 		queue.push([{ id: "a1" }], [{ status: "offered" }]);
 		await expect(revoked.validate(refs)).resolves.toEqual({
+			ok: false,
+			reason: "state_changed",
+		});
+	});
+
+	it("avisa enquanto o pedido de revisão está aberto", async () => {
+		const definition = notificationRegistry.certificate_request_received;
+		const refs = {
+			projectId: "event-1",
+			requestId: "request-1",
+			userId: "user-1",
+		};
+
+		queue.push([{ status: "open" }], [{ id: "user-1" }]);
+		await expect(definition.validate(refs)).resolves.toEqual({ ok: true });
+
+		// Resolvido entre a abertura e o envio: o aviso não sai.
+		queue.push([{ status: "resolved" }]);
+		await expect(definition.validate(refs)).resolves.toEqual({
 			ok: false,
 			reason: "state_changed",
 		});

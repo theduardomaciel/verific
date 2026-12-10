@@ -45,6 +45,7 @@ export const NOTIFICATION_TYPE_KEYS = [
 	"project_deleted",
 	"certificate_available",
 	"certificate_ready_to_issue",
+	"certificate_request_received",
 	"certificate_minimum_not_met",
 ] as const;
 
@@ -110,6 +111,7 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
 	project_deleted: "Projeto excluído",
 	certificate_available: "Certificados disponíveis",
 	certificate_ready_to_issue: "Convite para emissão do certificado",
+	certificate_request_received: "Pedido de revisão da carga",
 	certificate_minimum_not_met: "Carga mínima não atingida",
 };
 
