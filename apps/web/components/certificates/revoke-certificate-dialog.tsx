@@ -2,6 +2,8 @@
 
 import { type FormEvent, useState } from "react";
 
+import { Loader2 } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -117,6 +119,7 @@ function RevokeCertificateForm({
 					variant="destructive"
 					disabled={isPending || invalid}
 				>
+					{isPending ? <Loader2 className="animate-spin" /> : null}
 					{isPending ? "Revogando…" : "Revogar"}
 				</Button>
 			</DialogFooter>
