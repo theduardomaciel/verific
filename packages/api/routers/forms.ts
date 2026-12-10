@@ -2127,18 +2127,11 @@ export const formsRouter = createTRPCRouter({
 					participantRow.displayName?.trim() ||
 					participantRow.user.name,
 				formVersionId: version?.id ?? null,
+				// A linha inteira do campo vai junto: o diálogo entrega o
+				// objeto direto ao `DynamicField`, que espera o formato de
+				// `getPublishedForm`.
 				fields: fields.map((field) => ({
-					id: field.id,
-					key: field.key,
-					label: field.label,
-					type: field.type,
-					helpText: field.helpText,
-					required: field.required,
-					options: field.options,
-					allowOther: field.allowOther,
-					validation: field.validation,
-					sectionId: field.sectionId,
-					halfWidth: field.halfWidth,
+					...field,
 					value: latest.get(field.key) ?? null,
 					answeredBefore: answeredKeys.has(field.key),
 					fillable:
@@ -2146,12 +2139,7 @@ export const formsRouter = createTRPCRouter({
 						(!answeredKeys.has(field.key) ||
 							field.editableAfterSignup),
 				})),
-				sections: sections.map((section) => ({
-					id: section.id,
-					title: section.title,
-					order: section.order,
-					visibilityRule: section.visibilityRule,
-				})),
+				sections,
 			};
 		}),
 
