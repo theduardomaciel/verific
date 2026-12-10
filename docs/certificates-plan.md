@@ -793,8 +793,8 @@ Files:
   `UPDATE`.
 - `packages/api/routers/users.ts` — optionally normalize `updateUser`; recommended for
   consistency (see 2.8).
-- `packages/api/scripts/normalize-user-names.ts` (new) — dry-run by default, `--apply`, prints
-  old → new, idempotent.
+- `packages/api/scripts/normalize-user-names.ts` (new) — dry-run by default, `--apply`,
+  `--prod` to target `PRODUCTION_DATABASE_URL`, prints old → new, idempotent.
 - `packages/api/package.json` — add `"normalize:user-names": "tsx ./scripts/normalize-user-names.ts"`.
 
 Tests:
@@ -807,8 +807,8 @@ Tests:
   detects `nameChanged` correctly.
 - Script test (dry-run output) if the repo has a script-test pattern; otherwise manual runbook.
 
-Done when: dry-run reports only all-upper/all-lower names; re-running is a no-op; Google sign-up
-and registration both normalize.
+Done when: dry-run reports only all-upper/all-lower names (or names dominated by uppercase);
+re-running is a no-op; Google sign-up and registration both normalize.
 
 ### Issue 3 — Functional archive + certificate gate (1–2 days)
 
