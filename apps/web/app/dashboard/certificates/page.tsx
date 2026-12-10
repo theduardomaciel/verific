@@ -54,6 +54,7 @@ import { TablePagination } from "@/components/dashboard/pagination";
 
 import { useDebounce } from "@/hooks/use-debounce";
 import { useDialogTarget } from "@/hooks/use-dialog-target";
+import { pluralize } from "@/lib/i18n";
 import { trpc } from "@/lib/trpc/react";
 
 const CANDIDATES_PAGE_SIZE = 10;
@@ -69,6 +70,10 @@ const SCOPE_LABELS = {
 	event: "Evento inteiro",
 	activity: "Por atividade",
 } as const;
+
+function countLabel(count: number, singular: string, plural: string) {
+	return `${count} ${pluralize(count, singular, plural)}`;
+}
 
 interface RowOverride {
 	holderName?: string;
@@ -1169,14 +1174,49 @@ export default function CertificatesPage() {
 																				effectiveTotal,
 																			)}
 																		</p>
-																		<p className="text-muted-foreground text-xs">
-																			{
-																				candidate
-																					.activities
-																					.length
-																			}{" "}
-																			ativ.
-																		</p>
+																		{candidate
+																			.activities
+																			.length >
+																			0 ||
+																		candidate
+																			.reception
+																			.length >
+																			0 ? (
+																			<p className="text-muted-foreground text-xs">
+																				{[
+																					candidate
+																						.activities
+																						.length >
+																					0
+																						? countLabel(
+																								candidate
+																									.activities
+																									.length,
+																								"atividade",
+																								"atividades",
+																							)
+																						: null,
+																					candidate
+																						.reception
+																						.length >
+																					0
+																						? countLabel(
+																								candidate
+																									.reception
+																									.length,
+																								"recepção",
+																								"recepções",
+																							)
+																						: null,
+																				]
+																					.filter(
+																						Boolean,
+																					)
+																					.join(
+																						", ",
+																					)}
+																			</p>
+																		) : null}
 																	</div>
 																	{candidate
 																		.activities
@@ -1236,11 +1276,11 @@ export default function CertificatesPage() {
 																		incluída
 																		no
 																		certificado
-																		geral.
+																		geral
 																	</p>
 																) : null}
 															</td>
-															<td className="p-3 text-xs">
+															<td className="p-3">
 																{override.roleLabel ||
 																	candidate.roleLabel}
 															</td>
