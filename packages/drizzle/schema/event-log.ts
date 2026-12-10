@@ -33,6 +33,7 @@ export const EVENT_LOG_TYPES = [
 	"session.checkout",
 	"reception.checkin",
 	"participant.joined_event",
+	"participant.certificate_data_confirmed",
 	"participant.removed_event",
 	"project.archived",
 	"project.unarchived",
