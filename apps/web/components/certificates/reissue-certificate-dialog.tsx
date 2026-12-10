@@ -2,6 +2,8 @@
 
 import { type FormEvent, useState } from "react";
 
+import { Loader2 } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -218,6 +220,7 @@ function ReissueCertificateForm({
 					Cancelar
 				</Button>
 				<Button type="submit" disabled={isPending || workloadInvalid}>
+					{isPending ? <Loader2 className="animate-spin" /> : null}
 					{isPending ? "Reemitindo…" : "Reemitir"}
 				</Button>
 			</DialogFooter>
