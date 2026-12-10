@@ -390,14 +390,7 @@ export default function CertificatesPage() {
 					<h1 className="text-2xl font-semibold">Certificados</h1>
 					<p className="text-muted-foreground text-sm">
 						Confira a carga horária calculada, selecione as pessoas
-						e emita. Os dados são gravados no momento da emissão.
-						{overflowCount > 0 ? (
-							<span className="text-amber-600">
-								{" "}
-								{overflowCount} com texto estourando — ajuste no
-								modelo ou nos overrides.
-							</span>
-						) : null}
+						e emita
 					</p>
 				</div>
 				<div className="flex flex-wrap gap-2">
@@ -1030,44 +1023,49 @@ export default function CertificatesPage() {
 																</details>
 															</td>
 															<td className="p-3">
-																{formatWorkloadMinutes(
-																	effectiveTotal,
-																)}
-																<p className="text-muted-foreground text-xs">
-																	{
-																		candidate
-																			.activities
-																			.length
-																	}{" "}
-																	ativ.
-																</p>
-																{candidate
-																	.activities
-																	.length >
-																	0 ||
-																candidate
-																	.reception
-																	.length >
-																	0 ? (
-																	<Button
-																		type="button"
-																		variant="ghost"
-																		size="sm"
-																		className="mt-1 h-7 px-2 text-xs"
-																		onClick={() =>
-																			openCandidateBreakdown(
-																				candidate,
-																				key,
-																				override,
+																<div className="flex items-center justify-between gap-3">
+																	<div className="min-w-0">
+																		<p className="whitespace-nowrap">
+																			{formatWorkloadMinutes(
 																				effectiveTotal,
-																			)
-																		}
-																	>
-																		<Calculator />
-																		Como foi
-																		calculada
-																	</Button>
-																) : null}
+																			)}
+																		</p>
+																		<p className="text-muted-foreground text-xs">
+																			{
+																				candidate
+																					.activities
+																					.length
+																			}{" "}
+																			ativ.
+																		</p>
+																	</div>
+																	{candidate
+																		.activities
+																		.length >
+																		0 ||
+																	candidate
+																		.reception
+																		.length >
+																		0 ? (
+																		<Button
+																			type="button"
+																			variant="ghost"
+																			size="icon-sm"
+																			aria-label="Como foi calculada"
+																			title="Como foi calculada"
+																			onClick={() =>
+																				openCandidateBreakdown(
+																					candidate,
+																					key,
+																					override,
+																					effectiveTotal,
+																				)
+																			}
+																		>
+																			<Calculator />
+																		</Button>
+																	) : null}
+																</div>
 																{scope ===
 																	"event" &&
 																candidate
@@ -1187,24 +1185,29 @@ export default function CertificatesPage() {
 															: ""}
 													</TableCell>
 													<TableCell>
-														{formatWorkloadMinutes(
-															certificate.snapshot
-																.workloadMinutes,
-														)}
-														<Button
-															type="button"
-															variant="ghost"
-															size="sm"
-															className="mt-1 h-7 px-2 text-xs"
-															onClick={() =>
-																openIssuedBreakdown(
-																	certificate,
-																)
-															}
-														>
-															<Calculator />
-															Como foi calculada
-														</Button>
+														<div className="flex items-center justify-between gap-3">
+															<span className="whitespace-nowrap">
+																{formatWorkloadMinutes(
+																	certificate
+																		.snapshot
+																		.workloadMinutes,
+																)}
+															</span>
+															<Button
+																type="button"
+																variant="ghost"
+																size="icon-sm"
+																aria-label="Como foi calculada"
+																title="Como foi calculada"
+																onClick={() =>
+																	openIssuedBreakdown(
+																		certificate,
+																	)
+																}
+															>
+																<Calculator />
+															</Button>
+														</div>
 													</TableCell>
 													<TableCell className="font-mono text-xs">
 														{certificate.code}
