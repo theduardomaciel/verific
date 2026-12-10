@@ -21,6 +21,7 @@ import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Combobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -387,6 +388,27 @@ export default function CertificatesPage() {
 	const allowedActivityIds =
 		settings.data?.settings.perActivityParticipantActivityIds ?? [];
 
+	// Função é um enum de frases configurado por evento: participante/monitor
+	// têm rótulo fixo; palestrantes usam o mapa por categoria de atividade.
+	// Mantemos também o valor do snapshot para certificados antigos/custom.
+	const reissueRoleOptions = useMemo(() => {
+		const target = reissueDialog.target;
+		const roleMap = settings.data?.settings.roleMap;
+		const base =
+			target?.kind === "participant"
+				? ["participante"]
+				: target?.kind === "monitor"
+					? ["monitor"]
+					: roleMap
+						? Object.values(roleMap).map((entry) => entry.role)
+						: [];
+		const unique = new Set(base);
+		if (target?.snapshot.roleLabel) {
+			unique.add(target.snapshot.roleLabel);
+		}
+		return [...unique].sort((a, b) => a.localeCompare(b, "pt-BR"));
+	}, [reissueDialog.target, settings.data?.settings.roleMap]);
+
 	function setCandidateSelected(
 		userId: string,
 		checked: boolean,
@@ -646,54 +668,44 @@ export default function CertificatesPage() {
 							<Label htmlFor="certificate-activity">
 								Atividade
 							</Label>
-							<Select
-								value={activityId || "__none"}
+							<Combobox
+								id="certificate-activity"
+								value={activityId}
 								disabled={
 									scope !== "activity" || activities.isPending
 								}
-								onValueChange={(value) => {
-									setActivityId(
-										value === "__none" ? "" : value,
-									);
+								placeholder={
+									activities.isPending
+										? "Carregando…"
+										: "Selecione…"
+								}
+								searchMessage="Pesquisar atividade..."
+								emptyMessage="Nenhuma atividade encontrada."
+								items={[
+									{ label: "Selecione…", value: "" },
+									...(activities.data ?? []).map(
+										(activity) => ({
+											label: `${activity.name}${
+												kind === "participant" &&
+												!allowedActivityIds.includes(
+													activity.id,
+												)
+													? " (não habilitada)"
+													: ""
+											}`,
+											value: activity.id,
+										}),
+									),
+								]}
+								onChange={(value) => {
+									setActivityId(value ?? "");
 									setSelected(new Set());
 									setSelectionMeta({});
 									setOverrides({});
 									setCandidatePage(1);
 									setIssuedPage(1);
 								}}
-							>
-								<SelectTrigger
-									id="certificate-activity"
-									className="w-full"
-								>
-									<SelectValue
-										placeholder={
-											activities.isPending
-												? "Carregando…"
-												: "Selecione…"
-										}
-									/>
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="__none">
-										Selecione…
-									</SelectItem>
-									{(activities.data ?? []).map((activity) => (
-										<SelectItem
-											key={activity.id}
-											value={activity.id}
-										>
-											{activity.name}
-											{kind === "participant" &&
-											!allowedActivityIds.includes(
-												activity.id,
-											)
-												? " (não habilitada)"
-												: ""}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
+							/>
 						</div>
 					</div>
 				</CardContent>
@@ -1316,17 +1328,36 @@ export default function CertificatesPage() {
 												issued.data?.certificates ?? []
 											).map((certificate) => (
 												<TableRow key={certificate.id}>
-													<TableCell className="font-medium">
-														{
-															certificate.snapshot
-																.holderName
-														}
+													<TableCell className="max-w-56 font-medium">
+														<span
+															className="line-clamp-3 max-w-56 break-words whitespace-normal"
+															title={
+																certificate
+																	.snapshot
+																	.holderName
+															}
+														>
+															{
+																certificate
+																	.snapshot
+																	.holderName
+															}
+														</span>
 													</TableCell>
-													<TableCell>
-														{certificate.kind}
-														{certificate.activity
-															? ` · ${certificate.activity.name}`
-															: ""}
+													<TableCell className="max-w-64">
+														<span
+															className="line-clamp-3 max-w-64 break-words whitespace-normal"
+															title={`${certificate.kind}${
+																certificate.activity
+																	? ` · ${certificate.activity.name}`
+																	: ""
+															}`}
+														>
+															{certificate.kind}
+															{certificate.activity
+																? ` · ${certificate.activity.name}`
+																: ""}
+														</span>
 													</TableCell>
 													<TableCell>
 														<div className="flex items-center justify-between gap-3">
@@ -1442,6 +1473,7 @@ export default function CertificatesPage() {
 				open={reissueDialog.open}
 				onOpenChange={reissueDialog.onOpenChange}
 				certificate={reissueDialog.target}
+				roleOptions={reissueRoleOptions}
 				isPending={reissue.isPending}
 				onSubmit={(override) => {
 					if (!reissueDialog.target) return;

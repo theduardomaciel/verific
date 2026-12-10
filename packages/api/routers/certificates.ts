@@ -716,7 +716,12 @@ export const certificatesRouter = createTRPCRouter({
 				"certificates.manage",
 			);
 			return db.query.activity.findMany({
-				where: eq(activity.projectId, input.projectId),
+				// Atividades canceladas não emitem certificado; listá-las
+				// também duplicava nomes quando uma cópia era cancelada.
+				where: and(
+					eq(activity.projectId, input.projectId),
+					isNull(activity.cancelledAt),
+				),
 				columns: {
 					id: true,
 					name: true,
