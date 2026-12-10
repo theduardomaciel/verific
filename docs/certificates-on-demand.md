@@ -55,8 +55,14 @@ client. Those stay organizer-only overrides; the holder flow recomputes everythi
 
 ### 2.2 The seal
 
-Once `event_certificates` has **any** row for the project — including revoked and superseded ones —
-the settings that can change what a certificate certifies become immutable.
+The first certificate issued writes `projects.certification_sealed_at`. While that instant is set,
+the settings that can change what a certificate certifies are immutable.
+
+It is a stored instant, not a derivation from "does `event_certificates` have rows". Both express
+"the event has issued", but only the stored one survives revocation: if `revokeCertificate` unsealed
+the event the duplicate path would be to revoke the event certificate, re-enable per-activity
+issuance for someone who already downloaded the PDF, and add both. The clear-side is
+`reopenCertificationSeal` alone.
 
 | Sealed                                       | Still editable    | Why the editable set is safe                                                                    |
 | -------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------- |
@@ -75,15 +81,11 @@ Enforcement lives in `updateCertificateSettings` — the only write path for the
 deep comparison of the sealed subset, `PRECONDITION_FAILED` on mismatch. The settings page disables
 the same fields and explains why, but the server decides.
 
-Revocation counts toward the seal. If `revokeCertificate` unsealed the event, the duplicate path
-would be: revoke the event certificate → per-activity certificates become issuable again, because
-`candidates.ts` only blocks people holding an _active_ event certificate → the holder keeps the
-downloaded event PDF and adds the activity PDFs. Sealing on any row closes it.
-
 Leaving the sealed state requires an explicit `reopenCertificationSeal`: owner-only, reason
 required, revokes every active certificate in the same transaction, writes
 `certificate.seal_reopened`. It is deliberately painful, and it does not recall PDFs already
-downloaded — only the public verification page turns those into "substituído".
+downloaded — only the public verification page turns those into "revogado", which is also why each
+revoked code must drop its verification cache tag.
 
 ### 2.3 Reception as a certificate scope
 
@@ -234,11 +236,18 @@ Both are sealed. No migration: the column is already JSONB and missing keys take
 
 `packages/api/certificates/seal.ts`:
 
-- `SEALED_SETTING_KEYS` — exported for the settings UI to disable the right controls.
-- `isCertificationSealed(projectId)` — any row in `event_certificates`, ignoring `revoked_at`.
-- `assertSealedSettingsUnchanged({ before, after })` — deep compare on the sealed subset only.
-- `reopenCertificationSeal({ projectId, actorUserId, reason })` — owner-only, revokes active
-  certificates, writes the log entry.
+- `SEALED_SETTING_KEYS` and `SEALED_SETTING_LABELS` — drive the guard and the settings UI.
+- `changedSealedSettings(before, after)` — pure, order-insensitive comparison of the sealed subset.
+- `assertSealedSettingsUnchanged({ before, after, seal })` — throws `PRECONDITION_FAILED` naming the
+  changed keys.
+- `getCertificateSeal(projectId)` — `{ sealed, certificateCount, sealedAt }`.
+- `sealCertification(tx, projectId)` — sets the instant once, inside the issuance transaction.
+- `reopenCertificationSeal({ projectId, actorUserId, reason })` — owner-only, revokes every active
+  certificate, clears the instant, logs `certificate.seal_reopened`, and invalidates the public
+  verification tag of each revoked code.
+
+Migration `0026`: adds `projects.certification_sealed_at` and backfills every project that already
+has certificates, so a deploy cannot silently unseal a live event.
 
 ### 4.3 Reception scope
 
