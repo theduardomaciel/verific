@@ -285,6 +285,11 @@ const VALIDATE_REFS: Record<
 		userId: "user-1",
 		issuanceBatchId: "batch-1",
 	},
+	certificate_ready_to_issue: {
+		projectId: "event-1",
+		userId: "user-1",
+		invitationBatchId: "batch-1",
+	},
 	certificate_minimum_not_met: {
 		projectId: "event-1",
 		userId: "user-1",

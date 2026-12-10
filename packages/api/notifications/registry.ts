@@ -17,6 +17,7 @@ import { eventTimeZone } from "@verific/drizzle/time";
 
 import { groupCertificateCode } from "../certificates/codes";
 import { formatWorkloadMinutes } from "../certificates/format";
+import { buildHolderCertificateOffer } from "../certificates/holder-offer";
 import {
 	CERTIFICATE_AVAILABLE_VERSION,
 	certificateAvailablePreviewProps,
@@ -29,6 +30,12 @@ import {
 	certificateMinimumNotMetSubject,
 	renderCertificateMinimumNotMet,
 } from "./emails/certificate-minimum-not-met";
+import {
+	CERTIFICATE_READY_TO_ISSUE_VERSION,
+	certificateReadyToIssuePreviewProps,
+	certificateReadyToIssueSubject,
+	renderCertificateReadyToIssue,
+} from "./emails/certificate-ready-to-issue";
 import {
 	EVENT_REGISTRATION_CONFIRMATION_VERSION,
 	eventRegistrationConfirmationPreviewProps,
@@ -1467,6 +1474,105 @@ export const notificationRegistry = {
 		render: (props) => renderCertificateAvailable(props),
 		previewProps: certificateAvailablePreviewProps,
 		templateVersion: CERTIFICATE_AVAILABLE_VERSION,
+	} satisfies NotificationTypeDefinition,
+
+	certificate_ready_to_issue: {
+		key: "certificate_ready_to_issue",
+		audience: "participant",
+		category: "transactional",
+		scope: "event",
+		defaultEnabled: true,
+		description:
+			"Convite para o titular emitir o próprio certificado, com os documentos que ele pode emitir e o link da página de certificados.",
+		entityRefs: ["projectId", "userId", "invitationBatchId"],
+		idempotencyKeyFormat:
+			"certificate_ready_to_issue:{projectId}:{userId}:{invitationBatchId}",
+		// Uma rodada é uma chave: convidar de novo depois de corrigir
+		// presenças é uma rodada nova e alcança a mesma pessoa. Duas
+		// rodadas nunca duplicam uma pessoa.
+		buildIdempotencyKey: (refs) =>
+			`certificate_ready_to_issue:${requiredString(refs, "projectId")}:${requiredString(refs, "userId")}:${requiredString(refs, "invitationBatchId")}`,
+		async validate(refs) {
+			const projectId = requiredString(refs, "projectId");
+			const userId = requiredString(refs, "userId");
+			const [projectRows, userRows] = await Promise.all([
+				db
+					.select({ id: project.id })
+					.from(project)
+					.where(eq(project.id, projectId)),
+				db
+					.select({ id: user.id })
+					.from(user)
+					.where(eq(user.id, userId)),
+			]);
+			if (projectRows.length === 0 || userRows.length === 0) {
+				return { ok: false, reason: "entity_gone" };
+			}
+			// O que a pessoa pode emitir muda entre o convite e o envio (ela
+			// emitiu, a organização corrigiu uma presença). Sem nada
+			// elegível não há convite: a linha fica `skipped`.
+			try {
+				const offer = await buildHolderCertificateOffer({
+					projectId,
+					userId,
+				});
+				if (!offer.enrolled)
+					return { ok: false, reason: "entity_gone" };
+				if (!offer.options.some((option) => option.eligible)) {
+					return { ok: false, reason: "state_changed" };
+				}
+				return { ok: true };
+			} catch {
+				return { ok: false, reason: "entity_gone" };
+			}
+		},
+		async buildProps(refs) {
+			const projectId = requiredString(refs, "projectId");
+			const userId = requiredString(refs, "userId");
+			const [offer, shared] = await Promise.all([
+				buildHolderCertificateOffer({ projectId, userId }),
+				loadSharedProject(projectId),
+			]);
+			const eligible = offer.options.filter((option) => option.eligible);
+			if (!offer.enrolled || eligible.length === 0) {
+				throw new Error(
+					`[notifications] certificate_ready_to_issue sem documentos para ${userId}.`,
+				);
+			}
+			// O mesmo título pode aparecer em dois documentos (participação e
+			// monitoria da mesma atividade): no e-mail, uma linha por
+			// documento visível basta.
+			const seen = new Set<string>();
+			const options = eligible.flatMap((option) => {
+				if (seen.has(option.label)) return [];
+				seen.add(option.label);
+				return [
+					{
+						label: option.label,
+						workloadText: formatWorkloadMinutes(
+							option.workloadMinutes,
+						),
+					},
+				];
+			});
+			return {
+				participantName: offer.holderName ?? "participante",
+				eventName: shared.name,
+				accessUrl: emailUrl(
+					`/certificados?evento=${encodeURIComponent(projectId)}`,
+				),
+				options,
+				totalWorkloadText: formatWorkloadMinutes(offer.totalMinutes),
+				...logoRef(shared.largeLogoDarkUrl, projectId),
+			};
+		},
+		subject: (props) =>
+			certificateReadyToIssueSubject({
+				eventName: String(props["eventName"]),
+			}),
+		render: (props) => renderCertificateReadyToIssue(props),
+		previewProps: certificateReadyToIssuePreviewProps,
+		templateVersion: CERTIFICATE_READY_TO_ISSUE_VERSION,
 	} satisfies NotificationTypeDefinition,
 
 	certificate_minimum_not_met: {

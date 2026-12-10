@@ -12,6 +12,8 @@ import {
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
+import { IssueCertificateCard } from "@/components/certificates/issue-certificate-card";
+
 import { trpc } from "@/lib/trpc/react";
 
 import { MyCertificatesSkeleton } from "./skeleton";
@@ -20,6 +22,9 @@ interface Props {
 	/** Filtro opcional vindo de `?evento=`: project id ou URL do evento. */
 	eventFilter?: string;
 }
+
+const PROJECT_ID_PATTERN =
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const KIND_LABELS: Record<string, string> = {
 	participant: "Participação",
@@ -60,6 +65,12 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 					certificate.project.url === eventFilter,
 			)
 		: certificates.data;
+	// `?evento=` aceita o id do evento ou a URL dele. Só o id serve para
+	// procurar o que ainda pode ser emitido: o convite leva o id.
+	const emitProjectId =
+		eventFilter && PROJECT_ID_PATTERN.test(eventFilter)
+			? eventFilter
+			: null;
 	const projectRows = new Map<string, CertificateRow[]>();
 	for (const certificate of visibleCertificates) {
 		const rows = projectRows.get(certificate.projectId) ?? [];
@@ -127,6 +138,10 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 						Ver todos
 					</Link>
 				</div>
+			) : null}
+
+			{emitProjectId ? (
+				<IssueCertificateCard projectId={emitProjectId} />
 			) : null}
 
 			{groups.size === 0 ? (
