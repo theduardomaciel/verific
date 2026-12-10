@@ -88,6 +88,12 @@ export interface ParticipantWorkload {
 	activities: WorkloadActivity[];
 	reception: WorkloadReceptionCredit[];
 	totalMinutes: number;
+	/**
+	 * `true` quando havia crédito de recepção que a regra do evento descartou
+	 * por falta de participação em atividade. Serve para a prévia explicar a
+	 * pessoa por que as horas de recepção não entraram, em vez de mostrar zero.
+	 */
+	receptionNeedsActivity: boolean;
 }
 
 export interface WorkloadRecordsInput {
@@ -101,6 +107,11 @@ export interface WorkloadRecordsInput {
 	sessionsByActivity: ReadonlyMap<string, readonly ActivitySessionRecord[]>;
 	checkins: readonly CheckinRecord[];
 	reception: ReceptionConfig;
+	/**
+	 * Piso da recepção: sem participação em ao menos uma atividade, o crédito
+	 * de recepção não entra. Padrão `true` (`reception.requiresActivity`).
+	 */
+	receptionRequiresActivity?: boolean;
 	minimumWorkload?: {
 		enabled: boolean;
 		minutes: number;
@@ -245,7 +256,7 @@ export function computeWorkloadFromRecords(
 		input.sessionsByActivity,
 	);
 	const days = eventDays(input.event);
-	const reception =
+	const credits =
 		input.reception.mode === "fixed"
 			? fixedCredits({
 					days,
@@ -262,11 +273,21 @@ export function computeWorkloadFromRecords(
 					timeZone: input.event.timeZone,
 				});
 
+	// Piso da recepção: presença na recepção sem nenhuma atividade assistida
+	// não vira carga. Calculamos os créditos de qualquer forma para poder
+	// explicar o descarte na prévia.
+	const receptionRequiresActivity = input.receptionRequiresActivity ?? true;
+	const receptionNeedsActivity =
+		receptionRequiresActivity &&
+		activities.length === 0 &&
+		credits.length > 0;
+	const reception = receptionNeedsActivity ? [] : credits;
+
 	const totalMinutes =
 		activities.reduce((total, item) => total + item.minutes, 0) +
 		reception.reduce((total, item) => total + item.minutes, 0);
 
-	return { activities, reception, totalMinutes };
+	return { activities, reception, totalMinutes, receptionNeedsActivity };
 }
 
 export interface ComputeParticipantWorkloadOptions {
@@ -308,7 +329,12 @@ export async function computeParticipantWorkload(
 		columns: { id: true },
 	});
 	if (!participantRow) {
-		return { activities: [], reception: [], totalMinutes: 0 };
+		return {
+			activities: [],
+			reception: [],
+			totalMinutes: 0,
+			receptionNeedsActivity: false,
+		};
 	}
 
 	const [attendanceRows, checkinRows] = await Promise.all([
@@ -407,6 +433,7 @@ export async function computeParticipantWorkload(
 		sessionsByActivity,
 		checkins: checkinRows,
 		reception,
+		receptionRequiresActivity: settings.reception.requiresActivity,
 		minimumWorkload: options.minimumWorkload ?? {
 			enabled: settings.minimumWorkload.enabled,
 			minutes: settings.minimumWorkload.minutes,
