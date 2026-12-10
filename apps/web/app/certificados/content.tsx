@@ -11,9 +11,10 @@ import {
 } from "@verific/api/certificates/summary";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 
 import { trpc } from "@/lib/trpc/react";
+
+import { MyCertificatesSkeleton } from "./skeleton";
 
 interface Props {
 	/** Filtro opcional vindo de `?evento=`: project id ou URL do evento. */
@@ -39,12 +40,7 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 	});
 
 	if (certificates.isPending) {
-		return (
-			<main className="container-p py-container-v flex flex-col gap-4">
-				<Skeleton className="h-10 w-64" />
-				<Skeleton className="h-48 w-full" />
-			</main>
-		);
+		return <MyCertificatesSkeleton />;
 	}
 
 	if (certificates.isError) {

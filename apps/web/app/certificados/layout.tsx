@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { Footer } from "@/components/footer";
 import { UserNav } from "@/components/header/user-nav";
@@ -8,16 +9,31 @@ import { redirectToSignIn } from "@/lib/auth-redirect";
 import { getSession } from "@/lib/session";
 import Logo from "@/public/logo.svg";
 
+import { CertificatesHeaderSkeleton } from "./skeleton";
+
 export const metadata: Metadata = {
 	title: "Meus certificados",
 	robots: { index: false, follow: false },
 };
 
-export default async function CertificatesLayout({
-	children,
-}: {
+/**
+ * A sessão vem de `headers()`: lida fora de `<Suspense>` ela prende o App
+ * Shell e o build falha com `blocking-prerender-dynamic`. O conteúdo lê
+ * dentro da fronteira e o header entra por streaming.
+ */
+export default function CertificatesLayout({ children }: Props) {
+	return (
+		<Suspense fallback={<CertificatesHeaderSkeleton />}>
+			<CertificatesLayoutContent>{children}</CertificatesLayoutContent>
+		</Suspense>
+	);
+}
+
+interface Props {
 	children: React.ReactNode;
-}) {
+}
+
+async function CertificatesLayoutContent({ children }: Props) {
 	const session = await getSession();
 	if (!session?.user) {
 		await redirectToSignIn();
