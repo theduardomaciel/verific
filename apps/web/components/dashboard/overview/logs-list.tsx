@@ -15,6 +15,7 @@ import {
 	Download,
 	FileBadge,
 	ListOrdered,
+	LockOpen,
 	LogOut,
 	Pencil,
 	RefreshCw,
@@ -104,6 +105,10 @@ const TYPE_META: Record<
 	"certificate.reissued": {
 		label: "Certificado reemitido",
 		icon: RefreshCw,
+	},
+	"certificate.seal_reopened": {
+		label: "Emissão reaberta",
+		icon: LockOpen,
 	},
 	"certificate.bulk_export": {
 		label: "Exportação de certificados",
