@@ -2,6 +2,10 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { db } from "@verific/drizzle";
+import {
+	CERTIFICATE_REQUEST_REASON_LABELS,
+	type CertificateRequestReason,
+} from "@verific/drizzle/certificate-requests";
 import { and, eq, isNull } from "@verific/drizzle/orm";
 import {
 	activity,
@@ -9,12 +13,14 @@ import {
 	activityWaitlist,
 	eventCertificate,
 	participant,
+	certificateRequest,
 	participantOnActivity,
 	project,
 	user,
 } from "@verific/drizzle/schema";
 import { eventTimeZone } from "@verific/drizzle/time";
 
+import { eventDisplayName } from "../certificates/candidates";
 import { groupCertificateCode } from "../certificates/codes";
 import { formatWorkloadMinutes } from "../certificates/format";
 import { buildHolderCertificateOffer } from "../certificates/holder-offer";
@@ -36,6 +42,12 @@ import {
 	certificateReadyToIssueSubject,
 	renderCertificateReadyToIssue,
 } from "./emails/certificate-ready-to-issue";
+import {
+	CERTIFICATE_REQUEST_RECEIVED_VERSION,
+	certificateRequestReceivedPreviewProps,
+	certificateRequestReceivedSubject,
+	renderCertificateRequestReceived,
+} from "./emails/certificate-request-received";
 import {
 	EVENT_REGISTRATION_CONFIRMATION_VERSION,
 	eventRegistrationConfirmationPreviewProps,
@@ -1573,6 +1585,108 @@ export const notificationRegistry = {
 		render: (props) => renderCertificateReadyToIssue(props),
 		previewProps: certificateReadyToIssuePreviewProps,
 		templateVersion: CERTIFICATE_READY_TO_ISSUE_VERSION,
+	} satisfies NotificationTypeDefinition,
+
+	certificate_request_received: {
+		key: "certificate_request_received",
+		audience: "organizer",
+		category: "transactional",
+		scope: "event",
+		defaultEnabled: true,
+		description:
+			"Aviso a quem administra os certificados quando um participante pede revisão da carga horária.",
+		// O pedido é da pessoa, o aviso é para a equipe: `userId` é quem
+		// recebe. Sem isso, o primeiro organizador a receber deduplicaria o
+		// e-mail dos outros.
+		entityRefs: ["projectId", "requestId", "userId"],
+		idempotencyKeyFormat:
+			"certificate_request_received:{projectId}:{requestId}:{userId}",
+		buildIdempotencyKey: (refs) =>
+			`certificate_request_received:${requiredString(refs, "projectId")}:${requiredString(refs, "requestId")}:${requiredString(refs, "userId")}`,
+		async validate(refs) {
+			const projectId = requiredString(refs, "projectId");
+			const requestId = requiredString(refs, "requestId");
+			const userId = requiredString(refs, "userId");
+			const rows = await db
+				.select({ status: certificateRequest.status })
+				.from(certificateRequest)
+				.where(
+					and(
+						eq(certificateRequest.id, requestId),
+						eq(certificateRequest.projectId, projectId),
+					),
+				);
+			const row = rows[0];
+			if (!row) return { ok: false, reason: "entity_gone" };
+			// Pedido já atendido entre a abertura e o envio: o aviso não faz
+			// mais sentido.
+			if (row.status !== "open")
+				return { ok: false, reason: "state_changed" };
+			const userRows = await db
+				.select({ id: user.id })
+				.from(user)
+				.where(eq(user.id, userId));
+			if (userRows.length === 0)
+				return { ok: false, reason: "entity_gone" };
+			return { ok: true };
+		},
+		async buildProps(refs) {
+			const projectId = requiredString(refs, "projectId");
+			const requestId = requiredString(refs, "requestId");
+			const userId = requiredString(refs, "userId");
+			const [row, recipient] = await Promise.all([
+				db.query.certificateRequest.findFirst({
+					where: and(
+						eq(certificateRequest.id, requestId),
+						eq(certificateRequest.projectId, projectId),
+					),
+					columns: { reason: true, message: true },
+					with: {
+						participant: {
+							columns: { displayName: true },
+							with: { user: { columns: { name: true } } },
+						},
+						activity: { columns: { name: true } },
+						project: {
+							columns: { name: true, largeLogoDarkUrl: true },
+						},
+					},
+				}),
+				db.query.user.findFirst({
+					where: eq(user.id, userId),
+					columns: { name: true },
+				}),
+			]);
+			if (!row) {
+				throw new Error(
+					`[notifications] certificate_request_received sem pedido ${requestId}.`,
+				);
+			}
+			return {
+				recipientName: recipient?.name ?? "organizador",
+				eventName: row.project.name,
+				participantName: row.participant
+					? eventDisplayName(row.participant)
+					: "participante",
+				reason:
+					CERTIFICATE_REQUEST_REASON_LABELS[
+						row.reason as CertificateRequestReason
+					] ?? "Revisão de carga",
+				...(row.activity?.name
+					? { activityTitle: row.activity.name }
+					: {}),
+				...(row.message ? { message: row.message } : {}),
+				accessUrl: emailUrl("/dashboard/certificates"),
+				...logoRef(row.project.largeLogoDarkUrl, projectId),
+			};
+		},
+		subject: (props) =>
+			certificateRequestReceivedSubject({
+				eventName: String(props["eventName"]),
+			}),
+		render: (props) => renderCertificateRequestReceived(props),
+		previewProps: certificateRequestReceivedPreviewProps,
+		templateVersion: CERTIFICATE_REQUEST_RECEIVED_VERSION,
 	} satisfies NotificationTypeDefinition,
 
 	certificate_minimum_not_met: {

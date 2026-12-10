@@ -284,9 +284,12 @@ Index `(project_id, status)`. One open request per `(participant, activity)` to 
 | Key                            | Audience    | Idempotency                                                           |
 | ------------------------------ | ----------- | --------------------------------------------------------------------- |
 | `certificate_ready_to_issue`   | participant | `certificate_ready_to_issue:{projectId}:{userId}:{invitationBatchId}` |
-| `certificate_request_received` | organizer   | `certificate_request_received:{projectId}:{requestId}`                |
+| `certificate_request_received` | organizer   | `certificate_request_received:{projectId}:{requestId}:{userId}`       |
 
 Both respect the existing per-event toggles and the daily quota.
+
+The organizer key carries the recipient: a project can have several people with `certificates.manage`, and
+without `{userId}` the first row inserted would deduplicate the e-mail for everyone else in the team.
 
 ## 5. Routes and UI map
 

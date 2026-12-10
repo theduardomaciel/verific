@@ -197,6 +197,13 @@
 			"when": 1796935998500,
 			"tag": "0027_lame_sentinels",
 			"breakpoints": true
+		},
+		{
+			"idx": 28,
+			"version": "7",
+			"when": 1796937988066,
+			"tag": "0028_shallow_catseye",
+			"breakpoints": true
 		}
 	]
 }

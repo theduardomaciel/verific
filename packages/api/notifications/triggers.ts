@@ -1,10 +1,13 @@
 import "server-only";
 import { db } from "@verific/drizzle";
 import { and, eq, inArray } from "@verific/drizzle/orm";
+import { resolveProjectPermissions } from "@verific/drizzle/permissions";
 import {
 	activityWaitlist,
 	participant,
 	participantOnActivity,
+	project,
+	projectModerator,
 	user,
 } from "@verific/drizzle/schema";
 
@@ -145,6 +148,53 @@ export async function loadNotificationRecipients(
 		if (email) contacts.set(row.id, email);
 	}
 	return contacts;
+}
+
+/**
+ * Donos e membros da equipe que podem agir sobre certificados, com e-mail.
+ *
+ * O pedido de revisão não tem um destinatário único: quem cuida dos
+ * certificados é quem precisa saber. `certificates.manage` é o mesmo critério
+ * usado para abrir a tela, então quem vê a fila é quem é avisado.
+ */
+export async function loadCertificateManagers(
+	projectId: string,
+): Promise<Array<{ userId: string; email: string }>> {
+	const [ownerRow, members] = await Promise.all([
+		db.query.project.findFirst({
+			where: eq(project.id, projectId),
+			columns: { ownerId: true },
+			with: { owner: { columns: { id: true, email: true } } },
+		}),
+		db
+			.select({
+				userId: projectModerator.userId,
+				role: projectModerator.role,
+				permissions: projectModerator.permissions,
+				email: user.email,
+			})
+			.from(projectModerator)
+			.innerJoin(user, eq(user.id, projectModerator.userId))
+			.where(eq(projectModerator.projectId, projectId)),
+	]);
+	const recipients = new Map<string, string>();
+	const owner = ownerRow?.owner;
+	const ownerEmail = owner?.email?.trim();
+	if (owner && ownerEmail) recipients.set(owner.id, ownerEmail);
+	for (const member of members) {
+		const isOwner = member.userId === ownerRow?.ownerId;
+		const permissions = resolveProjectPermissions(
+			member.role,
+			member.permissions,
+		);
+		if (!isOwner && !permissions.includes("certificates.manage")) continue;
+		const email = member.email?.trim();
+		if (email) recipients.set(member.userId, email);
+	}
+	return [...recipients.entries()].map(([userId, email]) => ({
+		userId,
+		email,
+	}));
 }
 
 /** Inscritos (role `participant`) + fila ativa, sem repetição. */
@@ -655,6 +705,32 @@ export async function notifyCertificatesReadyToIssue(args: {
 				projectId: args.eventId,
 				userId,
 				invitationBatchId: args.invitationBatchId,
+			},
+		});
+		return input ? [input] : [];
+	});
+	await dispatchAfterResponse(inputs);
+}
+
+/** Aviso interno: alguém pediu revisão da própria carga horária. */
+export async function notifyCertificateRequestReceived(args: {
+	eventId: string;
+	requestId: string;
+}): Promise<void> {
+	const definition = getNotificationDefinition(
+		"certificate_request_received",
+	);
+	if (!definition) return;
+	const managers = await loadCertificateManagers(args.eventId);
+	const inputs = managers.flatMap((manager) => {
+		const input = makeInput({
+			type: "certificate_request_received",
+			eventId: args.eventId,
+			to: manager.email,
+			entityRefs: {
+				projectId: args.eventId,
+				requestId: args.requestId,
+				userId: manager.userId,
 			},
 		});
 		return input ? [input] : [];

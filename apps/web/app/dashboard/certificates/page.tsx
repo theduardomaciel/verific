@@ -58,6 +58,8 @@ import { useDialogTarget } from "@/hooks/use-dialog-target";
 import { pluralize } from "@/lib/i18n";
 import { trpc } from "@/lib/trpc/react";
 
+import { CertificateRequestsList } from "./requests";
+
 const CANDIDATES_PAGE_SIZE = 10;
 const ISSUED_PAGE_SIZE = 10;
 
@@ -189,6 +191,11 @@ export default function CertificatesPage() {
 	const [selectingAll, setSelectingAll] = useState(false);
 	const [acknowledgeSupersede, setAcknowledgeSupersede] = useState(false);
 	const [tab, setTab] = useState("issue");
+	// Só a contagem: a lista completa tem query própria, dentro da aba.
+	const openRequests = trpc.listCertificateRequests.useQuery(
+		{ projectId, status: "open", page: 1, pageSize: 1 },
+		{ refetchOnWindowFocus: false },
+	);
 
 	// Busca com debounce: a query só muda depois que a digitação para.
 	const debouncedSearch = useDebounce(search, 350);
@@ -749,6 +756,14 @@ export default function CertificatesPage() {
 					{onDemand ? (
 						<TabsTrigger value="invite">Convite</TabsTrigger>
 					) : null}
+					<TabsTrigger value="requests">
+						Solicitações
+						{openRequests.data && openRequests.data.total > 0 ? (
+							<span className="text-muted-foreground text-xs tabular-nums">
+								({openRequests.data.total})
+							</span>
+						) : null}
+					</TabsTrigger>
 					<TabsTrigger value="issued">
 						Emitidos
 						{issued.data ? (
@@ -1383,6 +1398,10 @@ export default function CertificatesPage() {
 							)}
 						</CardContent>
 					</Card>
+				</TabsContent>
+
+				<TabsContent value="requests">
+					<CertificateRequestsList projectId={projectId} />
 				</TabsContent>
 
 				<TabsContent value="issued">

@@ -11,6 +11,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { activity } from "./activity";
+import { certificateRequest } from "./certificate-request";
 import { instant } from "./columns";
 import { formAnswer } from "./form-answer";
 import { formField } from "./form-field";
@@ -109,6 +110,7 @@ export const projectRelations = relations(project, ({ many, one }) => ({
 	formVersions: many(formVersion),
 	formFields: many(formField),
 	formAnswers: many(formAnswer),
+	certificateRequests: many(certificateRequest),
 	owner: one(user, {
 		fields: [project.ownerId],
 		references: [user.id],

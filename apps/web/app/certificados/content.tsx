@@ -13,6 +13,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { IssueCertificateCard } from "@/components/certificates/issue-certificate-card";
+import { RequestReviewCard } from "@/components/certificates/request-review-card";
 
 import { trpc } from "@/lib/trpc/react";
 
@@ -141,7 +142,10 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 			) : null}
 
 			{emitProjectId ? (
-				<IssueCertificateCard projectId={emitProjectId} />
+				<>
+					<IssueCertificateCard projectId={emitProjectId} />
+					<RequestReviewCard projectId={emitProjectId} />
+				</>
 			) : null}
 
 			{groups.size === 0 ? (
@@ -344,6 +348,7 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 									);
 								},
 							)}
+							<RequestReviewCard projectId={projectId} />
 						</CardContent>
 					</Card>
 				))
