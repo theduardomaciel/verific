@@ -58,6 +58,10 @@ import {
 } from "../certificates/issue";
 import { renderCertificatePdf } from "../certificates/pdf";
 import { maskCertificateName } from "../certificates/public";
+import {
+	assertSealedSettingsUnchanged,
+	getCertificateSeal,
+} from "../certificates/seal";
 import { buildWorkloadSummary } from "../certificates/summary";
 import {
 	buildStarterCertificateLayout,
@@ -97,6 +101,7 @@ export const certificatesRouter = createTRPCRouter({
 			);
 			return {
 				settings: parseCertificateSettings(row.certificateSettings),
+				seal: await getCertificateSeal(input.projectId),
 			};
 		}),
 
@@ -108,11 +113,19 @@ export const certificatesRouter = createTRPCRouter({
 			}),
 		)
 		.mutation(async ({ input, ctx }) => {
-			await requireProjectPermission(
+			const row = await requireProjectPermission(
 				input.projectId,
 				ctx.session.user.id,
 				"certificates.manage",
 			);
+
+			// Selo: as regras que definem o que um certificado certifica param
+			// de mudar depois da primeira emissão.
+			assertSealedSettingsUnchanged({
+				before: parseCertificateSettings(row.certificateSettings),
+				after: input.settings,
+				seal: await getCertificateSeal(input.projectId),
+			});
 
 			await db.transaction(async (tx) => {
 				await tx
@@ -124,7 +137,10 @@ export const certificatesRouter = createTRPCRouter({
 					actorUserId: ctx.session.user.id,
 					type: "certificate.settings_changed",
 					metadata: {
+						issuanceMode: input.settings.issuance.mode,
 						receptionMode: input.settings.reception.mode,
+						receptionRequiresActivity:
+							input.settings.reception.requiresActivity,
 						minimumWorkloadEnabled:
 							input.settings.minimumWorkload.enabled,
 						speakerMode: input.settings.speakerMode,

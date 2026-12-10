@@ -61,6 +61,21 @@ function wallMinutes(time: string): number {
 export const certificateSettingsSchema = z
 	.object({
 		version: z.literal(CERTIFICATE_SETTINGS_VERSION).default(1),
+		/**
+		 * Quem emite o certificado. `organizer` é o fluxo atual: a organização
+		 * monta a prévia e emite para quem escolher. `on_demand` manda um
+		 * convite e o próprio titular emite, escolhendo entre o certificado do
+		 * evento (total oficial) e os por atividade.
+		 *
+		 * Faz parte do selo: trocar o modo depois de emitir deixaria o mesmo
+		 * evento com titulares em escopos diferentes, que é exatamente o que o
+		 * selo existe para impedir.
+		 */
+		issuance: z
+			.object({
+				mode: z.enum(["organizer", "on_demand"]).default("organizer"),
+			})
+			.default({ mode: "organizer" }),
 		issuer: z
 			.object({
 				institution: z.string().trim().max(240).default(""),
@@ -88,11 +103,21 @@ export const certificateSettingsSchema = z
 					.max(24 * 60)
 					.default(0),
 				periods: z.array(certificateReceptionPeriodSchema).default([]),
+				/**
+				 * A recepção só entra na carga de quem participou de ao menos
+				 * uma atividade. Sem esse piso, um check-in no credenciamento
+				 * sozinho vira certificado de horas para quem não assistiu nada.
+				 *
+				 * Selado junto com o resto da recepção: mudar isso reescreve a
+				 * carga de todo certificado emitido depois.
+				 */
+				requiresActivity: z.boolean().default(true),
 			})
 			.default({
 				mode: "fixed",
 				fixedMinutesPerDay: 0,
 				periods: [],
+				requiresActivity: true,
 			})
 			.superRefine((reception, ctx) => {
 				if (reception.mode !== "periods") return;
@@ -197,6 +222,7 @@ export const certificateSettingsSchema = z
 	})
 	.default({
 		version: 1,
+		issuance: { mode: "organizer" },
 		issuer: {
 			institution: "",
 			institutionArticle: "O",
@@ -208,6 +234,7 @@ export const certificateSettingsSchema = z
 			mode: "fixed",
 			fixedMinutesPerDay: 0,
 			periods: [],
+			requiresActivity: true,
 		},
 		minimumWorkload: { enabled: false, minutes: 0, notify: true },
 		publicPage: { nameMode: "full", allowedFormFieldKeys: [] },
@@ -239,6 +266,11 @@ export function parseCertificateSettings(input: unknown): CertificateSettings {
 export function defaultCertificateSettings(): CertificateSettings {
 	return certificateSettingsSchema.parse({});
 }
+
+export const CERTIFICATE_ISSUANCE_MODE_LABELS = {
+	organizer: "A organização emite",
+	on_demand: "O participante emite sob demanda",
+} as const;
 
 /** Rótulos do card de configuração. */
 export const CERTIFICATE_MODALITY_LABELS = {
