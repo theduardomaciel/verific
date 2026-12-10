@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { defaultCertificateSettings } from "@verific/drizzle/certificate-settings";
 
-import { buildStarterCertificateLayout, layoutHasVerification } from "./template";
+import {
+	buildStarterCertificateLayout,
+	layoutHasVerification,
+} from "./template";
 
 describe("buildStarterCertificateLayout", () => {
 	it("gera intro com artigo e corpo com edição/sigla/modalidade", () => {

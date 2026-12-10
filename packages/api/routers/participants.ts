@@ -1151,7 +1151,11 @@ export const participantsRouter = createTRPCRouter({
 			const [projectRow, participantRow] = await Promise.all([
 				db.query.project.findFirst({
 					where: eq(project.id, input.projectId),
-					columns: { id: true, isArchived: true, certificateSettings: true },
+					columns: {
+						id: true,
+						isArchived: true,
+						certificateSettings: true,
+					},
 				}),
 				db.query.participant.findFirst({
 					where: and(
@@ -1162,7 +1166,9 @@ export const participantsRouter = createTRPCRouter({
 				}),
 			]);
 			if (!projectRow || !participantRow) return null;
-			const settings = parseCertificateSettings(projectRow.certificateSettings);
+			const settings = parseCertificateSettings(
+				projectRow.certificateSettings,
+			);
 			return {
 				allowParticipantEdit: settings.nameEdit.allowParticipantEdit,
 				isArchived: Boolean(projectRow.isArchived),

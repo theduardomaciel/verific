@@ -16,7 +16,10 @@ function valueToString(value: unknown): string {
 		return String(value);
 	}
 	if (Array.isArray(value)) {
-		return value.map((item) => valueToString(item)).filter(Boolean).join(", ");
+		return value
+			.map((item) => valueToString(item))
+			.filter(Boolean)
+			.join(", ");
 	}
 	if (typeof value === "object") {
 		const record = value as Record<string, unknown>;
