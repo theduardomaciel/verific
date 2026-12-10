@@ -114,7 +114,7 @@ export function buildStarterCertificateLayout(input: {
 				weight: 700,
 				align: "left" as const,
 				anchor: "bottom" as const,
-				maxLines: 2,
+				maxLines: null,
 			},
 			{
 				id: "body",

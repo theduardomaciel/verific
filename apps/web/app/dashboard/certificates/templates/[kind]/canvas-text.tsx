@@ -234,7 +234,9 @@ export const TextBlock = memo(function TextBlock({
 		? element.fontSizePt
 		: element.minFontSizePt;
 	const layoutMaxLines = scaleMode ? null : element.maxLines;
-	const layoutOverflow = scaleMode ? "ellipsis" : element.overflow;
+	// O overflow vale nos dois modos: no escala, "shrink" reduz o conteúdo
+	// real (que pode ser maior que o texto de amostra do editor) até caber.
+	const layoutOverflow = element.overflow;
 	const { fitted, fontMetrics } = useMemo(
 		() =>
 			computeTextLayout({

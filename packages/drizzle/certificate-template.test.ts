@@ -76,6 +76,38 @@ describe("certificate template", () => {
 		expect(layout.elements[0]?.locked).toBe(false);
 	});
 
+	it("ignora o limite de linhas em campos dinâmicos", () => {
+		const base = {
+			enabled: true,
+			x: 0.1,
+			y: 0.1,
+			w: 0.3,
+			h: 0.2,
+			align: "left",
+			anchor: "top",
+			family: "Poppins",
+			fontSizePt: 12,
+			minFontSizePt: 8,
+			weight: 400,
+			color: "#111111",
+			maxLines: 2,
+		};
+		const layout = parseCertificateTemplateLayout({
+			elements: [
+				{
+					...base,
+					id: "name",
+					type: "dynamic_field",
+					field: "participant_name",
+				},
+				{ ...base, id: "text", type: "text" },
+			],
+		});
+
+		expect(layout.elements[0]?.maxLines).toBeNull();
+		expect(layout.elements[1]?.maxLines).toBe(2);
+	});
+
 	it("valida o snapshot mínimo do certificado", () => {
 		const snapshot = certificateSnapshotSchema.parse({
 			holderName: "Ana",
