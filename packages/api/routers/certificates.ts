@@ -11,7 +11,16 @@ import {
 	certificateTemplateLayoutSchema,
 	parseCertificateTemplateLayout,
 } from "@verific/drizzle/certificate-template";
-import { and, desc, eq, inArray, isNull } from "@verific/drizzle/orm";
+import {
+	and,
+	count,
+	desc,
+	eq,
+	ilike,
+	inArray,
+	isNull,
+	sql,
+} from "@verific/drizzle/orm";
 import {
 	activity,
 	documentTemplate,
@@ -27,7 +36,10 @@ import { appUrl } from "@verific/env";
 import { z } from "@verific/zod";
 
 import { optimizeCertificateArtwork } from "../certificates/artwork";
-import { buildCertificateCandidates } from "../certificates/candidates";
+import {
+	buildCertificateCandidates,
+	type CertificateCandidate,
+} from "../certificates/candidates";
 import {
 	normalizeCertificateCode,
 	groupCertificateCode,
@@ -51,12 +63,27 @@ import {
 	layoutHasVerification,
 } from "../certificates/template";
 import { recordEvent } from "../lib/event-log";
+import { containsPattern } from "../lib/like";
 import { requireProjectPermission } from "../lib/project-access";
 import {
 	notifyCertificatesAvailable,
 	notifyMinimumWorkloadNotMet,
 } from "../notifications/triggers";
 import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
+
+function matchesCertificateSearch(
+	candidate: Pick<
+		CertificateCandidate,
+		"holderName" | "activityTitle" | "roleLabel"
+	>,
+	query: string,
+) {
+	return (
+		candidate.holderName.toLowerCase().includes(query) ||
+		(candidate.activityTitle ?? "").toLowerCase().includes(query) ||
+		candidate.roleLabel.toLowerCase().includes(query)
+	);
+}
 
 export const certificatesRouter = createTRPCRouter({
 	getCertificateSettings: protectedProcedure
@@ -406,6 +433,10 @@ export const certificatesRouter = createTRPCRouter({
 				kind: certificateKindSchema,
 				scope: certificateScopeSchema,
 				activityId: z.uuid().optional().nullable(),
+				query: z.string().trim().max(200).optional(),
+				page: z.coerce.number().int().min(1).default(1),
+				pageSize: z.coerce.number().int().min(1).max(100).default(10),
+				onlyOverflow: z.boolean().default(false),
 			}),
 		)
 		.query(async ({ input, ctx }) => {
@@ -440,72 +471,140 @@ export const certificatesRouter = createTRPCRouter({
 				});
 			const { preflightCertificateLayout } =
 				await import("../certificates/pdf");
-			const formFieldsByParticipant = await loadSnapshotFormFields(
-				preview.candidates.map((candidate) => candidate.participantId),
-			);
 			const sampleCode = "ABCDEFGHJKLM";
-			const enriched = await Promise.all(
-				preview.candidates.slice(0, 500).map(async (candidate) => {
-					try {
-						const checks = await preflightCertificateLayout({
-							layout,
-							snapshot: {
-								holderName: candidate.holderName,
-								workloadMinutes: candidate.workloadMinutes,
-								roleLabel: candidate.roleLabel,
-								formFields:
-									formFieldsByParticipant.get(
-										candidate.participantId,
-									) ?? {},
-								activities: candidate.activities,
-								event: {
-									name: preview.project.name,
-									startDate:
-										preview.project.startDate.toISOString(),
-									endDate:
-										preview.project.endDate.toISOString(),
-									institution:
-										preview.settings.issuer.institution,
-									edition: preview.settings.issuer.edition,
-									acronym: preview.settings.issuer.acronym,
-									modality: preview.settings.issuer.modality,
+			const verificationUrl = `${appUrl}/validar/${sampleCode}`;
+
+			const enrich = async (candidates: CertificateCandidate[]) => {
+				if (candidates.length === 0) return candidates;
+				// Só os candidatos da página precisam de form fields e
+				// preflight de layout; antes isso rodava para todos.
+				const formFieldsByParticipant = await loadSnapshotFormFields(
+					candidates.map((candidate) => candidate.participantId),
+				);
+				return Promise.all(
+					candidates.map(async (candidate) => {
+						try {
+							const checks = await preflightCertificateLayout({
+								layout,
+								snapshot: {
+									holderName: candidate.holderName,
+									workloadMinutes: candidate.workloadMinutes,
+									roleLabel: candidate.roleLabel,
+									formFields:
+										formFieldsByParticipant.get(
+											candidate.participantId,
+										) ?? {},
+									activities: candidate.activities,
+									event: {
+										name: preview.project.name,
+										startDate:
+											preview.project.startDate.toISOString(),
+										endDate:
+											preview.project.endDate.toISOString(),
+										institution:
+											settings.issuer.institution,
+										edition: settings.issuer.edition,
+										acronym: settings.issuer.acronym,
+										modality: settings.issuer.modality,
+									},
+									reception: candidate.reception,
+									overrides: {},
 								},
-								reception: candidate.reception,
-								overrides: {},
-							},
-							code: sampleCode,
-							verificationUrl: `${appUrl}/validar/${sampleCode}`,
-							issuedAt: new Date(),
-						});
-						return {
-							...candidate,
-							hasOverflow: checks.some(
-								(check) => check.truncated,
-							),
-							overflowElements: checks
-								.filter((check) => check.truncated)
-								.map((check) => check.elementId),
-						};
-					} catch {
-						return {
-							...candidate,
-							hasOverflow: false,
-							overflowElements: [] as string[],
-						};
-					}
-				}),
+								code: sampleCode,
+								verificationUrl,
+								issuedAt: new Date(),
+							});
+							return {
+								...candidate,
+								hasOverflow: checks.some(
+									(check) => check.truncated,
+								),
+								overflowElements: checks
+									.filter((check) => check.truncated)
+									.map((check) => check.elementId),
+							};
+						} catch {
+							return {
+								...candidate,
+								hasOverflow: false,
+								overflowElements: [] as string[],
+							};
+						}
+					}),
+				);
+			};
+
+			const query = input.query?.trim().toLowerCase() ?? "";
+			const matched = query
+				? preview.candidates.filter((candidate) =>
+						matchesCertificateSearch(candidate, query),
+					)
+				: preview.candidates;
+			const eligibleTotal = matched.reduce(
+				(total, candidate) => total + (candidate.eligible ? 1 : 0),
+				0,
 			);
-			const remaining = preview.candidates
-				.slice(500)
-				.map((candidate) => ({
-					...candidate,
-					hasOverflow: false,
-					overflowElements: [] as string[],
-				}));
+
+			let results = matched;
+			if (input.onlyOverflow) {
+				// Filtrar por estouro exige medir todos os candidatos.
+				const enriched = await enrich(matched);
+				results = enriched.filter((candidate) => candidate.hasOverflow);
+			}
+
+			const total = results.length;
+			const pageCount = Math.max(1, Math.ceil(total / input.pageSize));
+			const page = Math.min(input.page, pageCount);
+			const start = (page - 1) * input.pageSize;
+			const pageCandidates = results.slice(start, start + input.pageSize);
+			const candidates = input.onlyOverflow
+				? pageCandidates
+				: await enrich(pageCandidates);
+
 			return {
 				...preview,
-				candidates: [...enriched, ...remaining],
+				candidates,
+				total,
+				pageCount,
+				page,
+				eligibleTotal,
 			};
+		}),
+
+	listCertificateEligibleUsers: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				kind: certificateKindSchema,
+				scope: certificateScopeSchema,
+				activityId: z.uuid().optional().nullable(),
+				query: z.string().trim().max(200).optional(),
+			}),
+		)
+		.query(async ({ input, ctx }) => {
+			await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			const preview = await buildCertificateCandidates({
+				eventId: input.projectId,
+				kind: input.kind,
+				scope: input.scope,
+				activityId: input.activityId,
+			});
+			const query = input.query?.trim().toLowerCase() ?? "";
+			return preview.candidates
+				.filter(
+					(candidate) =>
+						candidate.eligible &&
+						(!query || matchesCertificateSearch(candidate, query)),
+				)
+				.map((candidate) => ({
+					userId: candidate.userId,
+					overlapActivityCount:
+						candidate.overlap.activityCertificateIds.length,
+				}));
 		}),
 
 	issueCertificates: protectedProcedure
@@ -640,7 +739,9 @@ export const certificatesRouter = createTRPCRouter({
 				kind: certificateKindSchema.optional(),
 				scope: certificateScopeSchema.optional(),
 				activityId: z.uuid().optional(),
-				limit: z.number().int().min(1).max(1000).default(500),
+				query: z.string().trim().max(200).optional(),
+				page: z.coerce.number().int().min(1).default(1),
+				pageSize: z.coerce.number().int().min(1).max(100).default(10),
 			}),
 		)
 		.query(async ({ input, ctx }) => {
@@ -649,26 +750,43 @@ export const certificatesRouter = createTRPCRouter({
 				ctx.session.user.id,
 				"certificates.manage",
 			);
-			return db.query.eventCertificate.findMany({
-				where: and(
-					eq(eventCertificate.projectId, input.projectId),
-					input.kind
-						? eq(eventCertificate.kind, input.kind)
-						: undefined,
-					input.scope
-						? eq(eventCertificate.scope, input.scope)
-						: undefined,
-					input.activityId
-						? eq(eventCertificate.activityId, input.activityId)
-						: undefined,
-				),
+			const where = and(
+				eq(eventCertificate.projectId, input.projectId),
+				input.kind ? eq(eventCertificate.kind, input.kind) : undefined,
+				input.scope
+					? eq(eventCertificate.scope, input.scope)
+					: undefined,
+				input.activityId
+					? eq(eventCertificate.activityId, input.activityId)
+					: undefined,
+				input.query
+					? ilike(
+							sql`${eventCertificate.snapshot}->>'holderName'`,
+							containsPattern(input.query),
+						)
+					: undefined,
+			);
+
+			const totalRows = await db
+				.select({ amount: count() })
+				.from(eventCertificate)
+				.where(where);
+			const total = totalRows[0]?.amount ?? 0;
+			const pageCount = Math.max(1, Math.ceil(total / input.pageSize));
+			const page = Math.min(input.page, pageCount);
+
+			const certificates = await db.query.eventCertificate.findMany({
+				where,
 				with: {
 					user: { columns: { id: true, name: true } },
 					activity: { columns: { id: true, name: true } },
 				},
 				orderBy: desc(eventCertificate.issuedAt),
-				limit: input.limit,
+				limit: input.pageSize,
+				offset: (page - 1) * input.pageSize,
 			});
+
+			return { certificates, total, page, pageCount };
 		}),
 
 	startCertificateExport: protectedProcedure
