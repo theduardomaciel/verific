@@ -252,7 +252,12 @@ export default function CertificatesPage() {
 
 	const revoke = trpc.revokeCertificate.useMutation({
 		onSuccess: async () => {
-			await utils.listCertificates.invalidate();
+			// Revogar devolve a pessoa à lista de elegíveis e muda a
+			// sobreposição, então a prévia também precisa ser recalculada.
+			await Promise.all([
+				utils.listCertificates.invalidate(),
+				utils.getCertificateIssuancePreview.invalidate(),
+			]);
 			revokeDialog.close();
 			toast.success("Certificado revogado.");
 		},

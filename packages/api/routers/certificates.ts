@@ -757,6 +757,10 @@ export const certificatesRouter = createTRPCRouter({
 			);
 			const where = and(
 				eq(eventCertificate.projectId, input.projectId),
+				// Revogados (inclui os substituídos na reemissão e no
+				// certificado geral) não são mais válidos: não devem
+				// aparecer como emitidos nem oferecer download.
+				isNull(eventCertificate.revokedAt),
 				input.kind ? eq(eventCertificate.kind, input.kind) : undefined,
 				input.scope
 					? eq(eventCertificate.scope, input.scope)
