@@ -1,0 +1,1 @@
+ALTER TABLE "event_certificates" ADD COLUMN "origin" text DEFAULT 'organizer' NOT NULL;

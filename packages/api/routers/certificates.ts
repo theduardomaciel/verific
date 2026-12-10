@@ -61,11 +61,13 @@ import {
 } from "../certificates/issue";
 import { renderCertificatePdf } from "../certificates/pdf";
 import { maskCertificateName } from "../certificates/public";
+import { checkSelfIssueRateLimit } from "../certificates/rate-limit";
 import {
 	assertSealedSettingsUnchanged,
 	getCertificateSeal,
 	reopenCertificationSeal as reopenCertificationSealImpl,
 } from "../certificates/seal";
+import { issueMyCertificate as issueMyCertificateImpl } from "../certificates/self-issue";
 import { buildWorkloadSummary } from "../certificates/summary";
 import {
 	buildStarterCertificateLayout,
@@ -893,6 +895,43 @@ export const certificatesRouter = createTRPCRouter({
 					scope: input.scope,
 					activityId: input.activityId,
 				},
+			});
+		}),
+
+	/**
+	 * Emissão pelo próprio titular. Só no modo `on_demand` e com o evento
+	 * arquivado; a carga e o nome saem do servidor, nunca do cliente.
+	 */
+	issueMyCertificate: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				kind: certificateKindSchema,
+				scope: certificateIssueScopeSchema,
+				activityId: z.uuid().optional().nullable(),
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			if (input.scope === "activity" && !input.activityId) {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "Atividade obrigatória no escopo por atividade.",
+				});
+			}
+			const limit = await checkSelfIssueRateLimit(ctx.session.user.id);
+			if (!limit.success) {
+				throw new TRPCError({
+					code: "TOO_MANY_REQUESTS",
+					message:
+						"Você emitiu muitos certificados em pouco tempo. Tente novamente mais tarde.",
+				});
+			}
+			return issueMyCertificateImpl({
+				projectId: input.projectId,
+				userId: ctx.session.user.id,
+				kind: input.kind,
+				scope: input.scope,
+				activityId: input.activityId,
 			});
 		}),
 
