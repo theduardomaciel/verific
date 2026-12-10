@@ -37,6 +37,7 @@
 		"backfill:certificate-reception": "tsx ./scripts/backfill-certificate-reception.ts",
 		"backfill:participant-names": "tsx ./scripts/backfill-participant-names.ts",
 		"normalize:user-names": "tsx ./scripts/normalize-user-names.ts",
+		"cleanup:monitor-attendance": "tsx ./scripts/cleanup-monitor-attendance.ts",
 		"lint": "oxlint --type-aware",
 		"fmt": "oxfmt",
 		"fmt:check": "oxfmt --check",

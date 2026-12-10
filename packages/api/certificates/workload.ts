@@ -6,6 +6,7 @@ import {
 	activitySession,
 	participant,
 	participantCheckin,
+	participantOnActivity,
 	project,
 	sessionAttendance,
 } from "@verific/drizzle/schema";
@@ -320,6 +321,7 @@ export async function computeParticipantWorkload(
 				sessionId: activitySession.id,
 				startsAt: activitySession.startsAt,
 				endsAt: activitySession.endsAt,
+				enrollmentRole: participantOnActivity.role,
 			})
 			.from(sessionAttendance)
 			.innerJoin(
@@ -327,6 +329,16 @@ export async function computeParticipantWorkload(
 				eq(sessionAttendance.sessionId, activitySession.id),
 			)
 			.innerJoin(activity, eq(activitySession.activityId, activity.id))
+			.leftJoin(
+				participantOnActivity,
+				and(
+					eq(
+						participantOnActivity.participantId,
+						sessionAttendance.participantId,
+					),
+					eq(participantOnActivity.activityId, activity.id),
+				),
+			)
 			.where(
 				and(
 					eq(sessionAttendance.participantId, participantRow.id),
@@ -347,9 +359,13 @@ export async function computeParticipantWorkload(
 			),
 	]);
 
-	const activityIds = [
-		...new Set(attendanceRows.map((row) => row.activityId)),
-	];
+	// Monitorar não é participar: presenças de um vínculo convertido ficam de
+	// fora da carga, como no restante do cálculo do certificado.
+	const attendance = attendanceRows.filter(
+		(row) => row.enrollmentRole !== "monitor",
+	);
+
+	const activityIds = [...new Set(attendance.map((row) => row.activityId))];
 	const allSessions =
 		activityIds.length > 0
 			? await db
@@ -387,7 +403,7 @@ export async function computeParticipantWorkload(
 			endDate: projectRow.endDate,
 			timeZone: eventTimeZone(projectRow),
 		},
-		attendance: attendanceRows,
+		attendance,
 		sessionsByActivity,
 		checkins: checkinRows,
 		reception,
