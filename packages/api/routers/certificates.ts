@@ -53,6 +53,7 @@ import {
 	startCertificateExport,
 } from "../certificates/exports";
 import { loadSnapshotFormFields } from "../certificates/form-values";
+import { buildHolderCertificateOffer } from "../certificates/holder-offer";
 import {
 	issueCertificates as issueCertificatesImpl,
 	reissueCertificate as reissueCertificateImpl,
@@ -894,6 +895,19 @@ export const certificatesRouter = createTRPCRouter({
 				},
 			});
 		}),
+
+	/**
+	 * O que o próprio titular pode emitir neste evento, com carga e motivo de
+	 * inelegibilidade. Leitura apenas: a emissão é `issueMyCertificate`.
+	 */
+	getMyCertificateOffer: protectedProcedure
+		.input(z.object({ projectId: z.uuid() }))
+		.query(async ({ input, ctx }) =>
+			buildHolderCertificateOffer({
+				projectId: input.projectId,
+				userId: ctx.session.user.id,
+			}),
+		),
 
 	getMyCertificates: protectedProcedure.query(async ({ ctx }) => {
 		return db.query.eventCertificate.findMany({
