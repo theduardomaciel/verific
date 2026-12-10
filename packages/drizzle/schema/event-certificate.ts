@@ -64,6 +64,12 @@ export const eventCertificate = pgTable(
 		templateVersion: integer("template_version").notNull(),
 		snapshot: jsonb("snapshot").notNull().$type<CertificateSnapshot>(),
 		code: text("code").notNull().unique(),
+		/**
+		 * Quem disparou a emissão: `organizer` (painel) ou `self` (o próprio
+		 * titular, no modo sob demanda). `issued_by_user_id` não distingue os
+		 * dois casos quando a organização emite para si mesma.
+		 */
+		origin: text("origin").notNull().default("organizer"),
 		issuedAt: instant("issued_at").defaultNow().notNull(),
 		issuedByUserId: uuid("issued_by_user_id").references(() => user.id, {
 			onDelete: "set null",

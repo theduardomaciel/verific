@@ -39,6 +39,13 @@ export interface IssueCertificatesInput {
 	scope: CertificateScope;
 	activityId?: string | null;
 	rows: IssueCertificateRow[];
+	/**
+	 * Restringe o cálculo a um titular. A emissão sob demanda passa isto para
+	 * não varrer o evento inteiro por causa de uma pessoa.
+	 */
+	userId?: string;
+	/** `self` quando o próprio titular emite. */
+	origin?: "organizer" | "self";
 }
 
 /**
@@ -47,7 +54,7 @@ export interface IssueCertificatesInput {
  * evento. O índice único usa a coluna junto com o escopo, então os três nunca
  * colidem.
  */
-function activityKeyFor(candidate: {
+export function activityKeyFor(candidate: {
 	scope: CertificateScope;
 	activityId: string | null;
 }) {
@@ -170,6 +177,7 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 		kind: input.kind,
 		scope: input.scope,
 		activityId: input.activityId,
+		userId: input.userId,
 	});
 	assertCertificateArchiveGate(preview.project);
 	const byUser = new Map(
@@ -298,6 +306,7 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 					code: generateCertificateCode(),
 					issuedByUserId: input.actorUserId,
 					issuanceBatchId: batchId,
+					origin: input.origin ?? "organizer",
 				})
 				.onConflictDoNothing()
 				.returning({ id: eventCertificate.id });
@@ -514,6 +523,9 @@ export async function reissueCertificate(input: {
 				code: generateCertificateCode(),
 				issuedByUserId: input.actorUserId,
 				issuanceBatchId: batchId,
+				// Reemissão é sempre ato da organização, mesmo que o
+				// documento original tenha sido emitido pelo titular.
+				origin: "organizer",
 			})
 			.returning({
 				id: eventCertificate.id,
