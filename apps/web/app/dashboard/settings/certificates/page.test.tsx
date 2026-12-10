@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	within,
+} from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import CertificateSettingsPage from "./page";
@@ -135,7 +141,56 @@ describe("CertificateSettingsPage seal", () => {
 		).toBe(false);
 	});
 
-	it("liberanado os controles antes do primeiro certificado", () => {
+	it("mantém o salvar em uma barra presa no rodapé", () => {
+		state.sealed = true;
+		render(<CertificateSettingsPage />);
+
+		const save = screen.getByRole<HTMLButtonElement>("button", {
+			name: "Salvar configurações",
+		});
+		expect(save.closest(".sticky")).toBeTruthy();
+		expect(screen.getByText("Tudo salvo até aqui.")).toBeTruthy();
+		// Sem alteração não há o que salvar.
+		expect(save.disabled).toBe(true);
+	});
+
+	it("avisa que há alteração não salva", () => {
+		state.sealed = true;
+		render(<CertificateSettingsPage />);
+
+		const institution = card("Emissor").getAllByRole("textbox")[0]!;
+		fireEvent.change(institution, { target: { value: "UFAL" } });
+
+		expect(
+			screen.getByText("Você tem alterações não salvas."),
+		).toBeTruthy();
+		expect(
+			screen.getByRole<HTMLButtonElement>("button", {
+				name: "Salvar configurações",
+			}).disabled,
+		).toBe(false);
+	});
+
+	/**
+	 * Estado intermediário inválido (aqui, exigir carga mínima sem minutos)
+	 * ainda precisa liberar o salvar: é o servidor que valida, e o botão
+	 * travado esconderia o erro.
+	 */
+	it("libera o salvar em estado intermediário", () => {
+		state.sealed = false;
+		render(<CertificateSettingsPage />);
+
+		const toggles = card("Carga mínima").getAllByRole("switch");
+		fireEvent.click(toggles[0]!);
+
+		expect(
+			screen.getByRole<HTMLButtonElement>("button", {
+				name: "Salvar configurações",
+			}).disabled,
+		).toBe(false);
+	});
+
+	it("libera os controles antes do primeiro certificado", () => {
 		state.sealed = false;
 		render(<CertificateSettingsPage />);
 

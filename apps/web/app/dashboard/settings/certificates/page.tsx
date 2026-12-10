@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Lock, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -172,6 +172,16 @@ function CertificateSettingsForm({
 		},
 	});
 	const sealed = seal.sealed;
+
+	// Comparação crua, de propósito: o formulário passa por estados
+	// intermediários inválidos (por período sem nenhum período, por exemplo)
+	// em que `parseCertificateSettings` devolve defaults dos dois lados e
+	// diria "salvo" com alteração pendente. Um espaço sobrando marcando
+	// "não salvo" incomoda; um botão travado com alteração real bloqueia.
+	const dirty = useMemo(
+		() => JSON.stringify(settings) !== JSON.stringify(initial),
+		[settings, initial],
+	);
 
 	const activities = trpc.listCertificateActivities.useQuery({ projectId });
 	const fields = trpc.getCertificateFieldOptions.useQuery({ projectId });
@@ -999,10 +1009,25 @@ function CertificateSettingsForm({
 				</div>
 			</Section>
 
-			<div className="flex justify-end">
+			{/*
+			 * Barra presa no rodapé da janela: o formulário é longo e o botão
+			 * no fim da página saía de vista — trocar uma regra, subir para
+			 * conferir outra e sair sem salvar era fácil. `sticky bottom-0`
+			 * mantém a ação à vista durante a rolagem e volta ao fluxo do
+			 * documento no fim do conteúdo.
+			 */}
+			<div className="bg-background/95 border-border supports-backdrop-filter:bg-background/80 sticky bottom-0 z-20 -mx-2 flex flex-wrap items-center justify-between gap-3 border-t px-2 pt-3 pb-4 backdrop-blur sm:-mx-4 sm:px-4">
+				<p className="text-muted-foreground text-xs" aria-live="polite">
+					{dirty
+						? "Você tem alterações não salvas."
+						: "Tudo salvo até aqui."}
+				</p>
 				<Button
-					disabled={save.isPending}
+					// Nada mudou, nada a salvar: o botão desligado é o que
+					// confirma que a página já está salva.
+					disabled={save.isPending || !dirty}
 					onClick={() => save.mutate({ projectId, settings })}
+					className="ml-auto"
 				>
 					{save.isPending ? "Salvando…" : "Salvar configurações"}
 				</Button>
