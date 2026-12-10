@@ -51,6 +51,7 @@ import {
 } from "../enrollment";
 import { recordEvent, recordParticipantEvents } from "../lib/event-log";
 import { containsPattern } from "../lib/like";
+import { clearParticipantAttendance } from "../lib/monitor-conversion";
 import {
 	hasProjectAccess,
 	requireActivityPermission,
@@ -1908,8 +1909,24 @@ export const activitiesRouter = createTRPCRouter({
 						],
 						set: {
 							role: "monitor",
+							// A vaga de participante deixa de existir; a marca de
+							// overbooking não descreve mais este vínculo.
+							overbooked: false,
+							overbookReason: null,
+							overbookedByUserId: null,
+							overbookedAt: null,
 						},
 					});
+
+				// Monitorar não é participar. Presenças já registradas seguiriam
+				// contando a pessoa como presente e somariam horas de
+				// participante no certificado (o credenciamento já recusa
+				// monitores por esse motivo), então saem com o vínculo.
+				await clearParticipantAttendance(tx, {
+					projectId: access.projectId,
+					activityId,
+					participantIds: participantsIdsToAdd,
+				});
 
 				for (const participantId of participantsIdsToAdd) {
 					await closeEntry(tx, activityId, participantId, {
