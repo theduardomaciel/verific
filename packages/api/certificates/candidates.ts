@@ -22,6 +22,7 @@ import {
 } from "@verific/drizzle/schema";
 import { eventTimeZone } from "@verific/drizzle/time";
 
+import { excludeMonitorAttendance } from "./attendance";
 import {
 	sortCertificateCandidates,
 	type CertificateCandidateSort,
@@ -178,7 +179,7 @@ export async function buildCertificateCandidates(input: {
 	const [
 		participants,
 		activities,
-		attendance,
+		attendanceRows,
 		enrollments,
 		speakers,
 		checkins,
@@ -267,6 +268,9 @@ export async function buildCertificateCandidates(input: {
 	]);
 
 	const monitors = enrollments.filter((row) => row.role === "monitor");
+	// Quem monitora uma atividade não é participante dela: presenças restantes
+	// de um vínculo convertido não entram na carga nem nos presentes.
+	const attendance = excludeMonitorAttendance(attendanceRows, enrollments);
 
 	const activityById = new Map<string, ActivityRow>(
 		activities.map((row) => [row.id, row]),
