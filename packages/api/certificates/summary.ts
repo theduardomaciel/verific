@@ -74,6 +74,11 @@ export function buildWorkloadSummary(
 	for (const [kind, kindRows] of groupByKind(rows)) {
 		const eventCertificate =
 			kindRows.find((row) => row.scope === "event") ?? null;
+		// Partes: certificados por atividade e o de recepção. Nenhum deles é
+		// somado ao total oficial quando ele existe.
+		const partCertificates = kindRows.filter(
+			(row) => row.scope !== "event",
+		);
 		const activityCertificates = kindRows.filter(
 			(row) => row.scope === "activity",
 		);
@@ -84,7 +89,7 @@ export function buildWorkloadSummary(
 		);
 		const officialMinutes = eventCertificate
 			? eventCertificate.snapshot.workloadMinutes
-			: activityCertificates.reduce(
+			: partCertificates.reduce(
 					(total, row) => total + row.snapshot.workloadMinutes,
 					0,
 				);
@@ -103,6 +108,12 @@ export function buildWorkloadSummary(
 				relationship = "official";
 			} else if (!eventCertificate) {
 				relationship = "standalone";
+			} else if (row.scope === "reception") {
+				// As horas de recepção do certificado do evento são as mesmas
+				// que este documento cobre: é uma parte. O selo garante que a
+				// configuração de recepção não muda depois da emissão, então o
+				// snapshot do evento sempre tem o mesmo crédito.
+				relationship = "part";
 			} else if (row.activityId && eventActivityIds.has(row.activityId)) {
 				relationship = "part";
 			} else {

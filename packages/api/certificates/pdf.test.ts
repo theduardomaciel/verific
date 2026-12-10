@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { CertificateSnapshot } from "@verific/drizzle/certificate-template";
+import {
+	CERTIFICATE_RECEPTION_ACTIVITY_ID,
+	CERTIFICATE_RECEPTION_TITLE,
+	type CertificateSnapshot,
+} from "@verific/drizzle/certificate-template";
 
 import { resolveCertificatePlaceholders } from "./pdf";
 
@@ -141,5 +145,51 @@ describe("resolveCertificatePlaceholders", () => {
 				issuedAt: "2026-11-01T12:00:00.000Z",
 			}),
 		).toBe("3 atividades");
+	});
+
+	it("resolve um certificado de recepção sem tipo de atividade conhecido", () => {
+		const receptionSnapshot: CertificateSnapshot = {
+			...snapshot,
+			workloadMinutes: 120,
+			roleLabel: "participante",
+			activities: [
+				{
+					id: CERTIFICATE_RECEPTION_ACTIVITY_ID,
+					title: CERTIFICATE_RECEPTION_TITLE,
+					type: CERTIFICATE_RECEPTION_ACTIVITY_ID,
+					dateStart: "2026-10-26T12:00:00.000Z",
+					dateEnd: "2026-10-30T12:00:00.000Z",
+					durationMinutes: 120,
+				},
+			],
+			reception: [
+				{
+					day: "2026-10-26",
+					minutes: 60,
+					reason: "attendance",
+					periodLabel: null,
+				},
+				{
+					day: "2026-10-27",
+					minutes: 60,
+					reason: "attendance",
+					periodLabel: null,
+				},
+			],
+		};
+
+		// `"reception"` não existe em DEFAULT_CERTIFICATE_ROLE_MAP: o gênero cai
+		// no masculino em vez de estourar na renderização.
+		expect(
+			resolveCertificatePlaceholders(
+				"{{no_na}} {{activity_type}} — {{activities}} — {{workload}}",
+				{
+					snapshot: receptionSnapshot,
+					code: "ABCDEFGHJKLM",
+					verificationUrl: "https://example.com",
+					issuedAt: "2026-11-01T12:00:00.000Z",
+				},
+			),
+		).toBe("no reception — Recepção — 2 horas");
 	});
 });

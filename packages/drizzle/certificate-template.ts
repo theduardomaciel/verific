@@ -26,6 +26,33 @@ export const certificateKindSchema = z.enum([
 export const certificateScopeSchema = z.enum(["event", "activity"]);
 
 /**
+ * Escopo do DOCUMENTO emitido. `reception` é uma parte como o por atividade: o
+ * certificado cobre apenas as horas de recepção, com o texto do certificado do
+ * evento (a recepção não é uma atividade). O modelo usado é o do evento — ver
+ * `templateScopeForIssueScope`. `documentTemplate.scope` continua com dois
+ * valores.
+ */
+export const certificateIssueScopeSchema = z.enum([
+	"event",
+	"activity",
+	"reception",
+]);
+
+export type CertificateIssueScope = z.infer<typeof certificateIssueScopeSchema>;
+
+/** Id sintético da atividade de recepção dentro do snapshot. */
+export const CERTIFICATE_RECEPTION_ACTIVITY_ID = "reception";
+
+/** Título impresso na linha e em `{{activities}}`. */
+export const CERTIFICATE_RECEPTION_TITLE = "Recepção";
+
+export function templateScopeForIssueScope(
+	scope: CertificateIssueScope,
+): z.infer<typeof certificateScopeSchema> {
+	return scope === "activity" ? "activity" : "event";
+}
+
+/**
  * Crédito de recepção congelado no snapshot. `day` é o dia do evento
  * (`YYYY-MM-DD`), não um instante, para que a exibição não dependa do fuso.
  * Certificados emitidos antes deste campo têm `reception` vazio.

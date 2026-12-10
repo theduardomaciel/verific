@@ -6,7 +6,7 @@ function certificate(input: {
 	id: string;
 	code?: string;
 	kind?: string;
-	scope: "event" | "activity";
+	scope: "event" | "activity" | "reception";
 	activityId?: string | null;
 	workloadMinutes: number;
 	activityIds?: string[];
@@ -159,5 +159,59 @@ describe("buildWorkloadSummary", () => {
 			summary.groups.find((group) => group.kind === "monitor")
 				?.officialMinutes,
 		).toBe(120);
+	});
+
+	it("trata o certificado de recepção como parte do total oficial", () => {
+		const summary = buildWorkloadSummary([
+			certificate({
+				id: "event",
+				scope: "event",
+				workloadMinutes: 2400,
+				activityIds: ["a1"],
+			}),
+			certificate({
+				id: "activity",
+				scope: "activity",
+				activityId: "a1",
+				activityIds: ["a1"],
+				workloadMinutes: 480,
+			}),
+			certificate({
+				id: "reception",
+				scope: "reception",
+				workloadMinutes: 120,
+			}),
+		]);
+
+		// A recepção não é somada ao total oficial, mas é uma parte dele.
+		expect(summary.groups[0]?.officialMinutes).toBe(2400);
+		expect(summary.byCertificateId["reception"]?.relationship).toBe("part");
+		expect(summary.byCertificateId["reception"]?.officialMinutes).toBe(
+			2400,
+		);
+		expect(summary.byCertificateId["activity"]?.relationship).toBe("part");
+		expect(summary.groups[0]?.activityCertificateCount).toBe(1);
+	});
+
+	it("soma recepção e atividades quando não existe certificado do evento", () => {
+		const summary = buildWorkloadSummary([
+			certificate({
+				id: "activity",
+				scope: "activity",
+				activityId: "a1",
+				activityIds: ["a1"],
+				workloadMinutes: 480,
+			}),
+			certificate({
+				id: "reception",
+				scope: "reception",
+				workloadMinutes: 120,
+			}),
+		]);
+
+		expect(summary.groups[0]?.officialMinutes).toBe(600);
+		expect(summary.byCertificateId["reception"]?.relationship).toBe(
+			"standalone",
+		);
 	});
 });

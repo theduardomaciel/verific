@@ -224,8 +224,11 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 																{certificate.scope ===
 																"event"
 																	? "Certificado geral"
-																	: (activityLabel ??
-																		"Atividade")}
+																	: certificate.scope ===
+																		  "reception"
+																		? "Recepção"
+																		: (activityLabel ??
+																			"Atividade")}
 															</span>
 															<span className="text-muted-foreground text-sm">
 																{formatWorkloadMinutes(

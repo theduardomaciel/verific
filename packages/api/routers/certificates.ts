@@ -8,8 +8,10 @@ import {
 import {
 	certificateKindSchema,
 	certificateScopeSchema,
+	certificateIssueScopeSchema,
 	certificateTemplateLayoutSchema,
 	parseCertificateTemplateLayout,
+	templateScopeForIssueScope,
 } from "@verific/drizzle/certificate-template";
 import {
 	and,
@@ -452,7 +454,7 @@ export const certificatesRouter = createTRPCRouter({
 			z.object({
 				projectId: z.uuid(),
 				kind: certificateKindSchema,
-				scope: certificateScopeSchema,
+				scope: certificateIssueScopeSchema,
 				activityId: z.uuid().optional().nullable(),
 				query: z.string().trim().max(200).optional(),
 				page: z.coerce.number().int().min(1).default(1),
@@ -482,14 +484,17 @@ export const certificatesRouter = createTRPCRouter({
 				where: and(
 					eq(documentTemplate.projectId, input.projectId),
 					eq(documentTemplate.kind, `certificate_${input.kind}`),
-					eq(documentTemplate.scope, input.scope),
+					eq(
+						documentTemplate.scope,
+						templateScopeForIssueScope(input.scope),
+					),
 				),
 			});
 			const layout =
 				templateRow?.layout ??
 				buildStarterCertificateLayout({
 					kind: input.kind,
-					scope: input.scope,
+					scope: templateScopeForIssueScope(input.scope),
 					settings,
 					eventName: projectRow.name,
 				});
@@ -591,7 +596,7 @@ export const certificatesRouter = createTRPCRouter({
 			z.object({
 				projectId: z.uuid(),
 				kind: certificateKindSchema,
-				scope: certificateScopeSchema,
+				scope: certificateIssueScopeSchema,
 				activityId: z.uuid().optional().nullable(),
 				query: z.string().trim().max(200).optional(),
 			}),
@@ -627,7 +632,7 @@ export const certificatesRouter = createTRPCRouter({
 			z.object({
 				projectId: z.uuid(),
 				kind: certificateKindSchema,
-				scope: certificateScopeSchema,
+				scope: certificateIssueScopeSchema,
 				activityId: z.uuid().optional().nullable(),
 				rows: z
 					.array(
@@ -757,7 +762,7 @@ export const certificatesRouter = createTRPCRouter({
 			z.object({
 				projectId: z.uuid(),
 				kind: certificateKindSchema.optional(),
-				scope: certificateScopeSchema.optional(),
+				scope: certificateIssueScopeSchema.optional(),
 				activityId: z.uuid().optional(),
 				query: z.string().trim().max(200).optional(),
 				page: z.coerce.number().int().min(1).default(1),
@@ -818,7 +823,7 @@ export const certificatesRouter = createTRPCRouter({
 			z.object({
 				projectId: z.uuid(),
 				kind: certificateKindSchema.optional(),
-				scope: certificateScopeSchema.optional(),
+				scope: certificateIssueScopeSchema.optional(),
 				activityId: z.uuid().optional(),
 			}),
 		)
@@ -870,7 +875,7 @@ export const certificatesRouter = createTRPCRouter({
 			z.object({
 				projectId: z.uuid(),
 				kind: certificateKindSchema.optional(),
-				scope: certificateScopeSchema.optional(),
+				scope: certificateIssueScopeSchema.optional(),
 				activityId: z.uuid().optional(),
 			}),
 		)

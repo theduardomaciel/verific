@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import {
+	CERTIFICATE_RECEPTION_ACTIVITY_ID,
+	CERTIFICATE_RECEPTION_TITLE,
+} from "@verific/drizzle/certificate-template";
+
 import { buildWorkloadBreakdown } from "./breakdown";
 
 function activity(
@@ -45,7 +50,6 @@ describe("buildWorkloadBreakdown", () => {
 				},
 			],
 			workloadMinutes: 720,
-			overrides: {},
 		});
 
 		expect(lines.map((line) => line.label)).toEqual([
@@ -81,7 +85,6 @@ describe("buildWorkloadBreakdown", () => {
 				},
 			],
 			workloadMinutes: 90,
-			overrides: {},
 		});
 
 		expect(lines).toHaveLength(2);
@@ -97,34 +100,44 @@ describe("buildWorkloadBreakdown", () => {
 		});
 	});
 
-	it("mostra outros créditos em snapshots antigos sem recepção", () => {
+	it("não duplica a linha da recepção quando o snapshot traz a atividade sintética", () => {
 		const lines = buildWorkloadBreakdown({
 			activities: [
 				activity("a1", "Palestra", "2026-10-26T12:00:00.000Z", 60),
+				{
+					id: CERTIFICATE_RECEPTION_ACTIVITY_ID,
+					title: CERTIFICATE_RECEPTION_TITLE,
+					type: CERTIFICATE_RECEPTION_ACTIVITY_ID,
+					dateStart: "2026-10-26T12:00:00.000Z",
+					dateEnd: "2026-10-27T12:00:00.000Z",
+					durationMinutes: 120,
+				},
 			],
-			reception: [],
-			workloadMinutes: 120,
-			overrides: {},
-		});
-
-		expect(lines.at(-1)).toMatchObject({
-			group: "other",
-			label: "Recepção e outros créditos",
-			minutes: 60,
-		});
-	});
-
-	it("não inventa créditos quando o total foi ajustado manualmente", () => {
-		const lines = buildWorkloadBreakdown({
-			activities: [
-				activity("a1", "Palestra", "2026-10-26T12:00:00.000Z", 60),
+			reception: [
+				{
+					day: "2026-10-26",
+					minutes: 60,
+					reason: "attendance",
+					periodLabel: null,
+				},
+				{
+					day: "2026-10-27",
+					minutes: 60,
+					reason: "attendance",
+					periodLabel: null,
+				},
 			],
-			reception: [],
-			workloadMinutes: 120,
-			overrides: { workloadMinutes: 120 },
+			workloadMinutes: 180,
 		});
 
-		expect(lines).toHaveLength(1);
+		// Uma linha de recepção (agrupada), não duas: a sintética é descartada.
+		expect(lines.map((line) => line.label)).toEqual([
+			"Palestra",
+			"Recepção",
+		]);
+		expect(lines.reduce((total, line) => total + line.minutes, 0)).toBe(
+			180,
+		);
 	});
 
 	it("ordena as atividades por data", () => {
@@ -135,7 +148,6 @@ describe("buildWorkloadBreakdown", () => {
 			],
 			reception: [],
 			workloadMinutes: 120,
-			overrides: {},
 		});
 
 		expect(lines.map((line) => line.label)).toEqual(["Antes", "Depois"]);

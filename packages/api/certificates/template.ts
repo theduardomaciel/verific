@@ -1,4 +1,5 @@
 import type { CertificateSettings } from "@verific/drizzle/certificate-settings";
+import { templateScopeForIssueScope } from "@verific/drizzle/certificate-template";
 import { and, eq } from "@verific/drizzle/orm";
 import {
 	documentTemplate,
@@ -209,18 +210,21 @@ export async function ensureCertificateTemplate(
 	},
 ) {
 	const kind = templateKind(input.kind);
+	// O certificado de recepção usa o modelo do evento: a recepção não é uma
+	// atividade, então o texto é o do certificado geral.
+	const templateScope = templateScopeForIssueScope(input.scope);
 	const existing = await tx.query.documentTemplate.findFirst({
 		where: and(
 			eq(documentTemplate.projectId, input.projectId),
 			eq(documentTemplate.kind, kind),
-			eq(documentTemplate.scope, input.scope),
+			eq(documentTemplate.scope, templateScope),
 		),
 	});
 	if (existing) return existing;
 
 	const layout = buildStarterCertificateLayout({
 		kind: input.kind,
-		scope: input.scope,
+		scope: templateScope,
 		settings: input.settings,
 		eventName: input.eventName,
 	});
@@ -236,7 +240,7 @@ export async function ensureCertificateTemplate(
 		.values({
 			projectId: input.projectId,
 			kind,
-			scope: input.scope,
+			scope: templateScope,
 			name:
 				input.kind === "participant"
 					? "Certificado de participação"
