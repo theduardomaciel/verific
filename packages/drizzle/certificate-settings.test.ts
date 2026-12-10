@@ -142,4 +142,16 @@ describe("certificateSettingsSchema", () => {
 		expect(settings.overlapPolicy).toBe("allow");
 		expect(settings.issuance.mode).toBe("organizer");
 	});
+
+	it("liga o convite de emissão por padrão em linhas sem a chave", () => {
+		const settings = parseCertificateSettings({
+			notifications: { sendAvailable: false, sendMinimumNotMet: false },
+		});
+
+		expect(settings.notifications).toEqual({
+			sendAvailable: false,
+			sendMinimumNotMet: false,
+			sendReadyToIssue: true,
+		});
+	});
 });

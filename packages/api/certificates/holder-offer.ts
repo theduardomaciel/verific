@@ -9,6 +9,13 @@ import {
 	type CertificateKind,
 	type CertificateScope,
 } from "./candidates";
+import {
+	EVENT_OPTION,
+	MONITOR_OPTION,
+	partOptionSpecs,
+	RECEPTION_OPTION,
+	SPEAKER_OPTION,
+} from "./option-space";
 
 /**
  * O que um titular pode emitir em um evento.
@@ -156,39 +163,50 @@ export async function buildHolderCertificateOffer(
 		return result.candidates[0] ?? null;
 	};
 
-	const eventCandidate = await take("participant", "event");
-	const receptionCandidate = await take("participant", "reception");
-	const monitorCandidate = await take("monitor", "event");
-	const speakerCandidate = await take("speaker", "event");
-
 	const options: HolderCertificateOption[] = [];
 	const push = (candidate: CertificateCandidate | null) => {
 		if (candidate) options.push(toOption(candidate));
 	};
+
+	// Os agregados vêm primeiro porque é deles que saem as atividades de
+	// monitoria/palestra em que a pessoa tem vínculo.
+	const eventCandidate = await take(
+		EVENT_OPTION.kind,
+		EVENT_OPTION.scope,
+		EVENT_OPTION.activityId,
+	);
+	const receptionCandidate = await take(
+		RECEPTION_OPTION.kind,
+		RECEPTION_OPTION.scope,
+		RECEPTION_OPTION.activityId,
+	);
+	const monitorCandidate = await take(
+		MONITOR_OPTION.kind,
+		MONITOR_OPTION.scope,
+		MONITOR_OPTION.activityId,
+	);
+	const speakerCandidate = await take(
+		SPEAKER_OPTION.kind,
+		SPEAKER_OPTION.scope,
+		SPEAKER_OPTION.activityId,
+	);
 
 	push(eventCandidate);
 	push(receptionCandidate);
 	push(monitorCandidate);
 	push(speakerCandidate);
 
-	// Participante por atividade: só as atividades liberadas pelo evento
-	// (`perActivityParticipantActivityIds`); o cálculo devolve nada quando a
-	// pessoa não assistiu.
-	for (const activityId of settings.perActivityParticipantActivityIds) {
-		push(await take("participant", "activity", activityId));
-	}
-
-	// Monitoria/palestra por atividade: as atividades saem do agregado, que já
-	// lista os vínculos da pessoa.
-	if (settings.monitorMode === "per_activity" && monitorCandidate) {
-		for (const activity of monitorCandidate.activities) {
-			push(await take("monitor", "activity", activity.id));
-		}
-	}
-	if (settings.speakerMode === "per_activity" && speakerCandidate) {
-		for (const activity of speakerCandidate.activities) {
-			push(await take("speaker", "activity", activity.id));
-		}
+	// As partes por atividade: participação só nas atividades liberadas pelo
+	// evento, monitoria/palestra nas que a pessoa tem vínculo.
+	for (const spec of partOptionSpecs(settings, {
+		monitorActivityIds: monitorCandidate?.activities.map(
+			(activity) => activity.id,
+		),
+		speakerActivityIds: speakerCandidate?.activities.map(
+			(activity) => activity.id,
+		),
+	})) {
+		push(await take(spec.kind, spec.scope, spec.activityId));
 	}
 
 	const totalMinutes = eventCandidate?.workloadMinutes ?? 0;

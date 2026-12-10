@@ -41,6 +41,7 @@ export const EVENT_LOG_TYPES = [
 	"certificate.template_published",
 	"certificate.signature_created",
 	"certificate.issued",
+	"certificate.invitations_sent",
 	"certificate.revoked",
 	"certificate.reissued",
 	"certificate.seal_reopened",

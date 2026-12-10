@@ -53,7 +53,11 @@ describe("changedSealedSettings", () => {
 				modality: "online",
 			},
 			publicPage: { nameMode: "masked", allowedFormFieldKeys: ["cpf"] },
-			notifications: { sendAvailable: false, sendMinimumNotMet: false },
+			notifications: {
+				sendAvailable: false,
+				sendMinimumNotMet: false,
+				sendReadyToIssue: false,
+			},
 			nameEdit: { allowParticipantEdit: true },
 			roleMap: {
 				...before.roleMap,

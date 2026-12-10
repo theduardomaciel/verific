@@ -22,6 +22,7 @@ import {
 	RefreshCw,
 	ScanLine,
 	Search,
+	Send,
 	Settings2,
 	UserCog,
 	UserMinus,
@@ -102,6 +103,10 @@ const TYPE_META: Record<
 		icon: FileBadge,
 	},
 	"certificate.issued": { label: "Certificados emitidos", icon: Award },
+	"certificate.invitations_sent": {
+		label: "Convites para emissão enviados",
+		icon: Send,
+	},
 	"certificate.revoked": { label: "Certificado revogado", icon: Ban },
 	"certificate.reissued": {
 		label: "Certificado reemitido",

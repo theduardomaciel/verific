@@ -13,6 +13,7 @@ import ActivityWaitlistOfferRevokedPreview from "./previews/activity-waitlist-of
 import ActivityWaitlistOfferedPreview from "./previews/activity-waitlist-offered";
 import ActivityWaitlistPromotedPreview from "./previews/activity-waitlist-promoted";
 import ActivityWaitlistedPreview from "./previews/activity-waitlisted";
+import CertificateReadyToIssuePreview from "./previews/certificate-ready-to-issue";
 import EmailQuotaWarningPreview from "./previews/email-quota-warning";
 import EventRegistrationRemovedPreview from "./previews/event-registration-removed";
 import ProjectContributorAddedPreview from "./previews/project-contributor-added";
@@ -127,6 +128,15 @@ const CASES: Array<{
 		name: "project-deleted",
 		Preview: ProjectDeletedPreview,
 		expectedText: ["Maria Silva", "Acesso encerrado", "SECOMP 2026"],
+	},
+	{
+		name: "certificate-ready-to-issue",
+		Preview: CertificateReadyToIssuePreview,
+		expectedText: [
+			"Ana Paula de Souza",
+			"Você já pode emitir seu certificado",
+			"Minicurso de Rust",
+		],
 	},
 ];
 
