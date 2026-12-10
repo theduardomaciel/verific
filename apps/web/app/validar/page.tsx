@@ -19,8 +19,9 @@ export default function ValidatePage() {
 				<CardContent className="flex flex-col gap-6">
 					<p className="text-muted-foreground text-sm">
 						Digite o código impresso no certificado ou escaneie o QR
-						Code. A verificação mostra apenas os dados públicos
-						definidos pela organização.
+						Code. A verificação permite confirmar a autenticidade do
+						certificado e acessar informações sobre o evento e o
+						participante.
 					</p>
 					<ValidateCodeForm />
 				</CardContent>

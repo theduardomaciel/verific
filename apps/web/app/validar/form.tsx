@@ -40,7 +40,7 @@ export function ValidateCodeForm() {
 					className="font-mono tracking-wider uppercase"
 				/>
 				<Button type="submit">
-					<Search className="mr-2 h-4 w-4" />
+					<Search className="h-4 w-4" />
 					Verificar
 				</Button>
 			</div>

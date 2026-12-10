@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 
@@ -15,6 +16,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { getPublicCertificate } from "@/lib/data";
+
+import { ValidateResultSkeleton } from "./skeleton";
 
 export const metadata: Metadata = {
 	title: "Resultado da verificação",
@@ -32,11 +35,25 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
 	);
 }
 
-export default async function ValidateResultPage({
+/**
+ * `params`, `headers()` e o certificado são dados de requisição: lidos fora
+ * de `<Suspense>` eles prendem o App Shell e bloqueiam a navegação
+ * (`blocking-prerender-runtime`). O loader abaixo carrega dentro da
+ * fronteira e o card entra por streaming.
+ */
+export default function ValidateResultPage({
 	params,
-}: {
-	params: Promise<{ code: string }>;
-}) {
+}: PageProps<"/validar/[code]">) {
+	return (
+		<Suspense fallback={<ValidateResultSkeleton />}>
+			<ValidateResultLoader params={params} />
+		</Suspense>
+	);
+}
+
+async function ValidateResultLoader({
+	params,
+}: Pick<PageProps<"/validar/[code]">, "params">) {
 	const { code } = await params;
 	const headerList = await headers();
 	const ip =
