@@ -1,0 +1,149 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import CertificateSettingsPage from "./page";
+
+afterEach(cleanup);
+
+beforeAll(() => {
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe = vi.fn();
+			unobserve = vi.fn();
+			disconnect = vi.fn();
+		},
+	);
+	vi.stubGlobal("scrollIntoView", vi.fn());
+});
+
+const { state } = vi.hoisted(() => ({
+	state: { sealed: true },
+}));
+
+vi.mock("@/lib/trpc/react", () => ({
+	trpc: {
+		useUtils: () => ({
+			getCertificateSettings: { invalidate: vi.fn() },
+			getCertificateSeal: { invalidate: vi.fn() },
+		}),
+		getCertificateSettings: {
+			useQuery: () => ({
+				data: {
+					settings: {
+						issuance: { mode: "on_demand" },
+						reception: {
+							mode: "periods",
+							fixedMinutesPerDay: 30,
+							periods: [],
+							requiresActivity: true,
+						},
+						minimumWorkload: {
+							enabled: true,
+							minutes: 600,
+							notify: true,
+						},
+						speakerMode: "per_activity",
+						monitorMode: "per_activity",
+						overlapPolicy: "block",
+					},
+					seal: {
+						sealed: state.sealed,
+						certificateCount: 3,
+						sealedAt: "2026-12-01T12:00:00.000Z",
+					},
+				},
+				isPending: false,
+				isError: false,
+			}),
+		},
+		updateCertificateSettings: {
+			useMutation: () => ({ mutate: vi.fn(), isPending: false }),
+		},
+		reopenCertificationSeal: {
+			useMutation: () => ({ mutate: vi.fn(), isPending: false }),
+		},
+		listCertificateActivities: {
+			useQuery: () => ({ data: [], isPending: false, isError: false }),
+		},
+		getCertificateFieldOptions: {
+			useQuery: () => ({ data: [], isPending: false, isError: false }),
+		},
+	},
+}));
+
+vi.mock("@/components/dashboard/dashboard-context", () => ({
+	useDashboard: () => ({
+		projectId: "22222222-2222-4222-8222-222222222222",
+	}),
+}));
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+/**
+ * O `fieldset disabled` não chega nos controles do Radix: eles só ficam
+ * desabilitados com a própria prop. Sem isso a organização consegue abrir o
+ * select e trocar uma regra selada — o servidor recusa, mas o controle
+ * precisa dizer a mesma coisa antes do clique.
+ */
+/** Controles do cartão daquele título. */
+function card(title: string) {
+	const heading = screen.getByText(title);
+	const element = heading.closest('[data-slot="card"]');
+	if (!element) throw new Error(`cartão "${title}" não encontrado`);
+	return within(element as HTMLElement);
+}
+
+function isDisabled(element: HTMLElement) {
+	return element.hasAttribute("disabled");
+}
+
+describe("CertificateSettingsPage seal", () => {
+	it("desabilita os controles das regras seladas", () => {
+		state.sealed = true;
+		render(<CertificateSettingsPage />);
+
+		expect(isDisabled(card("Quem emite").getByRole("combobox"))).toBe(true);
+		expect(
+			isDisabled(card("Crédito de recepção").getAllByRole("switch")[0]!),
+		).toBe(true);
+		expect(
+			isDisabled(card("Carga mínima").getAllByRole("switch")[0]!),
+		).toBe(true);
+		expect(
+			isDisabled(
+				card("Certificados por atividade").getAllByRole("combobox")[0]!,
+			),
+		).toBe(true);
+	});
+
+	it("deixa editável o que não entra no selo", () => {
+		state.sealed = true;
+		render(<CertificateSettingsPage />);
+
+		const issuer = card("Emissor");
+		expect(issuer.getAllByRole("combobox").length).toBeGreaterThan(0);
+		for (const select of issuer.getAllByRole("combobox")) {
+			expect(isDisabled(select)).toBe(false);
+		}
+		for (const input of issuer.getAllByRole("textbox")) {
+			expect(isDisabled(input)).toBe(false);
+		}
+		expect(
+			isDisabled(card("Verificação pública").getByRole("combobox")),
+		).toBe(false);
+	});
+
+	it("liberanado os controles antes do primeiro certificado", () => {
+		state.sealed = false;
+		render(<CertificateSettingsPage />);
+
+		expect(isDisabled(card("Quem emite").getByRole("combobox"))).toBe(
+			false,
+		);
+		expect(
+			isDisabled(card("Crédito de recepção").getAllByRole("switch")[0]!),
+		).toBe(false);
+	});
+});
