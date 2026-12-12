@@ -92,6 +92,31 @@ export const certificateSettingsSchema = z
 				mode: z.enum(["none", "collect", "required"]).default("none"),
 			})
 			.default({ mode: "none" }),
+		/**
+		 * Página de registro de assinaturas anexada ao PDF do certificado.
+		 *
+		 * `enabled` liga a página; os outros três decidem se dado pessoal do
+		 * signatário viaja dentro do arquivo. O padrão é o mínimo — nome,
+		 * cargo, método, instantes e a cabeça da trilha —, porque o PDF é
+		 * encaminhado e guardado, e a trilha completa continua em `/validar`.
+		 *
+		 * Fica **fora** de `SEALED_SETTING_KEYS` de propósito: o selo congela
+		 * as regras que definem o que o certificado certifica, e isto muda
+		 * apenas o que a próxima renderização imprime.
+		 */
+		signatureLog: z
+			.object({
+				enabled: z.boolean().default(true),
+				showEmail: z.boolean().default(false),
+				showCpf: z.boolean().default(false),
+				showIp: z.boolean().default(false),
+			})
+			.default({
+				enabled: true,
+				showEmail: false,
+				showCpf: false,
+				showIp: false,
+			}),
 		issuer: z
 			.object({
 				institution: z.string().trim().max(240).default(""),
@@ -295,6 +320,12 @@ export const certificateSettingsSchema = z
 		version: 1,
 		issuance: { mode: "organizer" },
 		signaturePolicy: { mode: "none" },
+		signatureLog: {
+			enabled: true,
+			showEmail: false,
+			showCpf: false,
+			showIp: false,
+		},
 		issuer: {
 			institution: "",
 			institutionArticle: "O",

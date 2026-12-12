@@ -78,6 +78,13 @@ certificado já renderizado continua com `sealed_at` nulo até ser gerado de nov
    função e CPF opcional). Cada linha tem copiar link, reenviar, lembrar e cancelar.
 3. Editor de modelos → clique numa assinatura da biblioteca para inserir o bloco `signature`.
    Só esse bloco imprime "assinado eletronicamente" para assinatura coletada por link.
+   Nos modelos de certificado do tipo **assinatura**, o card "Legenda abaixo da assinatura"
+   desliga nome, cargo, data e a linha de evidência — útil quando a arte base já é o
+   suficiente e a legenda só polui.
+4. Configurações → Certificados → **Registro de assinaturas no PDF** — a segunda página,
+   que só existe quando há assinatura coletada. Nome, cargo, método, instantes e a cabeça
+   da trilha entram sempre; e-mail, CPF e IP ficam desligados por padrão, porque o arquivo
+   circula. Desligar a chave "Incluir página de registro" volta o PDF a uma página só.
 
 **Signatário** (sem conta)
 

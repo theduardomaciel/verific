@@ -1,14 +1,25 @@
 import { db } from "@verific/drizzle";
 import { parseCertificateTemplateLayout } from "@verific/drizzle/certificate-template";
-import { inArray } from "@verific/drizzle/orm";
-import { eventSignature, signatureRequest } from "@verific/drizzle/schema";
+import { asc, inArray } from "@verific/drizzle/orm";
+import {
+	eventSignature,
+	signatureEvidence,
+	signatureRequest,
+} from "@verific/drizzle/schema";
 
 import { storage } from "../lib/storage";
 import { authMethodShortLabel } from "../signatures/labels";
 import { isPrivatePurpose } from "../uploads";
 
 import type { ImagePurpose } from "../uploads";
-import type { ResolvedSignatureArt } from "./pdf";
+import type { ResolvedSignatureArt, SignatureLogEntry } from "./pdf";
+
+export interface ResolvedSignatures {
+	/** Arte desenhável por id de `event_signatures`. */
+	art: Map<string, ResolvedSignatureArt>;
+	/** Registro de assinaturas para a página de evidências do PDF. */
+	log: SignatureLogEntry[];
+}
 
 /**
  * Traduz os elementos `signature` do layout em arte desenhável.
@@ -23,7 +34,7 @@ import type { ResolvedSignatureArt } from "./pdf";
  */
 export async function resolveSignatureArt(
 	layout: unknown,
-): Promise<Map<string, ResolvedSignatureArt>> {
+): Promise<ResolvedSignatures> {
 	const out = new Map<string, ResolvedSignatureArt>();
 	const parsed = parseCertificateTemplateLayout(layout);
 	const ids = [
@@ -36,7 +47,7 @@ export async function resolveSignatureArt(
 				.map((element) => element.signatureId as string),
 		),
 	];
-	if (ids.length === 0) return out;
+	if (ids.length === 0) return { art: out, log: [] };
 
 	const [signatures, provenance] = await Promise.all([
 		db
@@ -50,9 +61,19 @@ export async function resolveSignatureArt(
 			.where(inArray(eventSignature.id, ids)),
 		db
 			.select({
+				id: signatureRequest.id,
 				signatureId: signatureRequest.signatureId,
+				signerName: signatureRequest.signerName,
+				signerTitle: signatureRequest.signerTitle,
+				signerRole: signatureRequest.signerRole,
+				signerEmail: signatureRequest.signerEmail,
+				signerCpf: signatureRequest.signerCpf,
 				authMethod: signatureRequest.authMethod,
+				sentAt: signatureRequest.sentAt,
+				firstViewedAt: signatureRequest.firstViewedAt,
+				authenticatedAt: signatureRequest.authenticatedAt,
 				signedAt: signatureRequest.signedAt,
+				boundFingerprint: signatureRequest.boundFingerprint,
 			})
 			.from(signatureRequest)
 			.where(inArray(signatureRequest.signatureId, ids)),
@@ -63,6 +84,54 @@ export async function resolveSignatureArt(
 			.filter((row) => row.signatureId && row.signedAt)
 			.map((row) => [row.signatureId as string, row]),
 	);
+
+	// Trilha de evidências por pedido: uma query só. Interessa a cabeça da
+	// cadeia (o `hash` do maior `seq`) e o IP de quem assinou — `boundFingerprint`
+	// é sha256 de IP+User-Agent, não serve para imprimir.
+	const heads = new Map<string, string>();
+	const ips = new Map<string, string>();
+	const requestIds = provenance.map((row) => row.id);
+	if (requestIds.length > 0) {
+		const chain = await db
+			.select({
+				requestId: signatureEvidence.requestId,
+				seq: signatureEvidence.seq,
+				type: signatureEvidence.type,
+				hash: signatureEvidence.hash,
+				ip: signatureEvidence.ip,
+			})
+			.from(signatureEvidence)
+			.where(inArray(signatureEvidence.requestId, requestIds))
+			.orderBy(asc(signatureEvidence.seq));
+		for (const row of chain) {
+			heads.set(row.requestId, row.hash);
+			if (row.type === "signature_captured" && row.ip) {
+				ips.set(row.requestId, row.ip);
+			}
+		}
+	}
+
+	const log: SignatureLogEntry[] = provenance
+		.filter((row) => row.signedAt)
+		.map((row) => ({
+			signerName: row.signerName,
+			signerTitle: row.signerTitle,
+			signerRole: row.signerRole,
+			email: row.signerEmail,
+			cpf: row.signerCpf,
+			ip: ips.get(row.id) ?? null,
+			authMethodLabel: authMethodShortLabel(row.authMethod),
+			signedAt: row.signedAt,
+			evidenceHead: heads.get(row.id) ?? null,
+			steps: [
+				{ label: "Convite enviado", at: row.sentAt },
+				{ label: "Link aberto", at: row.firstViewedAt },
+				{ label: "Código confirmado", at: row.authenticatedAt },
+				{ label: "Assinatura registrada", at: row.signedAt },
+			].flatMap((step) =>
+				step.at ? [{ label: step.label, at: step.at }] : [],
+			),
+		}));
 
 	for (const signature of signatures) {
 		const url = await readableUrl(signature.imageUrl);
@@ -78,7 +147,7 @@ export async function resolveSignatureArt(
 				: null,
 		});
 	}
-	return out;
+	return { art: out, log };
 }
 
 /**
