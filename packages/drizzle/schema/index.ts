@@ -12,6 +12,7 @@ export * from "./event-certificate";
 export * from "./certificate-request";
 export * from "./certificate-export";
 export * from "./event-signature";
+export * from "./signature-request";
 export * from "./participant-on-activity";
 export * from "./participant";
 export * from "./profile-visibility";

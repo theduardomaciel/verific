@@ -131,6 +131,7 @@ export const certificateTemplateElementSchema = z.object({
 		"verification_code",
 		"image",
 		"verification",
+		"signature",
 	]),
 	enabled: z.boolean().default(true),
 	/** Bloqueado: visível, mas não pode ser movido/editado. */
@@ -170,6 +171,17 @@ export const certificateTemplateElementSchema = z.object({
 	imageUrl: z.string().optional(),
 	/** Referência à assinatura da biblioteca (`event_signatures`). */
 	signatureId: z.string().uuid().optional(),
+	/**
+	 * Bloco de assinatura (`type: "signature"`).
+	 *
+	 * A imagem vem de `signatureId`; o resto é o que distingue uma assinatura
+	 * coletada por link de um PNG que a organização subiu. Só a coletada imprime
+	 * a linha "assinado eletronicamente": a outra não foi assinada, foi colada.
+	 */
+	showSignerName: z.boolean().default(true),
+	showSignerTitle: z.boolean().default(true),
+	showSignerTimestamp: z.boolean().default(true),
+	showSignerEvidence: z.boolean().default(true),
 	message: z.string().max(1000).optional(),
 	showQr: z.boolean().optional(),
 	showCode: z.boolean().optional(),

@@ -34,6 +34,7 @@ import type { Tx } from "../seats";
 
 export const SEALED_SETTING_KEYS = [
 	"issuance",
+	"signaturePolicy",
 	"reception",
 	"minimumWorkload",
 	"overlapPolicy",
@@ -46,6 +47,7 @@ export type SealedSettingKey = (typeof SEALED_SETTING_KEYS)[number];
 
 export const SEALED_SETTING_LABELS: Record<SealedSettingKey, string> = {
 	issuance: "modo de emissão",
+	signaturePolicy: "assinaturas exigidas para emitir",
 	reception: "crédito de participação no evento",
 	minimumWorkload: "carga mínima",
 	overlapPolicy: "sobreposição de certificados",
