@@ -19,6 +19,7 @@ import { buildCertificateCandidates } from "./candidates";
 import { generateCertificateCode } from "./codes";
 import { loadSnapshotFormFields } from "./form-values";
 import { sealCertification } from "./seal";
+import { assertCertificateSignatureGate } from "./signature-gate";
 import { ensureCertificateTemplate } from "./template";
 
 import type { Tx } from "../seats";
@@ -163,6 +164,10 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 		userId: input.userId,
 	});
 	assertCertificateArchiveGate(preview.project);
+	await assertCertificateSignatureGate({
+		projectId: input.projectId,
+		settings: preview.settings,
+	});
 	const byUser = new Map(
 		preview.candidates.map((candidate) => [candidate.userId, candidate]),
 	);
@@ -357,6 +362,12 @@ export async function reissueCertificate(input: {
 		activityId: old.activityId,
 	});
 	assertCertificateArchiveGate(preview.project);
+	// Reemitir cria um documento novo com as mesmas promessas do original: se o
+	// evento exige assinaturas, elas precisam existir agora também.
+	await assertCertificateSignatureGate({
+		projectId: input.projectId,
+		settings: preview.settings,
+	});
 	const candidate = preview.candidates.find(
 		(row) => row.userId === old.userId && row.activityId === old.activityId,
 	);

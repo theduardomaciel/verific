@@ -25,6 +25,7 @@ import { eventDisplayName } from "../certificates/candidates";
 import { groupCertificateCode } from "../certificates/codes";
 import { formatWorkloadMinutes } from "../certificates/format";
 import { buildHolderCertificateOffer } from "../certificates/holder-offer";
+import { authMethodLabel } from "../signatures/labels";
 import { signatureOtp } from "../signatures/otp";
 import { isLiveStatus as isSignatureRequestLive } from "../signatures/requests";
 import { buildSignatureToken } from "../signatures/tokens";
@@ -393,14 +394,6 @@ function requiredInstant(refs: EntityRefs, key: string): Date {
 		);
 	}
 	return parsed;
-}
-
-/** Rótulo do método de autenticação, para o e-mail e para o certificado. */
-export function authMethodLabel(method: string | null | undefined): string {
-	if (method === "email_otp") return "Código por e-mail";
-	if (method === "sms_otp") return "Código por SMS";
-	if (method === "icp_brasil") return "Certificado digital ICP-Brasil";
-	return "Assinatura eletrônica";
 }
 
 function logoRef(

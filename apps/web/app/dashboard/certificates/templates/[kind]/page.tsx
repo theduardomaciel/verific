@@ -12,6 +12,7 @@ import {
 	Hash,
 	Image as ImageIcon,
 	Lock,
+	PenLine,
 	QrCode,
 	Trash2,
 	Type,
@@ -534,11 +535,14 @@ function TemplateForm({
 		markDirty((draft) => {
 			draft.elements.push({
 				id,
-				type: "image",
+				// `signature` e não `image`: só este tipo imprime quem assinou,
+				// quando e como se autenticou. Um PNG da organização continua
+				// sendo `image` e não ganha a linha "assinado eletronicamente".
+				type: "signature",
 				enabled: true,
 				locked: false,
 				x: 0.1,
-				y: 0.75,
+				y: 0.72,
 				w: 0.25,
 				h: 0.12,
 				align: "left",
@@ -558,8 +562,8 @@ function TemplateForm({
 				qrCorner: "bottom-right",
 				showSignerName: true,
 				showSignerTitle: true,
-				showSignerTimestamp: false,
-				showSignerEvidence: false,
+				showSignerTimestamp: true,
+				showSignerEvidence: true,
 			});
 		});
 		selection.set([id]);
@@ -1451,8 +1455,9 @@ function elementDisplayName(
 	}
 	if (item.type === "verification") return "Verificação (legado)";
 	if (item.type === "verification_code") return "Código de verificação";
+	if (item.type === "signature") return "Assinatura";
 	if (item.type === "image")
-		return item.signatureId ? "Assinatura" : "Imagem";
+		return item.signatureId ? "Assinatura (imagem)" : "Imagem";
 	if (item.type === "qr") return "QR";
 	const text = item.content.replace(/\*\*/g, "").trim();
 	return text.length > 0
@@ -1464,6 +1469,7 @@ function elementIcon(item: CertificateTemplateElement) {
 	if (item.type === "dynamic_field") return Braces;
 	if (item.type === "verification" || item.type === "qr") return QrCode;
 	if (item.type === "verification_code") return Hash;
+	if (item.type === "signature") return PenLine;
 	if (item.type === "image") return ImageIcon;
 	return Type;
 }

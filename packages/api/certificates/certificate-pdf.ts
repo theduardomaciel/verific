@@ -13,6 +13,7 @@ import { getProjectAccess } from "../lib/project-access";
 import { storage } from "../lib/storage";
 import { certificateFileName } from "./format";
 import { renderCertificatePdf } from "./pdf";
+import { resolveSignatureArt } from "./signature-art";
 
 export interface CertificatePdfResult {
 	bytes: Uint8Array;
@@ -135,12 +136,15 @@ export async function getCertificatePdf(input: {
 		}
 
 		const verificationUrl = `${appUrl}/validar/${certificate.code}`;
+		// O renderer é puro: banco, storage e URL assinada ficam aqui.
+		const signatures = await resolveSignatureArt(layout);
 		const bytes = await renderCertificatePdf({
 			layout,
 			snapshot: certificate.snapshot,
 			code: certificate.code,
 			verificationUrl,
 			issuedAt: certificate.issuedAt,
+			signatures,
 		});
 
 		const key = `certificate-pdf/${certificate.projectId}/${certificate.id}/v${certificate.templateVersion}.pdf`;

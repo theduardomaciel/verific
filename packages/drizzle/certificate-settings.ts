@@ -350,6 +350,21 @@ export const CERTIFICATE_ISSUANCE_MODE_LABELS = {
 	on_demand: "O participante emite sob demanda",
 } as const;
 
+/** Rótulos da política de assinatura do certificado. */
+export const CERTIFICATE_SIGNATURE_POLICY_LABELS = {
+	none: "Sem coleta de assinatura",
+	collect: "Coletar assinaturas, sem travar a emissão",
+	required: "Exigir todas as assinaturas para emitir",
+} as const;
+
+export const CERTIFICATE_SIGNATURE_POLICY_HINTS = {
+	none: "A biblioteca de assinaturas continua aceitando um PNG enviado pelo painel.",
+	collect:
+		"Os convites são enviados normalmente, e a emissão não espera por eles. O certificado sai sem o bloco de assinatura enquanto ela não chega.",
+	required:
+		"Emitir fica bloqueado até que todos os convites vivos estejam assinados. É o que impede publicar um certificado que promete assinaturas que ainda não existem.",
+} as const;
+
 /** Rótulos do card de configuração. */
 export const CERTIFICATE_MODALITY_LABELS = {
 	presencial: "Presencial",
