@@ -74,7 +74,7 @@ function offer(over: Record<string, unknown> = {}) {
 				scope: "event",
 				activityId: null,
 				activityTitle: null,
-				label: "Participação",
+				label: "Total do evento",
 				workloadMinutes: 150,
 				eligible: true,
 				reason: null,
@@ -84,7 +84,7 @@ function offer(over: Record<string, unknown> = {}) {
 				scope: "reception",
 				activityId: null,
 				activityTitle: null,
-				label: "Recepção",
+				label: "Participação no evento",
 				workloadMinutes: 30,
 				eligible: false,
 				reason: "Já possui este certificado.",
@@ -130,11 +130,13 @@ describe("IssueCertificateCard", () => {
 		render(<IssueCertificateCard projectId="p1" />);
 
 		expect(
-			screen.getByText(/Participação · 2 horas e 30 minutos/),
+			screen.getByText(/Total do evento · 2 horas e 30 minutos/),
 		).toBeTruthy();
 		expect(screen.getByText("Já possui este certificado.")).toBeTruthy();
 		expect(
-			screen.getByLabelText(/Recepção/, { selector: "button" }),
+			screen.getByLabelText(/Participação no evento/, {
+				selector: "button",
+			}),
 		).toBeDisabled();
 	});
 
@@ -148,7 +150,7 @@ describe("IssueCertificateCard", () => {
 		render(<IssueCertificateCard projectId="p1" />);
 
 		fireEvent.click(
-			screen.getByLabelText(/Participação/, { selector: "button" }),
+			screen.getByLabelText(/Total do evento/, { selector: "button" }),
 		);
 		fireEvent.click(screen.getByText("Conferir dados e emitir"));
 

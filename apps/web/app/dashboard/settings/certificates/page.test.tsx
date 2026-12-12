@@ -112,7 +112,11 @@ describe("CertificateSettingsPage seal", () => {
 
 		expect(isDisabled(card("Quem emite").getByRole("combobox"))).toBe(true);
 		expect(
-			isDisabled(card("Crédito de recepção").getAllByRole("switch")[0]!),
+			isDisabled(
+				card("Crédito de participação no evento").getAllByRole(
+					"switch",
+				)[0]!,
+			),
 		).toBe(true);
 		expect(
 			isDisabled(card("Carga mínima").getAllByRole("switch")[0]!),
@@ -198,7 +202,11 @@ describe("CertificateSettingsPage seal", () => {
 			false,
 		);
 		expect(
-			isDisabled(card("Crédito de recepção").getAllByRole("switch")[0]!),
+			isDisabled(
+				card("Crédito de participação no evento").getAllByRole(
+					"switch",
+				)[0]!,
+			),
 		).toBe(false);
 	});
 });

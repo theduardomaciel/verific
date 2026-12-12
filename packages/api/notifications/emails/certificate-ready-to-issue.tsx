@@ -95,8 +95,8 @@ export const certificateReadyToIssuePreviewProps: CertificateReadyToIssueProps =
 		eventName: "Semana de Computação",
 		accessUrl: "https://example.com/certificados",
 		options: [
-			{ label: "Participação", workloadText: "40 horas" },
-			{ label: "Recepção", workloadText: "2 horas" },
+			{ label: "Total do evento", workloadText: "40 horas" },
+			{ label: "Participação no evento", workloadText: "2 horas" },
 			{ label: "Minicurso de Rust", workloadText: "4 horas" },
 		],
 		totalWorkloadText: "40 horas",

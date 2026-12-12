@@ -27,10 +27,10 @@ export const certificateScopeSchema = z.enum(["event", "activity"]);
 
 /**
  * Escopo do DOCUMENTO emitido. `reception` é uma parte como o por atividade: o
- * certificado cobre apenas as horas de recepção, com o texto do certificado do
- * evento (a recepção não é uma atividade). O modelo usado é o do evento — ver
- * `templateScopeForIssueScope`. `documentTemplate.scope` continua com dois
- * valores.
+ * certificado cobre apenas as horas de presença no evento (o credenciamento),
+ * com o texto do certificado do evento — a recepção não é uma atividade. O
+ * modelo usado é o do evento, ver `templateScopeForIssueScope`.
+ * `documentTemplate.scope` continua com dois valores.
  */
 export const certificateIssueScopeSchema = z.enum([
 	"event",
@@ -43,8 +43,11 @@ export type CertificateIssueScope = z.infer<typeof certificateIssueScopeSchema>;
 /** Id sintético da atividade de recepção dentro do snapshot. */
 export const CERTIFICATE_RECEPTION_ACTIVITY_ID = "reception";
 
-/** Título impresso na linha e em `{{activities}}`. */
-export const CERTIFICATE_RECEPTION_TITLE = "Recepção";
+/**
+ * Nome do documento que cobre só as horas de presença no evento. É o rótulo do
+ * modelo, da linha em `{{activities}}` e da opção do titular.
+ */
+export const CERTIFICATE_RECEPTION_TITLE = "Participação no evento";
 
 export function templateScopeForIssueScope(
 	scope: CertificateIssueScope,

@@ -190,6 +190,6 @@ describe("resolveCertificatePlaceholders", () => {
 					issuedAt: "2026-11-01T12:00:00.000Z",
 				},
 			),
-		).toBe("no reception — Recepção — 2 horas");
+		).toBe("no reception — Participação no evento — 2 horas");
 	});
 });

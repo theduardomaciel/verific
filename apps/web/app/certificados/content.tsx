@@ -242,10 +242,10 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 															<span className="font-medium">
 																{certificate.scope ===
 																"event"
-																	? "Certificado geral"
+																	? "Total do evento"
 																	: certificate.scope ===
 																		  "reception"
-																		? "Recepção"
+																		? "Participação no evento"
 																		: (activityLabel ??
 																			"Atividade")}
 															</span>
@@ -265,7 +265,7 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 																	: ""}
 																{info?.relationship ===
 																"additional"
-																	? " · fora do certificado geral"
+																	? " · fora do total do evento"
 																	: ""}
 															</span>
 															{certificate
@@ -339,7 +339,7 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 
 											{onlyActivities ? (
 												<p className="text-muted-foreground text-xs">
-													Sem certificado geral: a
+													Sem o total do evento: a
 													carga oficial é a soma das
 													atividades certificadas.
 												</p>
