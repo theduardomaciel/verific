@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 
-import { Award, Download, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Download, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
@@ -10,13 +10,7 @@ import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
@@ -199,12 +193,7 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 		return null;
 	}
 
-	const {
-		minimumWorkload,
-		receptionNeedsActivity,
-		totalMinutes,
-		overlapPolicy,
-	} = offer.data;
+	const { receptionNeedsActivity, overlapPolicy } = offer.data;
 
 	// Emitir o total fecha as partes: a confirmação é obrigatória, com ou sem
 	// documento já emitido, porque a decisão não tem volta.
@@ -226,21 +215,6 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 
 	return (
 		<Card>
-			<CardHeader>
-				<CardTitle className="flex items-center gap-2">
-					<Award className="h-4 w-4" />
-					Seus certificados
-				</CardTitle>
-				<CardDescription>
-					Escolha o documento, confira seus dados e emita. Carga total
-					apurada: {formatWorkloadMinutes(totalMinutes)}.
-					{minimumWorkload.missingMinutes !== null
-						? ` Faltam ${formatWorkloadMinutes(
-								minimumWorkload.missingMinutes,
-							)} para a carga mínima do evento.`
-						: ""}
-				</CardDescription>
-			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
 				{receptionNeedsActivity ? (
 					<p className="text-muted-foreground text-xs">
