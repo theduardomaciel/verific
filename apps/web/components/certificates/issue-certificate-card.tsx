@@ -364,9 +364,7 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 						}
 						onClick={emit}
 					>
-						{issue.isPending
-							? "Emitindo…"
-							: "Conferir dados e emitir"}
+						{issue.isPending ? "Emitindo…" : "Emitir certificado"}
 					</Button>
 				</div>
 			</CardContent>
