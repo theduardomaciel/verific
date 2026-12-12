@@ -46,22 +46,30 @@ interface Counts {
 
 function CountsList({ counts }: { counts: Counts }) {
 	return (
-		<ul className="flex flex-col gap-1 text-sm">
-			<li>
-				<strong>
+		<dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
+			<div className="flex flex-col gap-0.5">
+				<dt className="text-muted-foreground text-xs">
+					Recebem o convite agora
+				</dt>
+				<dd className="font-semibold tabular-nums">
 					{countLabel(counts.eligible, "pessoa", "pessoas")}
-				</strong>{" "}
-				recebem o convite agora.
-			</li>
-			<li className="text-muted-foreground">
-				{countLabel(counts.alreadyIssued, "pessoa", "pessoas")} já
-				emitiram e não têm nada pendente.
-			</li>
-			<li className="text-muted-foreground">
-				{countLabel(counts.ineligible, "pessoa", "pessoas")} não têm
-				carga elegível.
-			</li>
-		</ul>
+				</dd>
+			</div>
+			<div className="flex flex-col gap-0.5">
+				<dt className="text-muted-foreground text-xs">Já emitiram</dt>
+				<dd className="text-muted-foreground tabular-nums">
+					{countLabel(counts.alreadyIssued, "pessoa", "pessoas")}
+				</dd>
+			</div>
+			<div className="flex flex-col gap-0.5">
+				<dt className="text-muted-foreground text-xs">
+					Sem carga elegível
+				</dt>
+				<dd className="text-muted-foreground tabular-nums">
+					{countLabel(counts.ineligible, "pessoa", "pessoas")}
+				</dd>
+			</div>
+		</dl>
 	);
 }
 
@@ -117,19 +125,26 @@ export function SendInvitationsCard({ projectId }: { projectId: string }) {
 					Convidar participantes
 				</CardTitle>
 				<CardDescription>
-					Neste evento o certificado é emitido pelo próprio
-					participante. O convite avisa quem já pode emitir e leva
-					direto à página de certificados. Cada rodada é única:
-					convidar de novo depois de corrigir presenças alcança as
-					pessoas outra vez, sem mandar duas cópias na mesma rodada.
+					Neste evento, participantes podem emitir os próprios
+					certificados. O convite avisa aqueles que já podem emitir e
+					os direciona para a página de emissão. O envio respeita a
+					cota diária de e-mails do evento, portanto, o que passar do
+					limite fica na fila.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
+				{/* <Alert>
+					<Info />
+					<AlertTitle>
+						Não se preocupe, cada rodada é única!
+					</AlertTitle>
+					<AlertDescription>
+						Convidar de novo depois de corrigir presenças alcança as
+						pessoas outra vez, sem mandar duas cópias na mesma
+						rodada.
+					</AlertDescription>
+				</Alert> */}
 				<CountsList counts={counts} />
-				<p className="text-muted-foreground text-xs">
-					Quem não recebe o convite continua podendo emitir — o
-					convite é um aviso, não uma permissão.
-				</p>
 				<div className="flex justify-end">
 					<Button
 						disabled={counts.eligible === 0 || send.isPending}
