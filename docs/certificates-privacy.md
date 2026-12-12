@@ -36,7 +36,7 @@ Nunca juntamos de volta aos dados de inscrição na verificação: tudo vem do s
 ## Assinatura remota: o que a coleta guarda
 
 Quando a organização convida alguém para assinar (ver
-`certificates-signatures.md`), a pessoa não tem conta na plataforma e mesmo
+`plans/certificates-signatures.md`), a pessoa não tem conta na plataforma e mesmo
 assim entrega dados. O que fica gravado:
 
 - **Identificação do signatário:** nome e cargo como vão impressos, e-mail
