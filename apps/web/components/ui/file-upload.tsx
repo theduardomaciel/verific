@@ -45,6 +45,8 @@ export interface FileUploadProps {
 	/** Observação extra exibida abaixo da linha técnica. */
 	note?: ReactNode;
 	emptyTitle?: string;
+	/** Id do rótulo visível do campo: nome acessível do seletor vazio. */
+	ariaLabelledBy?: string;
 	disabled?: boolean;
 	busy?: boolean;
 	busyLabel?: string;
@@ -79,6 +81,7 @@ export function FileUpload({
 	description,
 	note,
 	emptyTitle,
+	ariaLabelledBy,
 	disabled = false,
 	busy = false,
 	busyLabel,
@@ -106,6 +109,15 @@ export function FileUpload({
 
 	const isLarge = variant === "large";
 	const disabledNow = disabled || busy;
+
+	/**
+	 * Arrastar qualquer coisa que não seja arquivo — a própria prévia, texto,
+	 * um link — não é um envio: sem isso o campo acende durante o arraste e o
+	 * drop não faz nada.
+	 */
+	function carriesFiles(event: DragEvent<HTMLDivElement>) {
+		return Array.from(event.dataTransfer.types).includes("Files");
+	}
 
 	function openPicker() {
 		if (disabledNow) return;
@@ -136,6 +148,7 @@ export function FileUpload({
 	function handleDragEnter(event: DragEvent<HTMLDivElement>) {
 		if (disabledNow) return;
 		event.preventDefault();
+		if (!carriesFiles(event)) return;
 		dragDepth.current += 1;
 		setDragging(true);
 	}
@@ -143,6 +156,7 @@ export function FileUpload({
 	function handleDragOver(event: DragEvent<HTMLDivElement>) {
 		if (disabledNow) return;
 		event.preventDefault();
+		if (!carriesFiles(event)) return;
 		event.dataTransfer.dropEffect = "copy";
 	}
 
@@ -240,7 +254,12 @@ export function FileUpload({
 				<div
 					role={busy ? undefined : "button"}
 					tabIndex={disabledNow ? -1 : 0}
-					aria-label={emptyTitle ?? "Enviar arquivo"}
+					aria-label={
+						ariaLabelledBy
+							? undefined
+							: (emptyTitle ?? "Enviar arquivo")
+					}
+					aria-labelledby={ariaLabelledBy}
 					aria-describedby={describedBy}
 					aria-disabled={disabledNow}
 					aria-busy={busy}
@@ -366,7 +385,7 @@ export function FileUpload({
 							size="sm"
 							disabled={disabledNow}
 							onClick={onRemove}
-							className="text-destructive hover:text-destructive"
+							className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
 						>
 							<Trash2 />
 							{removeLabel ?? "Remover"}
@@ -496,7 +515,7 @@ export function FileUpload({
 								disabled={disabledNow}
 								onClick={onRemove}
 								title={removeLabel ?? "Remover"}
-								className="text-destructive hover:text-destructive"
+								className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
 							>
 								<Trash2 />
 								{removeLabel ?? "Remover"}
