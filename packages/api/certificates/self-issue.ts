@@ -12,6 +12,7 @@ import {
 	type CertificateScope,
 } from "./candidates";
 import { activityKeyFor, issueCertificates } from "./issue";
+import { assertCertificateSignatureGate } from "./signature-gate";
 
 /**
  * Emissão pelo próprio titular (modo `on_demand`).
@@ -81,6 +82,11 @@ export async function issueMyCertificate(
 		scope: input.scope,
 		activityId: input.activityId,
 		userId: input.userId,
+	});
+	await assertCertificateSignatureGate({
+		projectId: input.projectId,
+		settings,
+		audience: "holder",
 	});
 	const candidate = preview.candidates[0];
 	if (!candidate) {

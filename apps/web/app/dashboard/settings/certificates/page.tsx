@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import type { RouterOutput } from "@verific/api";
 import {
 	CERTIFICATE_ISSUANCE_MODE_LABELS,
+	CERTIFICATE_SIGNATURE_POLICY_HINTS,
+	CERTIFICATE_SIGNATURE_POLICY_LABELS,
 	CERTIFICATE_MODALITY_LABELS,
 	parseCertificateSettings,
 	type CertificateSettings,
@@ -351,6 +353,50 @@ function CertificateSettingsForm({
 						<SelectContent>
 							{Object.entries(
 								CERTIFICATE_ISSUANCE_MODE_LABELS,
+							).map(([value, label]) => (
+								<SelectItem key={value} value={value}>
+									{label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</Field>
+			</Section>
+
+			<Section
+				title="Assinaturas"
+				description="Quem precisa assinar os certificados, e se a emissão espera por essas assinaturas. A coleta é feita por link pessoal, com confirmação por e-mail."
+				sealed={sealed}
+			>
+				<Field
+					label="Coleta de assinatura"
+					hint={
+						CERTIFICATE_SIGNATURE_POLICY_HINTS[
+							settings.signaturePolicy.mode
+						]
+					}
+				>
+					<Select
+						disabled={sealed}
+						value={settings.signaturePolicy.mode}
+						onValueChange={(mode) =>
+							setSettings((current) => ({
+								...current,
+								signaturePolicy: {
+									mode: mode as
+										| "none"
+										| "collect"
+										| "required",
+								},
+							}))
+						}
+					>
+						<SelectTrigger className="text-sm">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{Object.entries(
+								CERTIFICATE_SIGNATURE_POLICY_LABELS,
 							).map(([value, label]) => (
 								<SelectItem key={value} value={value}>
 									{label}

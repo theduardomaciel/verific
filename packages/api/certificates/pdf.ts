@@ -448,7 +448,7 @@ export async function preflightCertificateLayout(input: {
 
 	for (const element of layout.elements) {
 		if (!element.enabled) continue;
-		if (element.type === "image") {
+		if (element.type === "image" || element.type === "signature") {
 			results.push({ elementId: element.id, truncated: false });
 			continue;
 		}
@@ -519,6 +519,61 @@ export async function preflightCertificateLayout(input: {
 }
 
 /**
+ * Assinatura pronta para desenhar.
+ *
+ * `signedAt` e `authMethodLabel` só existem quando a assinatura foi coletada
+ * pelo link: é isso que autoriza o certificado a dizer "assinado
+ * eletronicamente". Um PNG que a organização subiu não tem esses campos e não
+ * imprime a linha — a distinção é o motivo da funcionalidade existir.
+ */
+export interface ResolvedSignatureArt {
+	imageUrl: string;
+	name: string;
+	title: string | null;
+	signedAt: Date | null;
+	authMethodLabel: string | null;
+}
+
+/** Instante da assinatura no fuso do evento, para imprimir no bloco. */
+function formatSignatureInstant(value: Date | string): string {
+	const date = value instanceof Date ? value : new Date(value);
+	if (Number.isNaN(date.getTime())) return "";
+	return formatInstant(date, DEFAULT_TIME_ZONE, {
+		day: "2-digit",
+		month: "2-digit",
+		year: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+	});
+}
+
+/**
+ * Baixa e desenha uma imagem numa caixa em pontos (origem no canto inferior
+ * esquerdo, o do PDF). Falha em silêncio: imagem é opcional no layout, e um
+ * objeto de storage fora do ar não pode impedir a emissão de um certificado.
+ */
+async function drawImageAt(
+	pdf: ReturnType<typeof PDF.create>,
+	page: ReturnType<ReturnType<typeof PDF.create>["addPage"]>,
+	url: string,
+	box: { x: number; y: number; width: number; height: number },
+) {
+	try {
+		const response = await fetch(url);
+		if (!response.ok) return;
+		const bytes = new Uint8Array(await response.arrayBuffer());
+		const type = response.headers.get("content-type") ?? "";
+		const image =
+			type.includes("jpeg") || type.includes("jpg")
+				? pdf.embedJpeg(bytes)
+				: pdf.embedPng(bytes);
+		page.drawImage(image, box);
+	} catch {
+		// Imagem opcional.
+	}
+}
+
+/**
  * Renderer puro: layout + snapshot + fontes → bytes do PDF.
  * Não lê banco, storage ou env; o chamador injeta a URL pública.
  */
@@ -528,6 +583,14 @@ export async function renderCertificatePdf(input: {
 	code: string;
 	verificationUrl: string;
 	issuedAt: Date | string;
+	/**
+	 * Assinaturas resolvidas por id, injetadas pelo chamador.
+	 *
+	 * O renderer continua puro: não lê banco nem assina URL. Quem chama
+	 * (`certificate-pdf.ts`) resolve a linha de `event_signatures`, a origem
+	 * (painel ou link) e a URL — assinada, quando o objeto é privado.
+	 */
+	signatures?: Map<string, ResolvedSignatureArt>;
 }): Promise<Uint8Array> {
 	const layout = parseCertificateTemplateLayout(input.layout);
 	const pdf = PDF.create();
@@ -561,23 +624,70 @@ export async function renderCertificatePdf(input: {
 	for (const element of layout.elements) {
 		if (!element.enabled) continue;
 		if (element.type === "image" && element.imageUrl) {
-			try {
-				const response = await fetch(element.imageUrl);
-				if (!response.ok) continue;
-				const bytes = new Uint8Array(await response.arrayBuffer());
-				const type = response.headers.get("content-type") ?? "";
-				const image =
-					type.includes("jpeg") || type.includes("jpg")
-						? pdf.embedJpeg(bytes)
-						: pdf.embedPng(bytes);
-				page.drawImage(image, {
-					x: element.x * pageWidthPt,
-					y: pageHeightPt - (element.y + element.h) * pageHeightPt,
-					width: element.w * pageWidthPt,
-					height: element.h * pageHeightPt,
+			await drawImageAt(
+				pdf,
+				page,
+				element.imageUrl,
+				linkRects(pageWidthPt, pageHeightPt, element),
+			);
+			continue;
+		}
+
+		if (element.type === "signature") {
+			const art = input.signatures?.get(element.signatureId ?? "");
+			if (!art) continue;
+			const rect = linkRects(pageWidthPt, pageHeightPt, element);
+
+			// O que o bloco imprime. A linha "assinado eletronicamente" só
+			// aparece quando houve coleta por link: `signedAt` nulo significa
+			// PNG subido pelo painel, e aí não houve assinatura nenhuma.
+			const caption: string[] = [];
+			if (element.showSignerName !== false) caption.push(art.name);
+			if (element.showSignerTitle !== false && art.title) {
+				caption.push(art.title);
+			}
+			if (element.showSignerTimestamp !== false && art.signedAt) {
+				caption.push(
+					`Assinado eletronicamente em ${formatSignatureInstant(art.signedAt)}`,
+				);
+			}
+			if (element.showSignerEvidence !== false && art.authMethodLabel) {
+				caption.push(
+					`${art.authMethodLabel} · verificável em ${input.verificationUrl}`,
+				);
+			}
+
+			const captionHeight = caption.length > 0 ? rect.height * 0.42 : 0;
+			const imageHeight = rect.height - captionHeight;
+			await drawImageAt(pdf, page, art.imageUrl, {
+				x: rect.x,
+				y: rect.y + captionHeight,
+				width: rect.width,
+				height: imageHeight,
+			});
+
+			if (caption.length > 0) {
+				await drawRichTextBlock(page, {
+					text: caption.join("\n"),
+					rect: {
+						x: rect.x,
+						y: rect.y,
+						width: rect.width,
+						height: captionHeight,
+					},
+					size: Math.min(element.fontSizePt, 11),
+					minSize: 5,
+					maxLines: null,
+					lineHeight: 1.25,
+					overflow: "shrink",
+					boxMode: "fit",
+					color: element.color,
+					align: element.align,
+					anchor: "bottom",
+					family: element.family,
+					weight: element.weight,
+					getFont,
 				});
-			} catch {
-				// Imagem opcional.
 			}
 			continue;
 		}
