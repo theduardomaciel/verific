@@ -1,5 +1,6 @@
 import {
 	CERTIFICATE_RECEPTION_ACTIVITY_ID,
+	CERTIFICATE_RECEPTION_TITLE,
 	type CertificateSnapshot,
 } from "@verific/drizzle/certificate-template";
 import { DEFAULT_TIME_ZONE, formatInstant } from "@verific/drizzle/time";
@@ -60,7 +61,7 @@ function dayLabel(day: string): string {
 export function buildWorkloadBreakdown(
 	snapshot: BreakdownSnapshot,
 ): WorkloadBreakdownLine[] {
-	// A atividade sintética de recepção não vira linha de atividade: as horas
+	// A atividade sintética da recepção não vira linha de atividade: as horas
 	// dela saem agrupadas por período logo abaixo, a partir de `reception`.
 	const activities = snapshot.activities
 		.filter((activity) => activity.id !== CERTIFICATE_RECEPTION_ACTIVITY_ID)
@@ -86,8 +87,8 @@ export function buildWorkloadBreakdown(
 		const key = credit.periodLabel ?? "fixed";
 		const entry = creditsByPeriod.get(key) ?? {
 			label: credit.periodLabel
-				? `Recepção — ${credit.periodLabel}`
-				: "Recepção",
+				? `${CERTIFICATE_RECEPTION_TITLE} — ${credit.periodLabel}`
+				: CERTIFICATE_RECEPTION_TITLE,
 			minutes: 0,
 			days: new Set<string>(),
 		};

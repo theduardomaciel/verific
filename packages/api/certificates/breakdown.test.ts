@@ -55,7 +55,7 @@ describe("buildWorkloadBreakdown", () => {
 		expect(lines.map((line) => line.label)).toEqual([
 			"Minicurso de Rust",
 			"Mesa Redonda",
-			"Recepção",
+			CERTIFICATE_RECEPTION_TITLE,
 		]);
 		expect(lines[0]).toMatchObject({ minutes: 480, meta: "26/10" });
 		expect(lines[2]).toMatchObject({ minutes: 120, meta: "2 dias" });
@@ -89,12 +89,12 @@ describe("buildWorkloadBreakdown", () => {
 
 		expect(lines).toHaveLength(2);
 		expect(lines[0]).toMatchObject({
-			label: "Recepção — Manhã",
+			label: `${CERTIFICATE_RECEPTION_TITLE} — Manhã`,
 			minutes: 60,
 			meta: "2 dias",
 		});
 		expect(lines[1]).toMatchObject({
-			label: "Recepção — Tarde",
+			label: `${CERTIFICATE_RECEPTION_TITLE} — Tarde`,
 			minutes: 30,
 			meta: "27/10",
 		});
@@ -133,7 +133,7 @@ describe("buildWorkloadBreakdown", () => {
 		// Uma linha de recepção (agrupada), não duas: a sintética é descartada.
 		expect(lines.map((line) => line.label)).toEqual([
 			"Palestra",
-			"Recepção",
+			CERTIFICATE_RECEPTION_TITLE,
 		]);
 		expect(lines.reduce((total, line) => total + line.minutes, 0)).toBe(
 			180,

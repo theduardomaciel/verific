@@ -422,7 +422,7 @@ export async function reissueCertificate(input: {
 			message: "Pessoa não encontrada para reemissão.",
 		});
 	}
-	if (candidate.reason === "Já possui o certificado geral do evento.") {
+	if (candidate.reason === "Já possui o total do evento.") {
 		throw new TRPCError({
 			code: "PRECONDITION_FAILED",
 			message: candidate.reason,
@@ -456,7 +456,7 @@ export async function reissueCertificate(input: {
 			if (activeEventCertificate.length > 0) {
 				throw new TRPCError({
 					code: "PRECONDITION_FAILED",
-					message: "Já possui o certificado geral do evento.",
+					message: "Já possui o total do evento.",
 				});
 			}
 		}

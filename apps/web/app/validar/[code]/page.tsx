@@ -235,13 +235,13 @@ async function ValidateResultLoader({
 										result.workload.officialMinutes,
 									)}
 								</strong>{" "}
-								do certificado geral do evento. A mesma carga
-								aparece nos dois documentos. <br />
+								do total do evento. A mesma carga aparece nos
+								dois documentos. <br />
 								<Link
 									className="text-primary underline"
 									href={`/validar/${result.workload.officialCertificateCode}`}
 								>
-									Ver certificado geral
+									Ver total do evento
 								</Link>
 							</AlertDescription>
 						</Alert>
@@ -250,15 +250,15 @@ async function ValidateResultLoader({
 						<Alert className="border-warning/30 bg-warning/5 [&>svg]:text-warning">
 							<AlertTriangle />
 							<AlertTitle>
-								Carga fora do certificado geral
+								Carga fora do total do evento
 							</AlertTitle>
 							<AlertDescription>
-								Esta atividade não consta no certificado geral
-								do evento. A carga oficial do evento é de{" "}
+								Esta atividade não consta no total do evento. A
+								carga oficial do evento é de{" "}
 								{formatWorkloadMinutes(
 									result.workload.officialMinutes,
 								)}
-								. Não some este documento ao certificado geral.
+								. Não some este documento ao total do evento.
 							</AlertDescription>
 						</Alert>
 					) : null}

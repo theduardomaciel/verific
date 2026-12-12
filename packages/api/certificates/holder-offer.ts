@@ -1,9 +1,13 @@
-import { parseCertificateSettings } from "@verific/drizzle/certificate-settings";
+import {
+	parseCertificateSettings,
+	type CertificateSettings,
+} from "@verific/drizzle/certificate-settings";
 import { CERTIFICATE_RECEPTION_TITLE } from "@verific/drizzle/certificate-template";
 
 import {
 	buildCertificateCandidates,
 	loadCertificateCandidateContext,
+	supersededCertificateCount,
 	type CertificateCandidate,
 	type CertificateCandidateContext,
 	type CertificateKind,
@@ -31,7 +35,7 @@ import {
  */
 
 const KIND_LABELS: Record<CertificateKind, string> = {
-	participant: "Participação",
+	participant: "Total do evento",
 	monitor: "Monitoria",
 	speaker: "Palestra",
 };
@@ -44,8 +48,19 @@ export interface HolderCertificateOption {
 	label: string;
 	workloadMinutes: number;
 	eligible: boolean;
-	/** Por que não dá para emitir (já emitido, piso de recepção, mínimo...). */
+	/** Por que não dá para emitir (já emitido, piso de participação, mínimo...). */
 	reason: string | null;
+	/**
+	 * Documentos deste evento que a emissão marca como substituídos. Só o total
+	 * substitui: ele cobre o que as partes cobriam.
+	 */
+	supersedes: number;
+	/**
+	 * `true` quando emitir esta opção fecha as outras do mesmo tipo (o total do
+	 * evento, com a sobreposição restrita): depois dele, os certificados por
+	 * atividade e o de participação no evento não podem mais ser emitidos.
+	 */
+	closesOtherOptions: boolean;
 }
 
 export interface HolderCertificateOffer {
@@ -59,6 +74,11 @@ export interface HolderCertificateOffer {
 		issuanceMode: "organizer" | "on_demand";
 	};
 	options: HolderCertificateOption[];
+	/**
+	 * Política de sobreposição do evento. Com `block`, emitir o total fecha as
+	 * partes do mesmo tipo — a página avisa antes.
+	 */
+	overlapPolicy: "allow" | "block";
 	/** Carga oficial (escopo evento), já com a recepção creditada. */
 	totalMinutes: number;
 	receptionMinutes: number;
@@ -90,7 +110,10 @@ function optionLabel(candidate: CertificateCandidate): {
 	return { label: KIND_LABELS[candidate.kind], activityTitle: null };
 }
 
-function toOption(candidate: CertificateCandidate): HolderCertificateOption {
+function toOption(
+	candidate: CertificateCandidate,
+	overlapPolicy: CertificateSettings["overlapPolicy"],
+): HolderCertificateOption {
 	const { label, activityTitle } = optionLabel(candidate);
 	return {
 		kind: candidate.kind,
@@ -101,6 +124,13 @@ function toOption(candidate: CertificateCandidate): HolderCertificateOption {
 		workloadMinutes: candidate.workloadMinutes,
 		eligible: candidate.eligible,
 		reason: candidate.reason,
+		// Só o total substitui alguma coisa: ele cobre as horas das partes.
+		supersedes:
+			candidate.scope === "event"
+				? supersededCertificateCount(candidate.overlap, overlapPolicy)
+				: 0,
+		// Preenchido depois de montar a lista: depende das outras opções.
+		closesOtherOptions: false,
 	};
 }
 
@@ -132,6 +162,7 @@ export async function buildHolderCertificateOffer(
 			holderName: null,
 			event,
 			options: [],
+			overlapPolicy: settings.overlapPolicy,
 			totalMinutes: 0,
 			receptionMinutes: 0,
 			receptionNeedsActivity: false,
@@ -165,7 +196,8 @@ export async function buildHolderCertificateOffer(
 
 	const options: HolderCertificateOption[] = [];
 	const push = (candidate: CertificateCandidate | null) => {
-		if (candidate) options.push(toOption(candidate));
+		if (candidate)
+			options.push(toOption(candidate, settings.overlapPolicy));
 	};
 
 	// Os agregados vêm primeiro porque é deles que saem as atividades de
@@ -209,6 +241,18 @@ export async function buildHolderCertificateOffer(
 		push(await take(spec.kind, spec.scope, spec.activityId));
 	}
 
+	// Com a sobreposição restrita, emitir o total fecha as partes do mesmo
+	// tipo: a pessoa deixa de poder emitir o por atividade e o de participação.
+	if (settings.overlapPolicy === "block") {
+		for (const option of options) {
+			if (option.scope !== "event") continue;
+			option.closesOtherOptions = options.some(
+				(other) =>
+					other.kind === option.kind && other.scope !== "event",
+			);
+		}
+	}
+
 	const totalMinutes = eventCandidate?.workloadMinutes ?? 0;
 	const minimum = settings.minimumWorkload;
 	const missingMinutes =
@@ -221,6 +265,7 @@ export async function buildHolderCertificateOffer(
 		holderName: eventCandidate?.holderName ?? null,
 		event,
 		options,
+		overlapPolicy: settings.overlapPolicy,
 		totalMinutes,
 		receptionMinutes: receptionCandidate?.workloadMinutes ?? 0,
 		receptionNeedsActivity: eventCandidate?.receptionNeedsActivity ?? false,

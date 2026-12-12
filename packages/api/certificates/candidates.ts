@@ -37,8 +37,8 @@ import type { WorkloadReceptionCredit } from "./workload";
 
 export type CertificateKind = "participant" | "monitor" | "speaker";
 /**
- * `reception` é o documento que cobre apenas as horas de recepção — uma parte
- * como o por atividade, mas sem atividade associada.
+ * `reception` é o documento que cobre apenas as horas de presença no evento —
+ * uma parte como o por atividade, mas sem atividade associada.
  */
 export type CertificateScope = "event" | "activity" | "reception";
 
@@ -58,8 +58,24 @@ export interface CertificateCandidateOverlap {
 	activityCertificateIds: string[];
 	/** Já existe certificado desta atividade específica. */
 	hasActivityCertificate: boolean;
-	/** Já existe o certificado de recepção do mesmo tipo. */
+	/** Já existe o documento só de participação no evento. */
 	hasReceptionCertificate: boolean;
+}
+
+/**
+ * Quantos documentos ativos de uma pessoa o total do evento substitui ao ser
+ * emitido: os por atividade e o de participação no evento, do mesmo tipo. Com a
+ * sobreposição liberada (`allow`), nada é substituído.
+ */
+export function supersededCertificateCount(
+	overlap: CertificateCandidateOverlap,
+	overlapPolicy: CertificateSettings["overlapPolicy"],
+): number {
+	if (overlapPolicy !== "block") return 0;
+	return (
+		overlap.activityCertificateIds.length +
+		(overlap.hasReceptionCertificate ? 1 : 0)
+	);
 }
 
 export interface CertificateCandidate {
@@ -75,13 +91,13 @@ export interface CertificateCandidate {
 	eligible: boolean;
 	reason: string | null;
 	activities: CandidateActivity[];
-	/** Créditos de recepção que entram no total (só no escopo evento). */
+	/** Créditos de participação no evento que entram no total. */
 	reception: CandidateReceptionCredit[];
 	/** Atividades inscritas mas não assistidas; não entram na carga. */
 	notCountedActivities: CandidateNotCountedActivity[];
 	/**
 	 * Só no escopo evento do participante: `true` quando havia crédito de
-	 * recepção que o piso do evento descartou.
+	 * participação que o piso do evento descartou.
 	 */
 	receptionNeedsActivity?: boolean;
 	overlap: CertificateCandidateOverlap;
@@ -552,9 +568,9 @@ export async function buildCertificateCandidates(
 	}
 
 	if (input.scope === "reception") {
-		// A recepção não é uma atividade: só o certificado de participação faz
-		// sentido, e como parte das horas — o texto é o do certificado do
-		// evento (`templateScopeForIssueScope`).
+		// A recepção não é uma atividade: o documento cobre apenas as horas de
+		// presença no evento, como parte do total — e o texto é o do certificado
+		// do evento (`templateScopeForIssueScope`).
 		if (input.kind !== "participant") {
 			return { project: projectRow, settings, candidates: [] };
 		}
@@ -581,12 +597,12 @@ export async function buildCertificateCandidates(
 				reason: alreadyIssued
 					? "Já possui este certificado."
 					: blocked
-						? "Já possui o certificado geral do evento."
+						? "Já possui o total do evento."
 						: minutes > 0
 							? null
 							: workload.receptionNeedsActivity
-								? "Recepção só conta para quem participou de alguma atividade."
-								: "Sem crédito de recepção.",
+								? "As horas de participação só contam para quem assistiu a alguma atividade."
+								: "Sem horas de participação.",
 				// Uma linha só, com as datas do evento: é o que o PDF imprime
 				// em `{{activities}}` e no breakdown.
 				activities:
@@ -656,7 +672,7 @@ export async function buildCertificateCandidates(
 						reason: alreadyIssued
 							? "Já possui este certificado."
 							: blocked
-								? "Já possui o certificado geral do evento."
+								? "Já possui o total do evento."
 								: null,
 						activities: [candidateActivity(selectedActivity!)],
 						reception: [],
@@ -680,7 +696,7 @@ export async function buildCertificateCandidates(
 				!settings.minimumWorkload.enabled ||
 				workload.totalMinutes >= settings.minimumWorkload.minutes;
 			// Certificado de zero minuto não é documento: com o piso da
-			// recepção, quem só passou no credenciamento chega aqui sem carga.
+			// participação, quem só passou no credenciamento chega aqui sem carga.
 			const hasWorkload = workload.totalMinutes > 0;
 			const overlap = overlapFor(row.userId, "participant", null);
 			const alreadyIssued = alreadyIssuedFor(overlap, "event");
@@ -699,7 +715,7 @@ export async function buildCertificateCandidates(
 					? "Já possui este certificado."
 					: !hasWorkload
 						? workload.receptionNeedsActivity
-							? "Recepção só conta para quem participou de alguma atividade."
+							? "As horas de participação só contam para quem assistiu a alguma atividade."
 							: "Sem carga horária registrada."
 						: minimumMet
 							? null
@@ -773,7 +789,7 @@ export async function buildCertificateCandidates(
 						reason: alreadyIssued
 							? "Já possui este certificado."
 							: blocked
-								? "Já possui o certificado geral do evento."
+								? "Já possui o total do evento."
 								: null,
 						activities: acts.map(candidateActivity),
 						reception: [],
@@ -844,7 +860,7 @@ export async function buildCertificateCandidates(
 					reason: alreadyIssued
 						? "Já possui este certificado."
 						: blocked
-							? "Já possui o certificado geral do evento."
+							? "Já possui o total do evento."
 							: null,
 					activities: acts.map(candidateActivity),
 					reception: [],

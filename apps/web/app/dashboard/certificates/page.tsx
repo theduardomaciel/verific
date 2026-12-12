@@ -12,6 +12,7 @@ import {
 	FileArchive,
 	Loader2,
 	RotateCw,
+	TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -19,6 +20,7 @@ import type { RouterInputs, RouterOutput } from "@verific/api";
 import { buildWorkloadBreakdown } from "@verific/api/certificates/breakdown";
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Combobox } from "@/components/ui/combobox";
@@ -70,9 +72,18 @@ const KIND_LABELS = {
 } as const;
 
 const SCOPE_LABELS = {
-	event: "Evento inteiro",
+	event: "Total do evento",
 	activity: "Por atividade",
-	reception: "Só recepção",
+	reception: "Participação no evento",
+} as const;
+
+/** O que cada escopo cobre, logo abaixo dos seletores. */
+const SCOPE_DESCRIPTIONS = {
+	event: "Um documento por pessoa com tudo o que ela fez: as atividades assistidas mais as horas de participação no evento. É definitivo: emitir o total impede a pessoa de receber depois os documentos por atividade e o de participação no evento, e os que já existirem passam a constar como substituídos.",
+	activity:
+		"Um documento por atividade, com a carga dela. Só entram as atividades liberadas em Configurações → Certificados (e, em monitoria/palestra, quem tem o vínculo).",
+	reception:
+		"Só as horas de presença no evento (credenciamento), sem as atividades. É uma parte do total: não some os dois documentos.",
 } as const;
 
 type CandidateSort = NonNullable<
@@ -87,6 +98,17 @@ const CANDIDATE_SORT_LABELS: Record<CandidateSort, string> = {
 
 function countLabel(count: number, singular: string, plural: string) {
 	return `${count} ${pluralize(count, singular, plural)}`;
+}
+
+/**
+ * Documentos ativos que a emissão do total substitui: os por atividade mais o
+ * de participação no evento, do mesmo tipo.
+ */
+function supersededByTotal(candidate: CertificateCandidate) {
+	return (
+		candidate.overlap.activityCertificateIds.length +
+		(candidate.overlap.hasReceptionCertificate ? 1 : 0)
+	);
 }
 
 interface RowOverride {
@@ -186,7 +208,7 @@ export default function CertificatesPage() {
 	const [candidatePage, setCandidatePage] = useState(1);
 	const [issuedPage, setIssuedPage] = useState(1);
 	const [selectionMeta, setSelectionMeta] = useState<
-		Record<string, { overlapActivityCount: number }>
+		Record<string, { supersededCount: number }>
 	>({});
 	const [selectingAll, setSelectingAll] = useState(false);
 	const [acknowledgeSupersede, setAcknowledgeSupersede] = useState(false);
@@ -275,7 +297,7 @@ export default function CertificatesPage() {
 			]);
 			const superseded =
 				result.supersededActivityCertificates > 0
-					? ` ${result.supersededActivityCertificates} certificado(s) por atividade substituído(s).`
+					? ` ${result.supersededActivityCertificates} documento(s) já emitido(s) substituído(s).`
 					: "";
 			toast.success(
 				`${result.issued} certificado(s) emitido(s); ${result.skipped} ignorado(s).${superseded}`,
@@ -413,7 +435,7 @@ export default function CertificatesPage() {
 		if (overlapPolicy !== "block" || scope !== "event") return 0;
 		return [...selected].reduce(
 			(total, userId) =>
-				total + (selectionMeta[userId]?.overlapActivityCount ?? 0),
+				total + (selectionMeta[userId]?.supersededCount ?? 0),
 			0,
 		);
 	}, [overlapPolicy, scope, selected, selectionMeta]);
@@ -453,7 +475,7 @@ export default function CertificatesPage() {
 	function setCandidateSelected(
 		userId: string,
 		checked: boolean,
-		overlapActivityCount: number,
+		supersededCount: number,
 	) {
 		setSelected((current) => {
 			const next = new Set(current);
@@ -464,7 +486,7 @@ export default function CertificatesPage() {
 		setSelectionMeta((current) => {
 			const next = { ...current };
 			if (checked) {
-				next[userId] = { overlapActivityCount };
+				next[userId] = { supersededCount };
 			} else {
 				delete next[userId];
 			}
@@ -482,8 +504,7 @@ export default function CertificatesPage() {
 			const next = { ...current };
 			for (const candidate of eligible) {
 				next[candidate.userId] = {
-					overlapActivityCount:
-						candidate.overlap.activityCertificateIds.length,
+					supersededCount: supersededByTotal(candidate),
 				};
 			}
 			return next;
@@ -512,7 +533,7 @@ export default function CertificatesPage() {
 				Object.fromEntries(
 					rows.map((row) => [
 						row.userId,
-						{ overlapActivityCount: row.overlapActivityCount },
+						{ supersededCount: row.supersededCount },
 					]),
 				),
 			);
@@ -536,7 +557,7 @@ export default function CertificatesPage() {
 		breakdownDialog.openWith({
 			id: key,
 			holderName: override.holderName || candidate.holderName,
-			context: candidate.activityTitle ?? "Certificado geral do evento",
+			context: candidate.activityTitle ?? "Total do evento",
 			totalMinutes,
 			adjustedMinutes: override.workloadMinutes,
 			lines: buildWorkloadBreakdown({
@@ -555,7 +576,7 @@ export default function CertificatesPage() {
 			context:
 				certificate.activity?.name ??
 				(certificate.scope === "event"
-					? "Certificado geral do evento"
+					? "Total do evento"
 					: "Atividade"),
 			totalMinutes: certificate.snapshot.workloadMinutes,
 			adjustedMinutes: certificate.snapshot.overrides?.workloadMinutes,
@@ -745,6 +766,26 @@ export default function CertificatesPage() {
 							/>
 						</div>
 					</div>
+
+					<p className="text-muted-foreground border-t pt-3 text-sm">
+						{SCOPE_DESCRIPTIONS[scope]}
+					</p>
+
+					{overlapPolicy === "allow" ? (
+						<Alert className="border-warning/30 bg-warning/5 [&>svg]:text-warning">
+							<TriangleAlert />
+							<AlertTitle>
+								Sobreposição liberada neste evento
+							</AlertTitle>
+							<AlertDescription>
+								O total do evento e as partes podem coexistir: a
+								mesma pessoa consegue baixar os dois documentos
+								e somar as cargas por conta própria. Só mantenha
+								assim se a instituição aceita documentos
+								sobrepostos.
+							</AlertDescription>
+						</Alert>
+					) : null}
 				</CardContent>
 			</Card>
 
@@ -985,12 +1026,15 @@ export default function CertificatesPage() {
 												}
 											/>
 											<span>
-												Ao emitir o certificado geral,{" "}
-												{supersedeCount} certificado(s)
-												por atividade serão
-												substituídos. Eles deixam de ser
-												válidos e passam a apontar para
-												o novo certificado.
+												Emitir o total é definitivo: a
+												pessoa não pode mais receber os
+												certificados por atividade nem o
+												de participação no evento, e{" "}
+												{supersedeCount} documento(s) já
+												emitido(s) passam a constar como
+												substituídos — continuam
+												consultáveis e apontam para o
+												novo certificado.
 											</span>
 										</label>
 									) : null}
@@ -1050,10 +1094,9 @@ export default function CertificatesPage() {
 																			event
 																				.target
 																				.checked,
-																			candidate
-																				.overlap
-																				.activityCertificateIds
-																				.length,
+																			supersededByTotal(
+																				candidate,
+																			),
 																		)
 																	}
 																/>
@@ -1270,8 +1313,8 @@ export default function CertificatesPage() {
 																								candidate
 																									.reception
 																									.length,
-																								"recepção",
-																								"recepções",
+																								"crédito de participação",
+																								"créditos de participação",
 																							)
 																						: null,
 																				]
@@ -1313,23 +1356,18 @@ export default function CertificatesPage() {
 																</div>
 																{scope ===
 																	"event" &&
-																candidate
-																	.overlap
-																	.activityCertificateIds
-																	.length >
-																	0 ? (
+																supersededByTotal(
+																	candidate,
+																) > 0 ? (
 																	<p className="mt-1 text-xs text-amber-600">
-																		{
-																			candidate
-																				.overlap
-																				.activityCertificateIds
-																				.length
-																		}{" "}
-																		certificado(s)
-																		por
-																		atividade
+																		{supersededByTotal(
+																			candidate,
+																		)}{" "}
+																		documento(s)
 																		já
-																		emitido(s).
+																		emitido(s)
+																		será(ão)
+																		substituído(s).
 																	</p>
 																) : null}
 																{scope ===
@@ -1340,9 +1378,9 @@ export default function CertificatesPage() {
 																	<p className="text-muted-foreground mt-1 text-xs">
 																		Carga já
 																		incluída
-																		no
-																		certificado
-																		geral
+																		no total
+																		do
+																		evento
 																	</p>
 																) : null}
 															</td>

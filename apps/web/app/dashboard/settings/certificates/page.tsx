@@ -225,8 +225,9 @@ function CertificateSettingsForm({
 			<div>
 				<h2 className="text-2xl font-semibold">Certificados</h2>
 				<p className="text-muted-foreground text-sm">
-					Defina o emissor, a carga da recepção, a regra de carga
-					mínima e o que aparece na verificação pública.
+					Defina o emissor, o crédito de participação no evento, a
+					regra de carga mínima e o que aparece na verificação
+					pública.
 				</p>
 			</div>
 
@@ -241,10 +242,11 @@ function CertificateSettingsForm({
 							{seal.sealedAt
 								? ` desde ${new Date(seal.sealedAt).toLocaleDateString("pt-BR")}`
 								: ""}
-							. Modo de emissão, recepção, carga mínima,
-							sobreposição e escopos por atividade não mudam mais:
-							alterar isso deixaria a mesma pessoa acumular
-							documentos com as mesmas horas.
+							. Modo de emissão, crédito de participação no
+							evento, carga mínima, sobreposição e escopos por
+							atividade não mudam mais: alterar isso deixaria a
+							mesma pessoa acumular documentos com as mesmas
+							horas.
 						</p>
 						{isOwner ? (
 							<Button
@@ -281,7 +283,7 @@ function CertificateSettingsForm({
 							value={reason}
 							onChange={(event) => setReason(event.target.value)}
 							rows={3}
-							placeholder="Ex.: a carga da recepção estava errada e o evento ainda não terminou."
+							placeholder="Ex.: o crédito de participação no evento estava errado e o evento ainda não terminou."
 						/>
 					</Field>
 					<DialogFooter>
@@ -447,8 +449,8 @@ function CertificateSettingsForm({
 			</Section>
 
 			<Section
-				title="Crédito de recepção"
-				description="Somado à carga das atividades assistidas. No modo fixo, cada dia vale X minutos com check-in ou presença em atividade."
+				title="Crédito de participação no evento"
+				description="Horas de presença, somadas à carga das atividades assistidas. É o que o documento “Participação no evento” cobre sozinho. No modo fixo, cada dia vale X minutos com check-in no credenciamento ou presença em atividade."
 				sealed={sealed}
 			>
 				<div className="flex items-start gap-3">
@@ -462,8 +464,8 @@ function CertificateSettingsForm({
 					/>
 					<div className="flex flex-col gap-1">
 						<Label htmlFor="reception-requires-activity">
-							Só creditar recepção a quem participou de alguma
-							atividade
+							Só creditar as horas de participação a quem assistiu
+							a alguma atividade
 						</Label>
 						<p className="text-muted-foreground text-xs">
 							Sem isso, um check-in no credenciamento vira
@@ -496,7 +498,7 @@ function CertificateSettingsForm({
 				{settings.reception.mode === "fixed" ? (
 					<Field
 						label="Minutos por dia"
-						hint="0 desativa o crédito de recepção."
+						hint="0 desativa o crédito de participação no evento."
 					>
 						<Input
 							type="number"
@@ -833,9 +835,9 @@ function CertificateSettingsForm({
 					</Label>
 					<p className="text-muted-foreground text-xs">
 						Nenhuma por padrão. As horas da atividade também entram
-						no certificado geral do evento; por isso os dois
-						documentos não devem ser somados. A verificação pública
-						mostra a relação entre eles.
+						no total do evento; por isso os dois documentos não
+						devem ser somados. A verificação pública mostra a
+						relação entre eles.
 					</p>
 					<div className="grid gap-2 sm:grid-cols-2">
 						{(activities.data ?? []).map((activity) => (
@@ -884,15 +886,16 @@ function CertificateSettingsForm({
 						/>
 						<div className="flex flex-col gap-1">
 							<Label htmlFor="overlap-policy">
-								Não emitir certificado geral e por atividade
-								para a mesma pessoa
+								Não emitir o total do evento e as partes para a
+								mesma pessoa
 							</Label>
 							<p className="text-muted-foreground text-xs">
-								Emitir o certificado geral substitui os
-								certificados por atividade da mesma pessoa e
-								tipo, e a emissão por atividade fica bloqueada
-								para quem já tem o geral. Desative apenas se a
-								instituição aceita documentos sobrepostos.
+								Emitir o total do evento substitui os documentos
+								por atividade e o de participação no evento da
+								mesma pessoa e tipo, e deixa essas emissões
+								bloqueadas para quem já tem o total. Desative
+								apenas se a instituição aceita documentos
+								sobrepostos.
 							</p>
 						</div>
 					</div>
@@ -902,7 +905,7 @@ function CertificateSettingsForm({
 							<AlertTitle>Risco de uso indevido</AlertTitle>
 							<AlertDescription>
 								Com a sobreposição liberada, a mesma pessoa pode
-								baixar o certificado geral e os certificados por
+								baixar o total do evento e os certificados por
 								atividade e somar as cargas por conta própria,
 								apresentando os documentos como se as horas não
 								se repetissem. <br /> O sistema não soma essas

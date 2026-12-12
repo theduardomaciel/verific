@@ -158,7 +158,7 @@ describe("assertSealedSettingsUnchanged", () => {
 		expect(error.code).toBe("PRECONDITION_FAILED");
 		expect(error.message).toContain("3 certificado(s)");
 		expect(error.message).toContain("modo de emissão");
-		expect(error.message).toContain("crédito de recepção");
+		expect(error.message).toContain("crédito de participação no evento");
 		// `TRPCError` embrulha o `cause` recebido, então lemos a chave do
 		// objeto em vez de comparar o wrapper inteiro.
 		expect(

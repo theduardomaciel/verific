@@ -46,7 +46,7 @@ export type SealedSettingKey = (typeof SEALED_SETTING_KEYS)[number];
 
 export const SEALED_SETTING_LABELS: Record<SealedSettingKey, string> = {
 	issuance: "modo de emissão",
-	reception: "crédito de recepção",
+	reception: "crédito de participação no evento",
 	minimumWorkload: "carga mínima",
 	overlapPolicy: "sobreposição de certificados",
 	speakerMode: "certificados de palestrante",
