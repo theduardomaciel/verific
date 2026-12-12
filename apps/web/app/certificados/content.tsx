@@ -150,7 +150,7 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 
 			{groups.size === 0 ? (
 				<Card>
-					<CardContent className="text-muted-foreground flex flex-col gap-3 p-6 text-sm">
+					<CardContent className="text-muted-foreground flex flex-col gap-3 px-6 text-sm">
 						{hasNoMatches ? (
 							<>
 								<p>

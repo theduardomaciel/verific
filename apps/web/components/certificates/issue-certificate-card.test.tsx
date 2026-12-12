@@ -117,14 +117,14 @@ describe("IssueCertificateCard", () => {
 		});
 		render(<IssueCertificateCard projectId="p1" />);
 
-		expect(screen.queryByText("Seu certificado")).toBeNull();
+		expect(screen.queryByText("Seus certificados")).toBeNull();
 	});
 
 	it("não aparece para quem não está inscrito", () => {
 		state.offer = offer({ enrolled: false, options: [] });
 		render(<IssueCertificateCard projectId="p1" />);
 
-		expect(screen.queryByText("Seu certificado")).toBeNull();
+		expect(screen.queryByText("Seus certificados")).toBeNull();
 	});
 
 	it("lista as opções, bloqueia as inelegíveis e mostra o motivo", () => {
