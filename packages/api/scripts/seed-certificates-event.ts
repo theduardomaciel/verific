@@ -416,6 +416,9 @@ export async function seedCertificateEvent(
 		).map((plan) => activityId(plan.key)),
 		overlapPolicy: "block",
 		nameEdit: { allowParticipantEdit: true },
+		// O titular corrige o curso na conferência. Matrícula fica travada e o
+		// CPF (campo criado depois da inscrição) é preenchível por estar vazio.
+		confirmation: { editableFieldKeys: ["curso"] },
 	};
 
 	const personas = PERSONAS.map((plan, index) => ({

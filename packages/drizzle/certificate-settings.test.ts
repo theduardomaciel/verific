@@ -17,6 +17,7 @@ describe("certificateSettingsSchema", () => {
 		expect(settings.publicPage.allowedFormFieldKeys).toEqual([]);
 		expect(settings.roleMap.lecture.role).toBe("palestrante");
 		expect(settings.nameEdit.allowParticipantEdit).toBe(false);
+		expect(settings.confirmation.editableFieldKeys).toEqual([]);
 		expect(settings.overlapPolicy).toBe("block");
 		expect(settings.holderScopes).toEqual({
 			event: true,
@@ -117,6 +118,17 @@ describe("certificateSettingsSchema", () => {
 		});
 
 		expect(settings.issuance.mode).toBe("on_demand");
+	});
+
+	it("libera campos da conferência sem selar as regras", () => {
+		const settings = parseCertificateSettings({
+			confirmation: { editableFieldKeys: ["curso", "instituicao"] },
+		});
+
+		expect(settings.confirmation.editableFieldKeys).toEqual([
+			"curso",
+			"instituicao",
+		]);
 	});
 
 	it("permite desligar o piso de recepção", () => {
