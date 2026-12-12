@@ -99,6 +99,7 @@ import {
 	notifyCertificatesReadyToIssue,
 	notifyMinimumWorkloadNotMet,
 } from "../notifications/triggers";
+import { loadSigningIdentity } from "../signatures/signing-identity";
 import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
 
 function matchesCertificateSearch(
@@ -1338,6 +1339,36 @@ export const certificatesRouter = createTRPCRouter({
 				},
 				formFields,
 				supersededByCode,
+				seal: {
+					sealedAt: row.sealedAt?.toISOString() ?? null,
+					kind: row.sealKind,
+					pdfSha256: row.pdfSha256,
+					warnings: row.sealWarnings,
+					identity: await describeSigningIdentity(),
+					certificateUrl: "/api/signing-certificate",
+				},
 			};
 		}),
 });
+
+/**
+ * Identidade do selo, para a página de verificação.
+ *
+ * Devolve `null` em vez de lançar: a verificação pública não pode quebrar
+ * porque o servidor está sem P12 configurado. O certificado selado continua
+ * verificável pelo hash; o que falta é o nome de quem selou.
+ */
+async function describeSigningIdentity() {
+	try {
+		const identity = await loadSigningIdentity();
+		if (!identity) return null;
+		return {
+			commonName: identity.commonName,
+			fingerprintSha256: identity.fingerprintSha256,
+			kind: identity.kind,
+			notAfter: identity.notAfter.toISOString(),
+		};
+	} catch {
+		return null;
+	}
+}

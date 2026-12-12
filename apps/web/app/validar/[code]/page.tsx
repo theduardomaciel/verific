@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { getPublicCertificate } from "@/lib/data";
 
+import { SealSection } from "./seal-section";
 import { ValidateResultSkeleton } from "./skeleton";
 
 export const metadata: Metadata = {
@@ -276,6 +277,8 @@ async function ValidateResultLoader({
 							)}
 						</div>
 					) : null}
+
+					<SealSection seal={result.seal} />
 
 					<Link
 						className="text-primary text-sm underline"
