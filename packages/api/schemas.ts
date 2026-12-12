@@ -15,6 +15,7 @@ import {
 import { isDayKey } from "@verific/drizzle/time";
 import { z } from "@verific/zod";
 
+import { formatCpf, isValidCpf } from "./cpf";
 import {
 	NOTIFICATION_LIST_FILTERS,
 	NOTIFICATION_TYPE_KEYS,
@@ -746,6 +747,17 @@ function fieldValueSchema(field: FormFieldForValidation) {
 				});
 			break;
 		}
+		case "cpf": {
+			// Guardado como 11 dígitos, sem máscara. A tela mascara e o
+			// servidor confere os dígitos verificadores com as mesmas
+			// funções de `./cpf`.
+			base = z
+				.string({ error: "Obrigatório" })
+				.refine((val) => val === "" || isValidCpf(val), {
+					message: "CPF inválido.",
+				});
+			break;
+		}
 		case "social_links": {
 			const allowed =
 				field.options && field.options.length > 0
@@ -805,7 +817,11 @@ function fieldValueSchema(field: FormFieldForValidation) {
 		// `error` cobre ausência (invalid_type) e vazio (min): sempre "Obrigatório".
 		return (base as z.ZodString).min(1, { message: "Obrigatório" });
 	}
-	if (field.type === "email" || field.type === "phone") {
+	if (
+		field.type === "email" ||
+		field.type === "phone" ||
+		field.type === "cpf"
+	) {
 		// Base is a ZodEffects (refine), so require non-empty via refine
 		// instead of .min() to keep the "Obrigatório" message for blanks.
 		return base.refine(
@@ -912,6 +928,9 @@ export function formatAnswerValue(
 	if (typeof value === "boolean") return value ? "Sim" : "Não";
 	if (typeof value === "number") return String(value);
 	if (typeof value === "string") {
+		if (type === "cpf" && value !== "") {
+			return formatCpf(value);
+		}
 		if (type === "phone" && value !== "") {
 			try {
 				return (

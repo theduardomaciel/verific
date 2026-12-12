@@ -204,6 +204,13 @@
 			"when": 1796937988066,
 			"tag": "0028_shallow_catseye",
 			"breakpoints": true
+		},
+		{
+			"idx": 29,
+			"version": "7",
+			"when": 1797070525584,
+			"tag": "0029_far_khan",
+			"breakpoints": true
 		}
 	]
 }
