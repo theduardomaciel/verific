@@ -984,10 +984,7 @@ export default function CertificatesPage() {
 												}
 											/>
 											<span>
-												Emitir o total é definitivo: a
-												pessoa não pode mais receber os
-												certificados por atividade nem o
-												de participação no evento.
+												Para emitir, por favor confirme. Note que, após a emissão do total, o participante não poderá mais emitir certificados de atividades individuais.
 											</span>
 										</label>
 									) : null}
