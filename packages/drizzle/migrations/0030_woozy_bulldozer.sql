@@ -35,7 +35,6 @@ CREATE TABLE "signature_requests" (
 	"status" text DEFAULT 'pending' NOT NULL,
 	"token_version" integer DEFAULT 0 NOT NULL,
 	"token_expires_at" timestamp (3) with time zone,
-	"otp_hash" text,
 	"otp_expires_at" timestamp (3) with time zone,
 	"otp_attempts" integer DEFAULT 0 NOT NULL,
 	"auth_method" text,

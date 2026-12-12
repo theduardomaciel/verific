@@ -24,7 +24,8 @@ export type ClientUploadPurpose = (typeof CLIENT_UPLOAD_PURPOSES)[number];
 export type ImagePurpose =
 	| ClientUploadPurpose
 	| "certificate-pdf"
-	| "certificate-zip";
+	| "certificate-zip"
+	| "signature-captured";
 
 /** Tipos que o otimizador client-side entrega ao upload. */
 export type UploadContentType = "image/png" | "image/webp";
@@ -153,10 +154,27 @@ export const IMAGE_PURPOSES: Record<ImagePurpose, PurposeConfig> = {
 		allowedMime: ["application/zip"],
 		cacheControl: "private, max-age=0, no-store",
 	},
+	// Assinatura coletada pelo link público (desenhada ou enviada). Privada:
+	// diferente da arte que o painel envia, esta não é material de divulgação —
+	// o PDF a busca por URL assinada de curta duração.
+	"signature-captured": {
+		kind: "passthrough",
+		maxBytes: 4 * 1024 * 1024,
+		allowedMime: ["image/png"],
+		cacheControl: "private, max-age=0, no-store",
+	},
 };
 
 export function isPassthroughPurpose(purpose: ImagePurpose): boolean {
 	return IMAGE_PURPOSES[purpose].kind === "passthrough";
+}
+
+/**
+ * Objeto privado: não é servido pela URL pública. Quem precisa ler (o renderer
+ * do PDF, a prévia no painel) tem que pedir uma URL assinada de curta duração.
+ */
+export function isPrivatePurpose(purpose: ImagePurpose): boolean {
+	return IMAGE_PURPOSES[purpose].cacheControl.startsWith("private");
 }
 
 /** Tipos que o seletor de arquivos deve aceitar para a finalidade. */

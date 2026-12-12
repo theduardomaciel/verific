@@ -39,10 +39,11 @@ function canonicalize(value: unknown): unknown {
 		const source = value as Record<string, unknown>;
 		const out: Record<string, unknown> = {};
 		for (const key of Object.keys(source).sort()) {
-			const next = canonicalize(source[key]);
-			// `undefined` não sobrevive ao JSON.stringify: normalizamos aqui para
-			// que o hash não dependa de a chave ter sido passada ou não.
-			if (next !== undefined) out[key] = next;
+			// `undefined` some do objeto em vez de virar `null`: o hash de
+			// `{a: 1}` e de `{a: 1, b: undefined}` tem que ser o mesmo, senão
+			// gravar ou não gravar um campo opcional quebraria a cadeia.
+			if (source[key] === undefined) continue;
+			out[key] = canonicalize(source[key]);
 		}
 		return out;
 	}

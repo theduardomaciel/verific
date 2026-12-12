@@ -59,6 +59,11 @@ export function formatDeadlineText(date: Date, timeZone: string): string {
 	return `${formatInstant(date, timeZone, LONG_DAY)} às ${formatTime(date, timeZone)}`;
 }
 
+/** Só o dia, por extenso: "11 de abril de 2026". */
+export function formatDateText(date: Date, timeZone: string): string {
+	return formatInstant(date, timeZone, LONG_DAY);
+}
+
 /** Location text for an activity: its own address, else the event address. */
 export function formatLocationText(
 	activityAddress: string | null | undefined,
