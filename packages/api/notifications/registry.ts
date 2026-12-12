@@ -1442,7 +1442,11 @@ export const notificationRegistry = {
 				),
 				with: {
 					project: {
-						columns: { name: true, largeLogoDarkUrl: true },
+						columns: {
+							name: true,
+							url: true,
+							largeLogoDarkUrl: true,
+						},
 					},
 					activity: { columns: { name: true } },
 				},
@@ -1462,7 +1466,7 @@ export const notificationRegistry = {
 				participantName: recipientRows?.name ?? "participante",
 				eventName,
 				accessUrl: emailUrl(
-					`/certificados?evento=${encodeURIComponent(projectId)}`,
+					`/certificados/${encodeURIComponent(rows[0]!.project.url)}`,
 				),
 				certificates: rows.map((row) => ({
 					label:
@@ -1571,7 +1575,7 @@ export const notificationRegistry = {
 				participantName: offer.holderName ?? "participante",
 				eventName: shared.name,
 				accessUrl: emailUrl(
-					`/certificados?evento=${encodeURIComponent(projectId)}`,
+					`/certificados/${encodeURIComponent(shared.url)}`,
 				),
 				options,
 				totalWorkloadText: formatWorkloadMinutes(offer.totalMinutes),
