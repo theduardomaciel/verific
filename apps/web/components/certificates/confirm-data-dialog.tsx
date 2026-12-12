@@ -258,9 +258,10 @@ export function ConfirmDataDialog({
 				<DialogHeader>
 					<DialogTitle>Confira seus dados</DialogTitle>
 					<DialogDescription>
-						É isto que vai ser impresso no certificado. Corrigir o
-						nome aqui também muda o nome do seu crachá e do seu
-						perfil neste evento.
+						Antes de emitir o certificado, por favor confirme os
+						dados abaixo. <br />
+						Após a emissão, os dados informados são consolidados no
+						certificado.
 					</DialogDescription>
 				</DialogHeader>
 
