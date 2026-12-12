@@ -3,7 +3,11 @@ import { type NextRequest } from "next/server";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { getSessionCookie } from "better-auth/cookies";
 
-import { appRouter, PUBLIC_CACHEABLE_QUERY_PATHS } from "@verific/api";
+import {
+	appRouter,
+	clientRequestMeta,
+	PUBLIC_CACHEABLE_QUERY_PATHS,
+} from "@verific/api";
 
 import { getRefreshingSession } from "@/lib/session";
 // Boot da invalidação pública (registra `revalidateTag` em `@verific/api`).
@@ -99,15 +103,19 @@ const handler = async (req: NextRequest) => {
 		// Queries com `context.fresh` chegam por POST (ver `lib/trpc/client`)
 		allowMethodOverride: true,
 		createContext: async () => {
+			// Origem do acesso: a trilha de evidências da assinatura registra IP e
+			// User-Agent, e é daqui que eles saem.
+			const meta = clientRequestMeta(req.headers);
 			// Sessão preguiçosa: sem cookie de sessão não há o que buscar no
 			// banco — a maioria dos acessos públicos nem traz cookie.
 			// `getRefreshingSession()` só roda com candidato.
 			if (publicQueryRequest || !getSessionCookie(req)) {
-				return { session: null };
+				return { session: null, ...meta };
 			}
 
 			return {
 				session: await getRefreshingSession(),
+				...meta,
 			};
 		},
 		responseMeta: ({ errors, info }) => {

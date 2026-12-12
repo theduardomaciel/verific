@@ -47,6 +47,10 @@ export const NOTIFICATION_TYPE_KEYS = [
 	"certificate_ready_to_issue",
 	"certificate_request_received",
 	"certificate_minimum_not_met",
+	"certificate_signature_requested",
+	"certificate_signature_otp",
+	"certificate_signature_reminder",
+	"certificate_signature_completed",
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPE_KEYS)[number];
@@ -113,6 +117,10 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
 	certificate_ready_to_issue: "Convite para emissão do certificado",
 	certificate_request_received: "Pedido de revisão da carga",
 	certificate_minimum_not_met: "Carga mínima não atingida",
+	certificate_signature_requested: "Convite para assinar",
+	certificate_signature_otp: "Código de assinatura",
+	certificate_signature_reminder: "Lembrete de assinatura",
+	certificate_signature_completed: "Assinatura registrada",
 };
 
 export const NOTIFICATION_LIST_FILTERS = [

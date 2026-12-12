@@ -299,6 +299,24 @@ const VALIDATE_REFS: Record<
 		projectId: "event-1",
 		userId: "user-1",
 	},
+	// Um UUID válido de verdade: o `validate` do código de assinatura compara a
+	// expiração dos refs com a da linha, e um instante inválido lançaria antes
+	// de chegar ao banco.
+	certificate_signature_requested: {
+		requestId: "11111111-1111-4111-8111-111111111111",
+		tokenVersion: 0,
+	},
+	certificate_signature_otp: {
+		requestId: "11111111-1111-4111-8111-111111111111",
+		otpExpiresAt: "2026-04-12T13:00:00.000Z",
+	},
+	certificate_signature_reminder: {
+		requestId: "11111111-1111-4111-8111-111111111111",
+		tokenVersion: 0,
+	},
+	certificate_signature_completed: {
+		requestId: "11111111-1111-4111-8111-111111111111",
+	},
 };
 
 describe("validate", () => {

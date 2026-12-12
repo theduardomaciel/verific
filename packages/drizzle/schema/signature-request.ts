@@ -89,8 +89,11 @@ export const signatureRequest = pgTable(
 		 */
 		tokenVersion: integer("token_version").notNull().default(0),
 		tokenExpiresAt: instant("token_expires_at"),
-		/** Código de verificação de canal, só o hash. 6 dígitos. */
-		otpHash: text("otp_hash"),
+		/**
+		 * Expiração do código de verificação. O código em si é derivado de
+		 * `(id, otp_expires_at)` por HMAC, então esta coluna é o que existe: dá
+		 * o TTL e é a entropia que muda o código a cada pedido.
+		 */
 		otpExpiresAt: instant("otp_expires_at"),
 		otpAttempts: integer("otp_attempts").notNull().default(0),
 		/** Como o signatário se autenticou de fato, para o bloco do certificado. */

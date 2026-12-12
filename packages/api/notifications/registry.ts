@@ -16,6 +16,7 @@ import {
 	certificateRequest,
 	participantOnActivity,
 	project,
+	signatureRequest,
 	user,
 } from "@verific/drizzle/schema";
 import { eventTimeZone } from "@verific/drizzle/time";
@@ -24,6 +25,9 @@ import { eventDisplayName } from "../certificates/candidates";
 import { groupCertificateCode } from "../certificates/codes";
 import { formatWorkloadMinutes } from "../certificates/format";
 import { buildHolderCertificateOffer } from "../certificates/holder-offer";
+import { signatureOtp } from "../signatures/otp";
+import { isLiveStatus as isSignatureRequestLive } from "../signatures/requests";
+import { buildSignatureToken } from "../signatures/tokens";
 import {
 	CERTIFICATE_AVAILABLE_VERSION,
 	certificateAvailablePreviewProps,
@@ -48,6 +52,30 @@ import {
 	certificateRequestReceivedSubject,
 	renderCertificateRequestReceived,
 } from "./emails/certificate-request-received";
+import {
+	CERTIFICATE_SIGNATURE_COMPLETED_VERSION,
+	certificateSignatureCompletedPreviewProps,
+	certificateSignatureCompletedSubject,
+	renderCertificateSignatureCompleted,
+} from "./emails/certificate-signature-completed";
+import {
+	CERTIFICATE_SIGNATURE_OTP_VERSION,
+	certificateSignatureOtpPreviewProps,
+	certificateSignatureOtpSubject,
+	renderCertificateSignatureOtp,
+} from "./emails/certificate-signature-otp";
+import {
+	CERTIFICATE_SIGNATURE_REMINDER_VERSION,
+	certificateSignatureReminderPreviewProps,
+	certificateSignatureReminderSubject,
+	renderCertificateSignatureReminder,
+} from "./emails/certificate-signature-reminder";
+import {
+	CERTIFICATE_SIGNATURE_REQUESTED_VERSION,
+	certificateSignatureRequestedPreviewProps,
+	certificateSignatureRequestedSubject,
+	renderCertificateSignatureRequested,
+} from "./emails/certificate-signature-requested";
 import {
 	EVENT_REGISTRATION_CONFIRMATION_VERSION,
 	eventRegistrationConfirmationPreviewProps,
@@ -127,6 +155,7 @@ import {
 } from "./emails/project-deleted";
 import {
 	formatActivitySessionsText,
+	formatDateText,
 	formatDeadlineText,
 	formatEventDateText,
 } from "./format";
@@ -136,6 +165,8 @@ import {
 	emailUrl,
 	eventUrl,
 	profileUrl,
+	signatureRequestUrl,
+	signatureRequestsDashboardUrl,
 } from "./urls";
 
 import type { RenderedTemplate } from "./templates";
@@ -321,6 +352,57 @@ export function hashProps(props: Record<string, unknown>): string {
  * the WebP warning surfaces in the send path (the layout sanitizes again as
  * a safety net; when the logo is unusable, the header falls back to text).
  */
+/* ------------------------------------------------------------------ */
+/* Convite de assinatura                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Carrega o pedido de assinatura para montar props ou validar o envio.
+ *
+ * Fica aqui, e não em `signatures/requests.ts`, porque o registry só precisa
+ * da linha crua — importar o módulo de operações do organizador traria
+ * `recordEvent` e o portão de emissão para dentro do caminho de e-mail.
+ */
+async function loadSignatureRequestRow(requestId: string) {
+	const rows = await db
+		.select()
+		.from(signatureRequest)
+		.where(eq(signatureRequest.id, requestId));
+	return rows[0] ?? null;
+}
+
+/**
+ * O instante de expiração do código. É a entropia do OTP: sem ele não há como
+ * reconstruir o mesmo número no reenvio do e-mail.
+ */
+function otpInstant(row: { otpExpiresAt: Date | null }): Date {
+	if (!row.otpExpiresAt) {
+		throw new Error(
+			"[notifications] pedido sem código pendente: não há código a enviar.",
+		);
+	}
+	return row.otpExpiresAt;
+}
+
+function requiredInstant(refs: EntityRefs, key: string): Date {
+	const value = requiredString(refs, key);
+	const parsed = new Date(value);
+	if (Number.isNaN(parsed.getTime())) {
+		throw new Error(
+			`[notifications] entityRef "${key}" não é um instante válido (${value}).`,
+		);
+	}
+	return parsed;
+}
+
+/** Rótulo do método de autenticação, para o e-mail e para o certificado. */
+export function authMethodLabel(method: string | null | undefined): string {
+	if (method === "email_otp") return "Código por e-mail";
+	if (method === "sms_otp") return "Código por SMS";
+	if (method === "icp_brasil") return "Certificado digital ICP-Brasil";
+	return "Assinatura eletrônica";
+}
+
 function logoRef(
 	logoUrl: string | null | undefined,
 	eventId?: string,
@@ -1745,6 +1827,247 @@ export const notificationRegistry = {
 		render: (props) => renderCertificateMinimumNotMet(props),
 		previewProps: certificateMinimumNotMetPreviewProps,
 		templateVersion: CERTIFICATE_MINIMUM_NOT_MET_VERSION,
+	} satisfies NotificationTypeDefinition,
+	certificate_signature_requested: {
+		key: "certificate_signature_requested",
+		audience: "participant",
+		category: "transactional",
+		scope: "event",
+		defaultEnabled: true,
+		description:
+			"Convite para uma pessoa assinar os certificados do evento, com link pessoal e intransferível.",
+		// `tokenVersion` entra na chave porque reenviar é um e-mail novo: o
+		// token anterior deixa de valer e a mensagem precisa sair de novo.
+		entityRefs: ["requestId", "tokenVersion"],
+		idempotencyKeyFormat:
+			"certificate_signature_requested:{requestId}:{tokenVersion}",
+		buildIdempotencyKey: (refs) =>
+			`certificate_signature_requested:${requiredString(refs, "requestId")}:${String(refs["tokenVersion"] ?? 0)}`,
+		async validate(refs) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) return { ok: false, reason: "entity_gone" };
+			if (!isSignatureRequestLive(row.status)) {
+				return { ok: false, reason: "state_changed" };
+			}
+			if (!row.tokenExpiresAt) {
+				return { ok: false, reason: "state_changed" };
+			}
+			return { ok: true };
+		},
+		async buildProps(refs, ctx) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) {
+				throw new Error(
+					`[notifications] convite de assinatura ${String(refs["requestId"])} não existe.`,
+				);
+			}
+			const shared = await loadSharedProject(row.projectId, ctx);
+			const expiresAt = row.tokenExpiresAt ?? new Date();
+			return {
+				signerName: row.signerName,
+				signerRole: row.signerRole ?? undefined,
+				eventName: shared.name,
+				expiresAtText: formatDateText(expiresAt, eventTimeZone(shared)),
+				accessUrl: signatureRequestUrl(
+					buildSignatureToken({
+						requestId: row.id,
+						version: row.tokenVersion,
+					}),
+				),
+				...logoRef(shared.largeLogoDarkUrl, shared.id),
+			};
+		},
+		subject: (props) =>
+			certificateSignatureRequestedSubject({
+				eventName: String(props["eventName"]),
+			}),
+		render: (props) => renderCertificateSignatureRequested(props),
+		previewProps: certificateSignatureRequestedPreviewProps,
+		templateVersion: CERTIFICATE_SIGNATURE_REQUESTED_VERSION,
+	} satisfies NotificationTypeDefinition,
+
+	certificate_signature_otp: {
+		key: "certificate_signature_otp",
+		audience: "participant",
+		category: "transactional",
+		scope: "event",
+		defaultEnabled: true,
+		description:
+			"Código de confirmação enviado para a caixa do signatário antes de ele assinar.",
+		// O instante de expiração vai nos refs porque é ele que define o
+		// código: derivar de novo no reenvio tem que dar o mesmo número.
+		entityRefs: ["requestId", "otpExpiresAt"],
+		idempotencyKeyFormat:
+			"certificate_signature_otp:{requestId}:{otpExpiresAt}",
+		buildIdempotencyKey: (refs) =>
+			`certificate_signature_otp:${requiredString(refs, "requestId")}:${requiredString(refs, "otpExpiresAt")}`,
+		async validate(refs) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) return { ok: false, reason: "entity_gone" };
+			if (!isSignatureRequestLive(row.status)) {
+				return { ok: false, reason: "state_changed" };
+			}
+			// Um código novo sobrescreve o anterior: a linha do código velho
+			// vira `state_changed` em vez de sair com um número já inválido.
+			if (
+				otpInstant(row).getTime() !==
+				requiredInstant(refs, "otpExpiresAt").getTime()
+			) {
+				return { ok: false, reason: "state_changed" };
+			}
+			return { ok: true };
+		},
+		async buildProps(refs, ctx) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) {
+				throw new Error(
+					`[notifications] convite de assinatura ${String(refs["requestId"])} não existe.`,
+				);
+			}
+			const shared = await loadSharedProject(row.projectId, ctx);
+			const expiresAt = otpInstant(row);
+			return {
+				signerName: row.signerName,
+				eventName: shared.name,
+				code: signatureOtp({ requestId: row.id, expiresAt }),
+				expiresInMinutes: Math.max(
+					1,
+					Math.round((expiresAt.getTime() - Date.now()) / 60000),
+				),
+			};
+		},
+		subject: () => certificateSignatureOtpSubject({}),
+		render: (props) => renderCertificateSignatureOtp(props),
+		previewProps: certificateSignatureOtpPreviewProps,
+		templateVersion: CERTIFICATE_SIGNATURE_OTP_VERSION,
+	} satisfies NotificationTypeDefinition,
+
+	certificate_signature_reminder: {
+		key: "certificate_signature_reminder",
+		audience: "participant",
+		category: "transactional",
+		scope: "event",
+		defaultEnabled: true,
+		description:
+			"Lembrete para quem recebeu o convite de assinatura e ainda não assinou.",
+		entityRefs: ["requestId", "tokenVersion"],
+		idempotencyKeyFormat:
+			"certificate_signature_reminder:{requestId}:{tokenVersion}",
+		buildIdempotencyKey: (refs) =>
+			`certificate_signature_reminder:${requiredString(refs, "requestId")}:${String(refs["tokenVersion"] ?? 0)}`,
+		async validate(refs) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) return { ok: false, reason: "entity_gone" };
+			if (!isSignatureRequestLive(row.status)) {
+				return { ok: false, reason: "state_changed" };
+			}
+			if (!row.tokenExpiresAt) {
+				return { ok: false, reason: "state_changed" };
+			}
+			return { ok: true };
+		},
+		async buildProps(refs, ctx) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) {
+				throw new Error(
+					`[notifications] convite de assinatura ${String(refs["requestId"])} não existe.`,
+				);
+			}
+			const shared = await loadSharedProject(row.projectId, ctx);
+			const expiresAt = row.tokenExpiresAt ?? new Date();
+			return {
+				signerName: row.signerName,
+				eventName: shared.name,
+				expiresAtText: formatDateText(expiresAt, eventTimeZone(shared)),
+				accessUrl: signatureRequestUrl(
+					buildSignatureToken({
+						requestId: row.id,
+						version: row.tokenVersion,
+					}),
+				),
+				...logoRef(shared.largeLogoDarkUrl, shared.id),
+			};
+		},
+		subject: (props) =>
+			certificateSignatureReminderSubject({
+				eventName: String(props["eventName"]),
+			}),
+		render: (props) => renderCertificateSignatureReminder(props),
+		previewProps: certificateSignatureReminderPreviewProps,
+		templateVersion: CERTIFICATE_SIGNATURE_REMINDER_VERSION,
+	} satisfies NotificationTypeDefinition,
+
+	certificate_signature_completed: {
+		key: "certificate_signature_completed",
+		audience: "organizer",
+		category: "transactional",
+		scope: "event",
+		defaultEnabled: true,
+		description:
+			"Aviso à organização de que alguém assinou os certificados do evento.",
+		entityRefs: ["requestId"],
+		idempotencyKeyFormat: "certificate_signature_completed:{requestId}",
+		buildIdempotencyKey: (refs) =>
+			`certificate_signature_completed:${requiredString(refs, "requestId")}`,
+		async validate(refs) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) return { ok: false, reason: "entity_gone" };
+			if (row.status !== "signed") {
+				return { ok: false, reason: "state_changed" };
+			}
+			return { ok: true };
+		},
+		async buildProps(refs, ctx) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) {
+				throw new Error(
+					`[notifications] convite de assinatura ${String(refs["requestId"])} não existe.`,
+				);
+			}
+			const shared = await loadSharedProject(row.projectId, ctx);
+			const owner = await db
+				.select({ name: user.name })
+				.from(user)
+				.where(eq(user.id, shared.ownerId));
+			const signedAt = row.signedAt ?? new Date();
+			return {
+				recipientName: owner[0]?.name ?? "organização",
+				eventName: shared.name,
+				signerName: row.signerName,
+				signerTitle: row.signerTitle ?? undefined,
+				signedAtText: formatDeadlineText(
+					signedAt,
+					eventTimeZone(shared),
+				),
+				authMethodLabel: authMethodLabel(row.authMethod),
+				dashboardUrl: signatureRequestsDashboardUrl(),
+				...logoRef(shared.largeLogoDarkUrl, shared.id),
+			};
+		},
+		subject: (props) =>
+			certificateSignatureCompletedSubject({
+				eventName: String(props["eventName"]),
+				signerName: String(props["signerName"]),
+			}),
+		render: (props) => renderCertificateSignatureCompleted(props),
+		previewProps: certificateSignatureCompletedPreviewProps,
+		templateVersion: CERTIFICATE_SIGNATURE_COMPLETED_VERSION,
 	} satisfies NotificationTypeDefinition,
 } as const satisfies Record<NotificationType, NotificationTypeDefinition>;
 

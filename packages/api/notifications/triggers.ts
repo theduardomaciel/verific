@@ -759,3 +759,107 @@ export async function notifyMinimumWorkloadNotMet(args: {
 		},
 	]);
 }
+
+/* ------------------------------------------------------------------ */
+/* Assinatura remota                                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Convite para assinar.
+ *
+ * O destinatário normalmente não tem conta: `to` é o e-mail que o organizador
+ * digitou, e o link é derivado do id do pedido — nada é criado para que a
+ * pessoa possa assinar.
+ */
+export async function notifySignatureRequested(args: {
+	eventId: string;
+	requestId: string;
+	to: string;
+	tokenVersion: number;
+}): Promise<void> {
+	const definition = getNotificationDefinition(
+		"certificate_signature_requested",
+	);
+	if (!definition) return;
+	const entityRefs: EntityRefs = {
+		requestId: args.requestId,
+		tokenVersion: args.tokenVersion,
+	};
+	const input = makeInput({
+		type: "certificate_signature_requested",
+		eventId: args.eventId,
+		to: args.to,
+		entityRefs,
+	});
+	if (!input) return;
+	await dispatchAfterResponse([input]);
+}
+
+/** Código de verificação. A chave leva a expiração: cada pedido é um e-mail. */
+export async function notifySignatureOtp(args: {
+	eventId: string;
+	requestId: string;
+	to: string;
+	otpExpiresAt: Date;
+}): Promise<void> {
+	const definition = getNotificationDefinition("certificate_signature_otp");
+	if (!definition) return;
+	const entityRefs: EntityRefs = {
+		requestId: args.requestId,
+		otpExpiresAt: args.otpExpiresAt.toISOString(),
+	};
+	const input = makeInput({
+		type: "certificate_signature_otp",
+		eventId: args.eventId,
+		to: args.to,
+		entityRefs,
+	});
+	if (!input) return;
+	await dispatchAfterResponse([input]);
+}
+
+/** Lembrete para quem ainda não assinou. */
+export async function notifySignatureReminder(args: {
+	eventId: string;
+	requestId: string;
+	to: string;
+	tokenVersion: number;
+}): Promise<void> {
+	const definition = getNotificationDefinition(
+		"certificate_signature_reminder",
+	);
+	if (!definition) return;
+	const entityRefs: EntityRefs = {
+		requestId: args.requestId,
+		tokenVersion: args.tokenVersion,
+	};
+	const input = makeInput({
+		type: "certificate_signature_reminder",
+		eventId: args.eventId,
+		to: args.to,
+		entityRefs,
+	});
+	if (!input) return;
+	await dispatchAfterResponse([input]);
+}
+
+/** Aviso à organização de que alguém assinou. */
+export async function notifySignatureCompleted(args: {
+	eventId: string;
+	requestId: string;
+	to: string;
+}): Promise<void> {
+	const definition = getNotificationDefinition(
+		"certificate_signature_completed",
+	);
+	if (!definition) return;
+	const entityRefs: EntityRefs = { requestId: args.requestId };
+	const input = makeInput({
+		type: "certificate_signature_completed",
+		eventId: args.eventId,
+		to: args.to,
+		entityRefs,
+	});
+	if (!input) return;
+	await dispatchAfterResponse([input]);
+}

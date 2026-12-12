@@ -1,5 +1,5 @@
 {
-	"id": "1d087d88-130a-49cd-8900-7004a39bcd5b",
+	"id": "f9245898-ea34-4a45-9428-4b70f1e3962f",
 	"prevId": "3d914231-105b-4cee-8d3d-a1b9489c16d5",
 	"version": "7",
 	"dialect": "postgresql",
@@ -2456,12 +2456,6 @@
 				"token_expires_at": {
 					"name": "token_expires_at",
 					"type": "timestamp (3) with time zone",
-					"primaryKey": false,
-					"notNull": false
-				},
-				"otp_hash": {
-					"name": "otp_hash",
-					"type": "text",
 					"primaryKey": false,
 					"notNull": false
 				},
