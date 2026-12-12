@@ -24,6 +24,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Combobox } from "@/components/ui/combobox";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -77,7 +78,7 @@ const SCOPE_LABELS = {
 	reception: "Participação no evento",
 } as const;
 
-/** O que cada escopo cobre, logo abaixo dos seletores. */
+/** O que cada escopo cobre; vai no tooltip do rótulo "Escopo". */
 const SCOPE_DESCRIPTIONS = {
 	event: "Um documento por pessoa com tudo o que ela fez: as atividades assistidas mais as horas de participação no evento. É definitivo: emitir o total impede a pessoa de receber depois os documentos por atividade e o de participação no evento, e quem já tem um desses não pode mais emitir o total.",
 	activity:
@@ -633,7 +634,15 @@ export default function CertificatesPage() {
 							</Select>
 						</div>
 						<div className="flex flex-col gap-1.5 text-sm">
-							<Label htmlFor="certificate-scope">Escopo</Label>
+							<div className="flex items-center gap-1.5">
+								<Label htmlFor="certificate-scope">
+									Escopo
+								</Label>
+								<InfoTip
+									text={SCOPE_DESCRIPTIONS[scope]}
+									label="O que este escopo cobre"
+								/>
+							</div>
 							<Select
 								value={scope}
 								onValueChange={(value) => {
@@ -708,10 +717,6 @@ export default function CertificatesPage() {
 							/>
 						</div>
 					</div>
-
-					<p className="text-muted-foreground border-t pt-3 text-sm">
-						{SCOPE_DESCRIPTIONS[scope]}
-					</p>
 
 					{overlapPolicy === "allow" ? (
 						<Alert className="border-warning/30 bg-warning/5 [&>svg]:text-warning">
