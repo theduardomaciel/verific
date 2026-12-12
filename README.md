@@ -104,16 +104,18 @@ pnpm install
 > [!NOTE]
 > Os arquivos de exemplo são `apps/web/.env.example` (app + e-mail) e `packages/drizzle/.env.example` (banco). Variáveis sensíveis nunca vão para o cliente: só `NEXT_PUBLIC_*` sai do servidor.
 >
-> | Grupo                  | Variáveis                                                                                                                    | Detalhes                                                                                                                            |
-> | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-> | App/URLs               | `NEXT_PUBLIC_APP_URL`, `NODE_ENV`, `VERCEL_URL`, `NEXT_PUBLIC_VERCEL_URL`, `PORT`                                            | `NEXT_PUBLIC_APP_URL` é a base das URLs absolutas (links do e-mail, metadados)                                                      |
-> | Banco                  | `DATABASE_URL`                                                                                                               | PostgreSQL (Neon); também lida de `packages/drizzle/.env` pelos comandos `db:*`                                                     |
-> | Auth                   | `BETTER_AUTH_SECRET` (≥32 chars), `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                              | Login social Google                                                                                                                 |
-> | Rate limit (opcional)  | `RATE_LIMIT_RELAXED_CIDRS`                                                                                                   | IPs/faixas IPv4 (CIDR), separados por vírgula, com limites maiores (redes que compartilham IP público)                              |
-> | Storage (S3, opcional) | `S3_*`, `NEXT_PUBLIC_STORAGE_BASE_URL`                                                                                       | Upload de imagens; sem elas o upload falha com mensagem clara. Ver [docs/image-uploads.md](docs/image-uploads.md)                   |
-> | E-mail                 | `EMAIL_PROVIDER=console\|ses\|resend`, `EMAIL_FROM`, `EMAIL_DAILY_LIMIT?`, `SES_*` ou `RESEND_API_KEY`                       | `console` é o padrão em dev (só loga); produção exige provedor real. Ver [docs/email-notifications.md](docs/email-notifications.md) |
-> | Agendamento            | `SCHEDULER_PROVIDER=console\|qstash`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`, `QSTASH_URL?` | Agenda a expiração das ofertas e o reenvio de e-mails que falharam; sem `QSTASH_TOKEN`, usa `console` (só loga)                     |
-> | Cron                   | `CRON_SECRET` (≥32 chars)                                                                                                    | Autoriza a varredura diária em `/api/cron/sweep`                                                                                    |
+> | Grupo                      | Variáveis                                                                                                                    | Detalhes                                                                                                                                                                               |
+> | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+> | App/URLs                   | `NEXT_PUBLIC_APP_URL`, `NODE_ENV`, `VERCEL_URL`, `NEXT_PUBLIC_VERCEL_URL`, `PORT`                                            | `NEXT_PUBLIC_APP_URL` é a base das URLs absolutas (links do e-mail, metadados)                                                                                                         |
+> | Banco                      | `DATABASE_URL`                                                                                                               | PostgreSQL (Neon); também lida de `packages/drizzle/.env` pelos comandos `db:*`                                                                                                        |
+> | Auth                       | `BETTER_AUTH_SECRET` (≥32 chars), `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                              | Login social Google                                                                                                                                                                    |
+> | Rate limit (opcional)      | `RATE_LIMIT_RELAXED_CIDRS`                                                                                                   | IPs/faixas IPv4 (CIDR), separados por vírgula, com limites maiores (redes que compartilham IP público)                                                                                 |
+> | Storage (S3, opcional)     | `S3_*`, `NEXT_PUBLIC_STORAGE_BASE_URL`                                                                                       | Upload de imagens; sem elas o upload falha com mensagem clara. Ver [docs/image-uploads.md](docs/image-uploads.md)                                                                      |
+> | E-mail                     | `EMAIL_PROVIDER=console\|ses\|resend`, `EMAIL_FROM`, `EMAIL_DAILY_LIMIT?`, `SES_*` ou `RESEND_API_KEY`                       | `console` é o padrão em dev (só loga); produção exige provedor real. Ver [docs/email-notifications.md](docs/email-notifications.md)                                                    |
+> | Agendamento                | `SCHEDULER_PROVIDER=console\|qstash`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`, `QSTASH_URL?` | Agenda a expiração das ofertas e o reenvio de e-mails que falharam; sem `QSTASH_TOKEN`, usa `console` (só loga)                                                                        |
+> | Cron                       | `CRON_SECRET` (≥32 chars)                                                                                                    | Autoriza a varredura diária em `/api/cron/sweep`                                                                                                                                       |
+> | Assinatura de certificados | `SIGNATURE_TOKEN_SECRET`, `SIGNATURE_REQUEST_TTL_DAYS?`, `SIGNATURE_OTP_TTL_MINUTES?`                                        | Segredo do HMAC dos links de assinatura; em dev pode ser omitido (deriva de `BETTER_AUTH_SECRET`), em produção é obrigatório. Ver [docs/signatures-setup.md](docs/signatures-setup.md) |
+> | Selo digital (PAdES)       | `SIGNING_IDENTITY_P12`, `SIGNING_IDENTITY_PASSPHRASE?`, `SIGNING_IDENTITY_KIND?`, `TIMESTAMP_AUTHORITY_URL?`                 | Sem o `.p12`, em dev o PDF sai sem selo e em produção a emissão falha. Ver [docs/signatures-setup.md](docs/signatures-setup.md)                                                        |
 
 5. Para dar início ao servidor local de desenvolvimento, utilize
 
@@ -123,6 +125,12 @@ pnpm dev
 
 > [!NOTE]
 > Esse comando irá iniciar o servidor local de desenvolvimento, que provavelmente estará disponível em `http://localhost:3000`.
+
+> [!TIP]
+> A documentação de cada módulo fica em [`docs/`](docs/README.md) — o índice diz o que é
+> referência do comportamento atual e o que é plano histórico. Para a assinatura de
+> certificados (convites por link, código por e-mail, QR para o celular e selo digital do
+> PDF), o passo a passo completo está em [`docs/signatures-setup.md`](docs/signatures-setup.md).
 
 <br />
 

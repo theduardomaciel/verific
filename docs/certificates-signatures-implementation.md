@@ -1,7 +1,7 @@
 # Certificados — coleta de assinatura e selo digital: por que a estrutura ficou assim
 
 Este documento explica **as decisões de arquitetura** da implementação descrita em
-`certificates-signatures.md`. O plano diz o que construir; aqui está o porquê de cada
+`plans/certificates-signatures.md`. O plano diz o que construir; aqui está o porquê de cada
 escolha que mexeu em código que já existia, e o que ficou de fora.
 
 Status: implementado em `feat/certificates-signatures`. Nada aqui depende de feature flag;
@@ -297,30 +297,14 @@ muda é o que acontece em runtime, e de propósito:
 | `SIGNING_IDENTITY_KIND`       | `self_issued`                         | idem                |
 | `SIGNATURE_TOKEN_SECRET`      | subchave HKDF de `BETTER_AUTH_SECRET` | erro                |
 
-Identidade autoemitida, para desenvolvimento (a chave abaixo é de teste, e o `.p12`
-não vai para o repositório):
-
-```
-openssl req -x509 -newkey rsa:2048 -nodes -days 1095 -keyout selo.key -out selo.crt -subj "/CN=Verific Certificados/C=BR"
-openssl pkcs12 -export -out selo.p12 -inkey selo.key -in selo.crt -passout pass:
-base64 -w0 selo.p12   # cole em SIGNING_IDENTITY_P12
-```
-
-No Git Bash do Windows, prefixe com `MSYS_NO_PATHCONV=1`: sem isso o
-`-subj "/CN=..."` é reescrito como caminho do sistema e o `openssl` recusa.
-
-```
-SIGNING_IDENTITY_P12=<base64 do p12>
-# SIGNING_IDENTITY_PASSPHRASE=      # vazio para o p12 acima
-# SIGNING_IDENTITY_KIND=self_issued # ou icp_brasil
-# SIGNATURE_TOKEN_SECRET=<32+ bytes aleatórios>
-```
-
 Em produção, `SIGNING_IDENTITY_KIND=icp_brasil` com um A1 e-CNPJ é o que faz o selo
 valer como assinatura qualificada; com identidade autoemitida o produto continua
 honesto (selo verificável, ressalva visível na verificação), mas não promete mais do
 que entrega. Girar `SIGNATURE_TOKEN_SECRET` invalida **todos** os links vivos — os
 pedidos precisam ser reenviados.
+
+O passo a passo para gerar uma identidade de desenvolvimento, ligar as variáveis e
+testar o fluxo inteiro fica em [`signatures-setup.md`](./signatures-setup.md).
 
 ## 17. Riscos que permanecem
 
