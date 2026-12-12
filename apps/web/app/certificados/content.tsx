@@ -1,23 +1,36 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 
-import { Award, FileBadge } from "lucide-react";
+import {
+	ArrowUpRight,
+	Award,
+	Download,
+	FileBadge,
+	Loader2,
+	ShieldCheck,
+} from "lucide-react";
+import { toast } from "sonner";
 
 import type { RouterOutput } from "@verific/api";
 import { buildWorkloadBreakdown } from "@verific/api/certificates/breakdown";
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 import {
 	buildWorkloadSummary,
-	type WorkloadSummaryGroup,
+	type CertificateRelationship,
+	type WorkloadSummary,
 } from "@verific/api/certificates/summary";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { IssueCertificateCard } from "@/components/certificates/issue-certificate-card";
 import { RequestReviewCard } from "@/components/certificates/request-review-card";
 
+import { downloadCertificatePdf } from "@/lib/certificates/download";
 import { trpc } from "@/lib/trpc/react";
 
 import { MyCertificatesSkeleton } from "./skeleton";
@@ -37,15 +50,193 @@ const KIND_LABELS: Record<string, string> = {
 
 type CertificateRow = NonNullable<RouterOutput["getMyCertificates"]>[number];
 
-interface KindGroup {
-	summary: WorkloadSummaryGroup;
+interface CertificateRowItemProps {
+	certificate: CertificateRow;
+	/** O que o documento cobre dentro do total do evento. */
+	relationship: CertificateRelationship | undefined;
+	/** Id do documento sendo baixado: trava os outros botões. */
+	downloading: string | null;
+	onDownload: (certificateId: string) => void;
+}
+
+/** Um documento emitido: carga, código, o que cobre e as ações. */
+function CertificateRowItem({
+	certificate,
+	relationship,
+	downloading,
+	onDownload,
+}: CertificateRowItemProps) {
+	const breakdown =
+		certificate.scope === "event"
+			? buildWorkloadBreakdown(certificate.snapshot)
+			: [];
+	const activityLabel =
+		certificate.activity?.name ?? certificate.snapshot.activities[0]?.title;
+	const scopeLabel =
+		certificate.scope === "event"
+			? "Total do evento"
+			: certificate.scope === "reception"
+				? "Participação no evento"
+				: (activityLabel ?? "Atividade");
+
+	return (
+		<div className="bg-card flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-start sm:justify-between">
+			<div className="flex min-w-0 flex-col gap-1">
+				<span className="font-medium">{scopeLabel}</span>
+				<span className="text-muted-foreground text-sm">
+					{formatWorkloadMinutes(
+						certificate.snapshot.workloadMinutes,
+					)}
+				</span>
+				<div className="flex flex-wrap items-center gap-1.5">
+					<Badge
+						variant="outline"
+						className="font-mono text-[0.7rem] font-normal tracking-tight"
+					>
+						{certificate.code}
+					</Badge>
+					{relationship === "part" ? (
+						<Badge variant="secondary" className="font-normal">
+							no total do evento
+						</Badge>
+					) : null}
+					{relationship === "additional" ? (
+						<Badge variant="outline" className="font-normal">
+							fora do total
+						</Badge>
+					) : null}
+				</div>
+				{certificate.snapshot.overrides?.workloadMinutes !==
+				undefined ? (
+					<span className="text-muted-foreground text-xs">
+						Total ajustado pela organização.
+					</span>
+				) : null}
+				{breakdown.length > 0 ? (
+					<details className="mt-1">
+						<summary className="text-primary hover:text-primary/80 cursor-pointer text-xs font-medium">
+							Como a carga foi calculada
+						</summary>
+						<ul className="text-muted-foreground mt-1.5 flex flex-col gap-0.5 text-xs">
+							{breakdown.map((line) => (
+								<li key={line.key}>
+									{line.label} —{" "}
+									{formatWorkloadMinutes(line.minutes)}
+									{line.meta ? ` (${line.meta})` : ""}
+								</li>
+							))}
+						</ul>
+					</details>
+				) : null}
+			</div>
+			<div className="flex shrink-0 flex-wrap items-center gap-2">
+				<Button asChild size="sm" variant="ghost">
+					<Link href={`/validar/${certificate.code}`}>
+						<ShieldCheck />
+						Verificar
+					</Link>
+				</Button>
+				<Button
+					type="button"
+					size="sm"
+					variant="outline"
+					disabled={downloading !== null}
+					onClick={() => onDownload(certificate.id)}
+				>
+					{downloading === certificate.id ? (
+						<Loader2 className="animate-spin" />
+					) : (
+						<Download />
+					)}
+					PDF
+				</Button>
+			</div>
+		</div>
+	);
+}
+
+interface KindSectionProps {
+	kind: string;
 	items: CertificateRow[];
+	/** Resumo do evento inteiro: a carga oficial e o que cada documento cobre. */
+	summary: WorkloadSummary;
+	downloading: string | null;
+	onDownload: (certificateId: string) => void;
+}
+
+/** Documentos de um mesmo tipo: participação, monitoria ou palestra. */
+function KindSection({
+	kind,
+	items,
+	summary,
+	downloading,
+	onDownload,
+}: KindSectionProps) {
+	const group = summary.groups.find((candidate) => candidate.kind === kind);
+	// O total do evento vem primeiro: as partes aparecem como o que ele cobre.
+	const ordered = [...items].sort(
+		(a, b) => (a.scope === "event" ? 0 : 1) - (b.scope === "event" ? 0 : 1),
+	);
+	const onlyActivities = !group?.eventCertificateId && items.length > 1;
+
+	return (
+		<div className="bg-muted/20 flex flex-col gap-2 rounded-lg border p-3">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<span className="text-sm font-semibold">
+					{KIND_LABELS[kind] ?? kind}
+				</span>
+				<span className="text-muted-foreground text-sm">
+					{group?.eventCertificateId
+						? "Carga oficial do evento:"
+						: "Carga total certificada:"}{" "}
+					{formatWorkloadMinutes(group?.officialMinutes ?? 0)}
+				</span>
+			</div>
+
+			{ordered.map((certificate) => (
+				<CertificateRowItem
+					key={certificate.id}
+					certificate={certificate}
+					relationship={
+						summary.byCertificateId[certificate.id]?.relationship
+					}
+					downloading={downloading}
+					onDownload={onDownload}
+				/>
+			))}
+
+			{onlyActivities ? (
+				<p className="text-muted-foreground text-xs">
+					Sem o total do evento: a carga oficial é a soma das
+					atividades certificadas.
+				</p>
+			) : null}
+		</div>
+	);
 }
 
 export function MyCertificatesContent({ projectId, eventName }: Props) {
 	const certificates = trpc.getMyCertificates.useQuery(undefined, {
 		refetchOnWindowFocus: false,
 	});
+	// Um download por vez: o PDF é gerado no primeiro acesso e pode demorar.
+	const [downloading, setDownloading] = useState<string | null>(null);
+
+	async function downloadPdf(certificateId: string) {
+		if (downloading) return;
+		setDownloading(certificateId);
+		try {
+			await downloadCertificatePdf(certificateId);
+		} catch (error) {
+			toast.error(
+				error instanceof Error
+					? error.message
+					: "Não foi possível baixar o certificado.",
+			);
+		} finally {
+			setDownloading(null);
+		}
+	}
 
 	if (certificates.isPending) {
 		return <MyCertificatesSkeleton withTabs={Boolean(projectId)} />;
@@ -79,32 +270,20 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 			name: string;
 			url: string;
 			summary: ReturnType<typeof buildWorkloadSummary>;
-			kinds: Map<string, KindGroup>;
+			kinds: Map<string, CertificateRow[]>;
 		}
 	>();
 	for (const [rowProjectId, rows] of projectRows) {
-		const summary = buildWorkloadSummary(rows);
-		const kinds = new Map<string, KindGroup>();
+		const kinds = new Map<string, CertificateRow[]>();
 		for (const certificate of rows) {
-			const kindGroup = kinds.get(certificate.kind) ?? {
-				summary: summary.groups.find(
-					(candidate) => candidate.kind === certificate.kind,
-				) ?? {
-					kind: certificate.kind,
-					officialMinutes: 0,
-					eventCertificateId: null,
-					eventCertificateCode: null,
-					activityCertificateCount: 0,
-				},
-				items: [],
-			};
-			kindGroup.items.push(certificate);
-			kinds.set(certificate.kind, kindGroup);
+			const kindRows = kinds.get(certificate.kind) ?? [];
+			kindRows.push(certificate);
+			kinds.set(certificate.kind, kindRows);
 		}
 		groups.set(rowProjectId, {
 			name: rows[0]!.project.name,
 			url: rows[0]!.project.url,
-			summary,
+			summary: buildWorkloadSummary(rows),
 			kinds,
 		});
 	}
@@ -200,203 +379,33 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 										<span>{group.name}</span>
 										{/* Na rota do evento o link levaria à própria página. */}
 										{projectId ? null : (
-											<Link
-												className="text-primary text-sm font-normal underline"
-												href={`/certificados/${group.url}`}
+											<Button
+												asChild
+												size="sm"
+												variant="ghost"
 											>
-												Ver evento
-											</Link>
+												<Link
+													href={`/certificados/${group.url}`}
+												>
+													Só deste evento
+													<ArrowUpRight />
+												</Link>
+											</Button>
 										)}
 									</CardTitle>
 								</CardHeader>
 								<CardContent className="flex flex-col gap-4">
 									{[...group.kinds.entries()].map(
-										([kind, kindGroup]) => {
-											const ordered = [
-												...kindGroup.items,
-											].sort(
-												(a, b) =>
-													(a.scope === "event"
-														? 0
-														: 1) -
-													(b.scope === "event"
-														? 0
-														: 1),
-											);
-											const onlyActivities =
-												kindGroup.summary
-													.eventCertificateId ===
-													null &&
-												kindGroup.items.length > 1;
-											return (
-												<div
-													key={kind}
-													className="flex flex-col gap-2 rounded-md border p-3"
-												>
-													<div className="flex flex-wrap items-center justify-between gap-2">
-														<span className="font-medium">
-															{KIND_LABELS[
-																kind
-															] ?? kind}
-														</span>
-														<span className="text-sm">
-															{kindGroup.summary
-																.eventCertificateId
-																? "Carga oficial do evento:"
-																: "Carga total certificada:"}{" "}
-															{formatWorkloadMinutes(
-																kindGroup
-																	.summary
-																	.officialMinutes,
-															)}
-														</span>
-													</div>
-
-													{ordered.map(
-														(certificate) => {
-															const info =
-																group.summary
-																	.byCertificateId[
-																	certificate
-																		.id
-																];
-															const breakdown =
-																certificate.scope ===
-																"event"
-																	? buildWorkloadBreakdown(
-																			certificate.snapshot,
-																		)
-																	: [];
-															const activityLabel =
-																certificate
-																	.activity
-																	?.name ??
-																certificate
-																	.snapshot
-																	.activities[0]
-																	?.title;
-															return (
-																<div
-																	key={
-																		certificate.id
-																	}
-																	className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-start sm:justify-between"
-																>
-																	<div className="flex flex-col gap-0.5">
-																		<span className="font-medium">
-																			{certificate.scope ===
-																			"event"
-																				? "Total do evento"
-																				: certificate.scope ===
-																					  "reception"
-																					? "Participação no evento"
-																					: (activityLabel ??
-																						"Atividade")}
-																		</span>
-																		<span className="text-muted-foreground text-sm">
-																			{formatWorkloadMinutes(
-																				certificate
-																					.snapshot
-																					.workloadMinutes,
-																			)}{" "}
-																			·
-																			código{" "}
-																			{
-																				certificate.code
-																			}
-																			{info?.relationship ===
-																			"part"
-																				? " · já incluída no total do evento"
-																				: ""}
-																			{info?.relationship ===
-																			"additional"
-																				? " · fora do total do evento"
-																				: ""}
-																		</span>
-																		{certificate
-																			.snapshot
-																			.overrides
-																			?.workloadMinutes !==
-																		undefined ? (
-																			<span className="text-muted-foreground text-xs">
-																				Total
-																				ajustado
-																				pela
-																				organização.
-																			</span>
-																		) : null}
-																		{certificate.scope ===
-																			"event" &&
-																		breakdown.length >
-																			0 ? (
-																			<details className="mt-1">
-																				<summary className="text-primary cursor-pointer text-xs">
-																					Como
-																					a
-																					carga
-																					foi
-																					calculada
-																				</summary>
-																				<ul className="mt-1 flex flex-col gap-0.5">
-																					{breakdown.map(
-																						(
-																							line,
-																						) => (
-																							<li
-																								key={
-																									line.key
-																								}
-																								className="text-muted-foreground text-xs"
-																							>
-																								{
-																									line.label
-																								}{" "}
-																								—{" "}
-																								{formatWorkloadMinutes(
-																									line.minutes,
-																								)}
-																								{line.meta
-																									? ` (${line.meta})`
-																									: ""}
-																							</li>
-																						),
-																					)}
-																				</ul>
-																			</details>
-																		) : null}
-																	</div>
-																	<div className="flex gap-3 text-sm">
-																		<Link
-																			className="text-primary underline"
-																			href={`/validar/${certificate.code}`}
-																		>
-																			Verificar
-																		</Link>
-																		<a
-																			className="text-primary underline"
-																			href={`/api/certificates/${certificate.id}/pdf`}
-																		>
-																			Baixar
-																			PDF
-																		</a>
-																	</div>
-																</div>
-															);
-														},
-													)}
-
-													{onlyActivities ? (
-														<p className="text-muted-foreground text-xs">
-															Sem o total do
-															evento: a carga
-															oficial é a soma das
-															atividades
-															certificadas.
-														</p>
-													) : null}
-												</div>
-											);
-										},
+										([kind, items]) => (
+											<KindSection
+												key={kind}
+												kind={kind}
+												items={items}
+												summary={group.summary}
+												downloading={downloading}
+												onDownload={downloadPdf}
+											/>
+										),
 									)}
 									<RequestReviewCard projectId={groupId} />
 								</CardContent>
