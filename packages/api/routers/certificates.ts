@@ -47,7 +47,6 @@ import { assertCertificateArchiveGate } from "../certificates/archive";
 import { optimizeCertificateArtwork } from "../certificates/artwork";
 import {
 	buildCertificateCandidates,
-	supersededCertificateCount,
 	type CertificateCandidate,
 } from "../certificates/candidates";
 import { certificateCandidateSortOptions } from "../certificates/candidates-sort";
@@ -622,13 +621,10 @@ export const certificatesRouter = createTRPCRouter({
 			}),
 		)
 		.query(async ({ input, ctx }) => {
-			const projectRow = await requireProjectPermission(
+			await requireProjectPermission(
 				input.projectId,
 				ctx.session.user.id,
 				"certificates.manage",
-			);
-			const settings = parseCertificateSettings(
-				projectRow.certificateSettings,
 			);
 			const preview = await buildCertificateCandidates({
 				eventId: input.projectId,
@@ -643,13 +639,7 @@ export const certificatesRouter = createTRPCRouter({
 						candidate.eligible &&
 						(!query || matchesCertificateSearch(candidate, query)),
 				)
-				.map((candidate) => ({
-					userId: candidate.userId,
-					supersededCount: supersededCertificateCount(
-						candidate.overlap,
-						settings.overlapPolicy,
-					),
-				}));
+				.map((candidate) => candidate.userId);
 		}),
 
 	issueCertificates: protectedProcedure

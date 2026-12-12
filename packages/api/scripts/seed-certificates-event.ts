@@ -39,7 +39,8 @@ import { issueCertificates, revokeCertificate } from "../certificates/issue";
  *
  * Cobre o que a emissão decide: piso da recepção, carga mínima, certificado
  * por atividade liberado só em parte das atividades, monitoria/palestra,
- * escopo de recepção, sobreposição restrita (substituição), revogação,
+ * escopo de recepção, sobreposição restrita (um documento por pessoa e
+ * tipo, nas duas ordens), revogação,
  * reemissão, pedido de revisão da carga, campo novo depois da inscrição e
  * nome longo no PDF.
  *
@@ -239,16 +240,16 @@ const PERSONAS: PersonaPlan[] = [
 		slug: "so-atividade-emitida",
 		name: "Heitor Só Atividade Emitida",
 		scenario:
-			"Tem só o certificado da oficina emitido (720 min de carga): emitir o geral substitui esse documento, na frente de quem emitir.",
+			"Tem só o certificado da oficina emitido: o total do evento aparece bloqueado, porque os dois documentos somam as mesmas horas.",
 		checkedInDays: [0, 1],
 		enrollments: [{ activity: "workshop" }, { activity: "course" }],
 		attendance: [{ activity: "workshop" }, { activity: "course" }],
 	},
 	{
-		slug: "geral-substituiu",
-		name: "Isabel Geral Substituiu Atividade",
+		slug: "total-bloqueado",
+		name: "Isabel Total Bloqueado",
 		scenario:
-			"Teve o certificado da oficina e depois o geral: o código antigo aparece como substituído na verificação pública.",
+			"Tem o certificado da oficina e tenta o total do evento: a emissão é recusada, porque o total cobriria as mesmas horas.",
 		checkedInDays: [0, 1, 2],
 		enrollments: [{ activity: "workshop" }, { activity: "course" }],
 		attendance: [{ activity: "workshop" }, { activity: "course" }],
@@ -800,6 +801,33 @@ export async function seedCertificateEvent(
 			}
 			certificates += issued.issued;
 		};
+		/**
+		 * A regra restrita vale nas duas ordens: o total depois de uma parte e
+		 * uma parte depois do total. Aqui a emissão tem que sair vazia.
+		 */
+		const expectBlocked = async (input: {
+			label: string;
+			slug: string;
+			kind: CertificateKind;
+			scope: "event" | "activity";
+			activity?: ActivityKey;
+		}) => {
+			const userId = userIdOf(input.slug);
+			const issued = await issueCertificates({
+				projectId,
+				actorUserId: owner.id,
+				kind: input.kind,
+				scope: input.scope,
+				activityId: input.activity ? activityId(input.activity) : null,
+				rows: [{ userId }],
+				userId,
+			});
+			if (issued.issued !== 0) {
+				throw new Error(
+					`O cenário "${input.label}" deveria ser recusado, mas ${issued.issued} certificado(s) saiu(ram).`,
+				);
+			}
+		};
 
 		// Geral emitido pela organização: é a primeira emissão, então sela as
 		// regras do evento (a tela de configurações passa a mostrar o selo).
@@ -809,13 +837,20 @@ export async function seedCertificateEvent(
 			kind: "participant",
 			scope: "event",
 		});
+		await expectBlocked({
+			label: "total emitido bloqueia a atividade",
+			slug: "ja-emitiu-geral",
+			kind: "participant",
+			scope: "activity",
+			activity: "workshop",
+		});
 		await issueFor({
 			label: "nome comprido",
 			slug: "nome-comprido",
 			kind: "participant",
 			scope: "event",
 		});
-		// Só o por atividade: o geral ainda pode ser emitido e vai substituí-lo.
+		// Só o por atividade: o total fica bloqueado para quem já tem a parte.
 		await issueFor({
 			label: "só atividade emitida",
 			slug: "so-atividade-emitida",
@@ -823,17 +858,17 @@ export async function seedCertificateEvent(
 			scope: "activity",
 			activity: "workshop",
 		});
-		// Atividade e depois o geral: o por atividade fica substituído.
+		// Atividade e depois o total: o total é recusado.
 		await issueFor({
-			label: "geral substituiu atividade (atividade)",
-			slug: "geral-substituiu",
+			label: "oficina antes do total",
+			slug: "total-bloqueado",
 			kind: "participant",
 			scope: "activity",
 			activity: "workshop",
 		});
-		await issueFor({
-			label: "geral substituiu atividade (geral)",
-			slug: "geral-substituiu",
+		await expectBlocked({
+			label: "atividade emitida bloqueia o total",
+			slug: "total-bloqueado",
 			kind: "participant",
 			scope: "event",
 		});

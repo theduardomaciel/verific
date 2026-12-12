@@ -79,7 +79,7 @@ const SCOPE_LABELS = {
 
 /** O que cada escopo cobre, logo abaixo dos seletores. */
 const SCOPE_DESCRIPTIONS = {
-	event: "Um documento por pessoa com tudo o que ela fez: as atividades assistidas mais as horas de participação no evento. É definitivo: emitir o total impede a pessoa de receber depois os documentos por atividade e o de participação no evento, e os que já existirem passam a constar como substituídos.",
+	event: "Um documento por pessoa com tudo o que ela fez: as atividades assistidas mais as horas de participação no evento. É definitivo: emitir o total impede a pessoa de receber depois os documentos por atividade e o de participação no evento, e quem já tem um desses não pode mais emitir o total.",
 	activity:
 		"Um documento por atividade, com a carga dela. Só entram as atividades liberadas em Configurações → Certificados (e, em monitoria/palestra, quem tem o vínculo).",
 	reception:
@@ -98,17 +98,6 @@ const CANDIDATE_SORT_LABELS: Record<CandidateSort, string> = {
 
 function countLabel(count: number, singular: string, plural: string) {
 	return `${count} ${pluralize(count, singular, plural)}`;
-}
-
-/**
- * Documentos ativos que a emissão do total substitui: os por atividade mais o
- * de participação no evento, do mesmo tipo.
- */
-function supersededByTotal(candidate: CertificateCandidate) {
-	return (
-		candidate.overlap.activityCertificateIds.length +
-		(candidate.overlap.hasReceptionCertificate ? 1 : 0)
-	);
 }
 
 interface RowOverride {
@@ -207,11 +196,8 @@ export default function CertificatesPage() {
 		useState<CandidateSort>("name_asc");
 	const [candidatePage, setCandidatePage] = useState(1);
 	const [issuedPage, setIssuedPage] = useState(1);
-	const [selectionMeta, setSelectionMeta] = useState<
-		Record<string, { supersededCount: number }>
-	>({});
 	const [selectingAll, setSelectingAll] = useState(false);
-	const [acknowledgeSupersede, setAcknowledgeSupersede] = useState(false);
+	const [acknowledgeClosure, setAcknowledgeClosure] = useState(false);
 	const [tab, setTab] = useState("issue");
 	// Só a contagem: a lista completa tem query própria, dentro da aba.
 	const openRequests = trpc.listCertificateRequests.useQuery(
@@ -288,19 +274,14 @@ export default function CertificatesPage() {
 	const issue = trpc.issueCertificates.useMutation({
 		onSuccess: async (result) => {
 			setSelected(new Set());
-			setSelectionMeta({});
 			setOverrides({});
-			setAcknowledgeSupersede(false);
+			setAcknowledgeClosure(false);
 			await Promise.all([
 				utils.getCertificateIssuancePreview.invalidate(),
 				utils.listCertificates.invalidate(),
 			]);
-			const superseded =
-				result.supersededActivityCertificates > 0
-					? ` ${result.supersededActivityCertificates} documento(s) já emitido(s) substituído(s).`
-					: "";
 			toast.success(
-				`${result.issued} certificado(s) emitido(s); ${result.skipped} ignorado(s).${superseded}`,
+				`${result.issued} certificado(s) emitido(s); ${result.skipped} ignorado(s).`,
 			);
 		},
 		onError: (error) => {
@@ -431,19 +412,14 @@ export default function CertificatesPage() {
 	);
 	const selectedEligible = selected.size;
 	const overlapPolicy = settings.data?.settings.overlapPolicy ?? "block";
-	const supersedeCount = useMemo(() => {
-		if (overlapPolicy !== "block" || scope !== "event") return 0;
-		return [...selected].reduce(
-			(total, userId) =>
-				total + (selectionMeta[userId]?.supersededCount ?? 0),
-			0,
-		);
-	}, [overlapPolicy, scope, selected, selectionMeta]);
-	const requiresSupersedeAcknowledgement = supersedeCount > 0;
+	// Emitir o total fecha as outras opções para quem recebe: a organização
+	// confirma que sabe disso antes de gerar.
+	const requiresClosureAcknowledgement =
+		overlapPolicy === "block" && scope === "event";
 	const canIssue =
 		selectedEligible > 0 &&
 		!issue.isPending &&
-		(!requiresSupersedeAcknowledgement || acknowledgeSupersede);
+		(!requiresClosureAcknowledgement || acknowledgeClosure);
 
 	const keyFor = (userId: string, activityId: string | null) =>
 		`${userId}::${activityId ?? "event"}`;
@@ -472,24 +448,11 @@ export default function CertificatesPage() {
 		return [...unique].sort((a, b) => a.localeCompare(b, "pt-BR"));
 	}, [reissueDialog.target, settings.data?.settings.roleMap]);
 
-	function setCandidateSelected(
-		userId: string,
-		checked: boolean,
-		supersededCount: number,
-	) {
+	function setCandidateSelected(userId: string, checked: boolean) {
 		setSelected((current) => {
 			const next = new Set(current);
 			if (checked) next.add(userId);
 			else next.delete(userId);
-			return next;
-		});
-		setSelectionMeta((current) => {
-			const next = { ...current };
-			if (checked) {
-				next[userId] = { supersededCount };
-			} else {
-				delete next[userId];
-			}
 			return next;
 		});
 	}
@@ -500,20 +463,10 @@ export default function CertificatesPage() {
 			for (const candidate of eligible) next.add(candidate.userId);
 			return next;
 		});
-		setSelectionMeta((current) => {
-			const next = { ...current };
-			for (const candidate of eligible) {
-				next[candidate.userId] = {
-					supersededCount: supersededByTotal(candidate),
-				};
-			}
-			return next;
-		});
 	}
 
 	function clearSelection() {
 		setSelected(new Set());
-		setSelectionMeta({});
 	}
 
 	async function selectAllEligible() {
@@ -521,22 +474,14 @@ export default function CertificatesPage() {
 
 		setSelectingAll(true);
 		try {
-			const rows = await utils.listCertificateEligibleUsers.fetch({
+			const userIds = await utils.listCertificateEligibleUsers.fetch({
 				projectId,
 				kind,
 				scope,
 				activityId: scope === "activity" ? activityId : null,
 				query: debouncedSearch || undefined,
 			});
-			setSelected(new Set(rows.map((row) => row.userId)));
-			setSelectionMeta(
-				Object.fromEntries(
-					rows.map((row) => [
-						row.userId,
-						{ supersededCount: row.supersededCount },
-					]),
-				),
-			);
+			setSelected(new Set(userIds));
 		} catch (error) {
 			toast.error(
 				error instanceof Error
@@ -661,11 +606,10 @@ export default function CertificatesPage() {
 								onValueChange={(value) => {
 									setKind(value as typeof kind);
 									setSelected(new Set());
-									setSelectionMeta({});
 									setOverrides({});
 									setCandidatePage(1);
 									setIssuedPage(1);
-									setAcknowledgeSupersede(false);
+									setAcknowledgeClosure(false);
 								}}
 							>
 								<SelectTrigger
@@ -695,11 +639,10 @@ export default function CertificatesPage() {
 								onValueChange={(value) => {
 									setScope(value as typeof scope);
 									setSelected(new Set());
-									setSelectionMeta({});
 									setOverrides({});
 									setCandidatePage(1);
 									setIssuedPage(1);
-									setAcknowledgeSupersede(false);
+									setAcknowledgeClosure(false);
 								}}
 							>
 								<SelectTrigger
@@ -758,7 +701,6 @@ export default function CertificatesPage() {
 								onChange={(value) => {
 									setActivityId(value ?? "");
 									setSelected(new Set());
-									setSelectionMeta({});
 									setOverrides({});
 									setCandidatePage(1);
 									setIssuedPage(1);
@@ -1013,28 +955,23 @@ export default function CertificatesPage() {
 										</Button>
 									</div>
 
-									{requiresSupersedeAcknowledgement ? (
+									{requiresClosureAcknowledgement ? (
 										<label className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
 											<input
 												type="checkbox"
 												className="mt-0.5"
-												checked={acknowledgeSupersede}
+												checked={acknowledgeClosure}
 												onChange={(event) =>
-													setAcknowledgeSupersede(
+													setAcknowledgeClosure(
 														event.target.checked,
 													)
 												}
 											/>
 											<span>
 												Emitir o total é definitivo: a
-												pessoa não pode mais receber os
+												pessoa não pode mais receber os{" "}
 												certificados por atividade nem o
-												de participação no evento, e{" "}
-												{supersedeCount} documento(s) já
-												emitido(s) passam a constar como
-												substituídos — continuam
-												consultáveis e apontam para o
-												novo certificado.
+												de participação no evento.
 											</span>
 										</label>
 									) : null}
@@ -1094,9 +1031,6 @@ export default function CertificatesPage() {
 																			event
 																				.target
 																				.checked,
-																			supersededByTotal(
-																				candidate,
-																			),
 																		)
 																	}
 																/>
@@ -1354,22 +1288,7 @@ export default function CertificatesPage() {
 																		</Button>
 																	) : null}
 																</div>
-																{scope ===
-																	"event" &&
-																supersededByTotal(
-																	candidate,
-																) > 0 ? (
-																	<p className="mt-1 text-xs text-amber-600">
-																		{supersededByTotal(
-																			candidate,
-																		)}{" "}
-																		documento(s)
-																		já
-																		emitido(s)
-																		será(ão)
-																		substituído(s).
-																	</p>
-																) : null}
+
 																{scope ===
 																	"activity" &&
 																candidate
