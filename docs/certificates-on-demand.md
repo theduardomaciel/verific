@@ -44,10 +44,13 @@ recalled from the first iteration's plan.
 `settings.issuance.mode: "organizer" | "on_demand"`, default `organizer`.
 
 - `organizer` — unchanged. The dashboard keeps the preview table and the issue button.
-- `on_demand` — the dashboard swaps "Emitir" for "Convidar participantes". The organizer sends an
-  invitation email; holders open `/certificados` and issue their own certificates, choosing between
-  the event-scope certificate (official total) and per-activity certificates. Reception appears as
-  its own unit when the holder has no other activity in scope.
+- `on_demand` — the dashboard keeps "Emitir" and adds "Convite". The organizer can still issue to
+  specific people (the same preview table, `origin: "organizer"`), which is what covers the cases
+  the invitation cannot: someone who asked for a review, an exception granted by hand. Beyond that,
+  holders open `/certificados` and issue their own certificates, choosing between the event-scope
+  certificate (official total) and per-activity certificates. Reception appears as its own unit when
+  the holder has no other activity in scope. `holderScopes` limits what the _holder_ sees; the
+  issuance table says so when the selected scope is hidden from them.
 
 Self-issue never accepts `workloadMinutes`, `holderName`, `roleLabel` or `activityTitle` from the
 client. Those stay organizer-only overrides; the holder flow recomputes everything server-side from
@@ -316,8 +319,10 @@ without `{userId}` the first row inserted would deduplicate the e-mail for every
 
 - `dashboard/settings/certificates/page.tsx` — `issuance.mode` radio, `reception.requiresActivity`
   switch, sealed-field lock states and the "N certificados emitidos" explanation, reopen dialog.
-- `dashboard/certificates/page.tsx` — "Emitir" hidden in `on_demand`; "Convidar participantes" with a
-  confirmation step showing eligible / already-issued / below-minimum counts; new "Solicitações" tab.
+- `dashboard/certificates/page.tsx` — "Emitir" available in both modes (in `on_demand` it is the
+  hand-issued path); "Convite" with a confirmation step showing eligible / already-issued /
+  below-minimum counts; new "Solicitações" tab. The Tipo/Escopo/Atividade card lives inside the tabs
+  that consume it. "Emitidos" marks documents the holder issued themselves.
 - `dashboard/certificates/requests.tsx` — request list, resolve/dismiss, link straight to the
   participant page and to the activity's attendance screen.
 

@@ -199,7 +199,9 @@ export default function CertificatesPage() {
 	const [issuedPage, setIssuedPage] = useState(1);
 	const [selectingAll, setSelectingAll] = useState(false);
 	const [acknowledgeClosure, setAcknowledgeClosure] = useState(false);
-	const [tab, setTab] = useState("issue");
+	// `null` até a primeira interação: a aba inicial depende do modo, que
+	// chega depois da configuração (`on_demand` abre no convite).
+	const [tab, setTab] = useState<string | null>(null);
 	// Só a contagem: a lista completa tem query própria, dentro da aba.
 	const openRequests = trpc.listCertificateRequests.useQuery(
 		{ projectId, status: "open", page: 1, pageSize: 1 },
@@ -231,9 +233,16 @@ export default function CertificatesPage() {
 	// Emissão sob demanda: a organização não emite, ela convida. Enquanto a
 	// configuração carrega, o fluxo de emissão continua sendo o padrão.
 	const onDemand = settings.data?.settings.issuance.mode === "on_demand";
-	// A aba escolhida não pode ser uma aba que não existe mais depois que a
-	// configuração chega (a "Emissão" some no modo sob demanda).
-	const activeTab = onDemand && tab === "issue" ? "invite" : tab;
+	// "Convite" só existe no modo sob demanda: se a configuração mudar por
+	// fora, a aba escolhida não pode ser uma que não está na tela.
+	const activeTab =
+		tab === null
+			? onDemand
+				? "invite"
+				: "issue"
+			: !onDemand && tab === "invite"
+				? "issue"
+				: tab;
 	const preview = trpc.getCertificateIssuancePreview.useQuery(
 		{
 			projectId,
@@ -246,9 +255,9 @@ export default function CertificatesPage() {
 			sort: candidateSort,
 		},
 		{
-			// No modo sob demanda a prévia de emissão não é usada: quem emite
-			// é o titular, e a aba é a de convite.
-			enabled: !onDemand && (scope !== "activity" || Boolean(activityId)),
+			// `on_demand` também emite daqui: a organização escolhe pessoas e
+			// documentos mesmo quando o titular pode emitir sozinho.
+			enabled: scope !== "activity" || Boolean(activityId),
 			refetchOnWindowFocus: false,
 			placeholderData: keepPreviousData,
 			// Trocar de aba/voltar não remonta o cálculo caro da prévia.
@@ -413,6 +422,12 @@ export default function CertificatesPage() {
 	);
 	const selectedEligible = selected.size;
 	const overlapPolicy = settings.data?.settings.overlapPolicy ?? "block";
+	// Escopo que o titular não vê: com `on_demand` só a organização emite
+	// daqui, e a tabela avisa isso em vez de deixar a dúvida.
+	const scopeHiddenFromHolder =
+		onDemand && settings.data
+			? !settings.data.settings.holderScopes[scope]
+			: false;
 	// Emitir o total fecha as outras opções para quem recebe: a organização
 	// confirma que sabe disso antes de gerar.
 	const requiresClosureAcknowledgement =
@@ -530,6 +545,129 @@ export default function CertificatesPage() {
 		});
 	}
 
+	// Filtros que dizem *o que* está sendo emitido ou listado. Ficam dentro
+	// das abas que os consomem: em Convite e Solicitações eles não filtram
+	// nada, e um seletor que não filtra é pior que nenhum.
+	const issuanceCard = (
+		<Card>
+			<CardContent className="flex flex-col gap-3">
+				<div className="grid gap-3 sm:grid-cols-3">
+					<div className="flex flex-col gap-1.5 text-sm">
+						<Label htmlFor="certificate-kind">Tipo</Label>
+						<Select
+							value={kind}
+							onValueChange={(value) => {
+								setKind(value as typeof kind);
+								setSelected(new Set());
+								setOverrides({});
+								setCandidatePage(1);
+								setIssuedPage(1);
+								setAcknowledgeClosure(false);
+							}}
+						>
+							<SelectTrigger
+								id="certificate-kind"
+								className="w-full"
+							>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{Object.entries(KIND_LABELS).map(
+									([value, label]) => (
+										<SelectItem key={value} value={value}>
+											{label}
+										</SelectItem>
+									),
+								)}
+							</SelectContent>
+						</Select>
+					</div>
+					<div className="flex flex-col gap-1.5 text-sm">
+						<div className="flex items-center gap-1.5">
+							<Label htmlFor="certificate-scope">Escopo</Label>
+							<InfoTip
+								text={SCOPE_DESCRIPTIONS[scope]}
+								label="O que este escopo cobre"
+							/>
+						</div>
+						<Select
+							value={scope}
+							onValueChange={(value) => {
+								setScope(value as typeof scope);
+								setSelected(new Set());
+								setOverrides({});
+								setCandidatePage(1);
+								setIssuedPage(1);
+								setAcknowledgeClosure(false);
+							}}
+						>
+							<SelectTrigger
+								id="certificate-scope"
+								className="w-full"
+							>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{Object.entries(SCOPE_LABELS).map(
+									([value, label]) => (
+										<SelectItem key={value} value={value}>
+											{label}
+										</SelectItem>
+									),
+								)}
+							</SelectContent>
+						</Select>
+					</div>
+					<div className="flex flex-col gap-1.5 text-sm">
+						<Label htmlFor="certificate-activity">Atividade</Label>
+						<Combobox
+							id="certificate-activity"
+							value={activityId}
+							disabled={
+								scope !== "activity" || activities.isPending
+							}
+							placeholder={
+								activities.isPending
+									? "Carregando…"
+									: "Selecione…"
+							}
+							searchMessage="Pesquisar atividade..."
+							emptyMessage="Nenhuma atividade encontrada."
+							items={[
+								{ label: "Selecione…", value: "" },
+								...(activities.data ?? []).map((activity) => ({
+									label: `${activity.name}${
+										kind === "participant" &&
+										!allowedActivityIds.includes(
+											activity.id,
+										)
+											? " (não habilitada)"
+											: ""
+									}`,
+									value: activity.id,
+								})),
+							]}
+							onChange={(value) => {
+								setActivityId(value ?? "");
+								setSelected(new Set());
+								setOverrides({});
+								setCandidatePage(1);
+								setIssuedPage(1);
+							}}
+						/>
+					</div>
+				</div>
+				{scopeHiddenFromHolder ? (
+					<p className="text-muted-foreground flex items-start gap-1.5 text-xs">
+						<TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+						Este escopo não aparece para o titular: ele só pode ser
+						emitido aqui, pela organização.
+					</p>
+				) : null}
+			</CardContent>
+		</Card>
+	);
+
 	return (
 		<div className="container-d py-container-v flex flex-col gap-6">
 			<div className="flex flex-wrap items-end justify-between gap-3">
@@ -597,150 +735,22 @@ export default function CertificatesPage() {
 				</div>
 			) : null}
 
-			<Card>
-				<CardContent>
-					<div className="grid gap-3 sm:grid-cols-3">
-						<div className="flex flex-col gap-1.5 text-sm">
-							<Label htmlFor="certificate-kind">Tipo</Label>
-							<Select
-								value={kind}
-								onValueChange={(value) => {
-									setKind(value as typeof kind);
-									setSelected(new Set());
-									setOverrides({});
-									setCandidatePage(1);
-									setIssuedPage(1);
-									setAcknowledgeClosure(false);
-								}}
-							>
-								<SelectTrigger
-									id="certificate-kind"
-									className="w-full"
-								>
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{Object.entries(KIND_LABELS).map(
-										([value, label]) => (
-											<SelectItem
-												key={value}
-												value={value}
-											>
-												{label}
-											</SelectItem>
-										),
-									)}
-								</SelectContent>
-							</Select>
-						</div>
-						<div className="flex flex-col gap-1.5 text-sm">
-							<div className="flex items-center gap-1.5">
-								<Label htmlFor="certificate-scope">
-									Escopo
-								</Label>
-								<InfoTip
-									text={SCOPE_DESCRIPTIONS[scope]}
-									label="O que este escopo cobre"
-								/>
-							</div>
-							<Select
-								value={scope}
-								onValueChange={(value) => {
-									setScope(value as typeof scope);
-									setSelected(new Set());
-									setOverrides({});
-									setCandidatePage(1);
-									setIssuedPage(1);
-									setAcknowledgeClosure(false);
-								}}
-							>
-								<SelectTrigger
-									id="certificate-scope"
-									className="w-full"
-								>
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{Object.entries(SCOPE_LABELS).map(
-										([value, label]) => (
-											<SelectItem
-												key={value}
-												value={value}
-											>
-												{label}
-											</SelectItem>
-										),
-									)}
-								</SelectContent>
-							</Select>
-						</div>
-						<div className="flex flex-col gap-1.5 text-sm">
-							<Label htmlFor="certificate-activity">
-								Atividade
-							</Label>
-							<Combobox
-								id="certificate-activity"
-								value={activityId}
-								disabled={
-									scope !== "activity" || activities.isPending
-								}
-								placeholder={
-									activities.isPending
-										? "Carregando…"
-										: "Selecione…"
-								}
-								searchMessage="Pesquisar atividade..."
-								emptyMessage="Nenhuma atividade encontrada."
-								items={[
-									{ label: "Selecione…", value: "" },
-									...(activities.data ?? []).map(
-										(activity) => ({
-											label: `${activity.name}${
-												kind === "participant" &&
-												!allowedActivityIds.includes(
-													activity.id,
-												)
-													? " (não habilitada)"
-													: ""
-											}`,
-											value: activity.id,
-										}),
-									),
-								]}
-								onChange={(value) => {
-									setActivityId(value ?? "");
-									setSelected(new Set());
-									setOverrides({});
-									setCandidatePage(1);
-									setIssuedPage(1);
-								}}
-							/>
-						</div>
-					</div>
-
-					{overlapPolicy === "allow" ? (
-						<Alert className="border-warning/30 bg-warning/5 [&>svg]:text-warning">
-							<TriangleAlert />
-							<AlertTitle>
-								Sobreposição liberada neste evento
-							</AlertTitle>
-							<AlertDescription>
-								O total do evento e as partes podem coexistir: a
-								mesma pessoa consegue baixar os dois documentos
-								e somar as cargas por conta própria. Só mantenha
-								assim se a instituição aceita documentos
-								sobrepostos.
-							</AlertDescription>
-						</Alert>
-					) : null}
-				</CardContent>
-			</Card>
+			{overlapPolicy === "allow" ? (
+				<Alert className="border-warning/30 bg-warning/5 [&>svg]:text-warning">
+					<TriangleAlert />
+					<AlertTitle>Sobreposição liberada neste evento</AlertTitle>
+					<AlertDescription>
+						O total do evento e as partes podem coexistir: a mesma
+						pessoa consegue baixar os dois documentos e somar as
+						cargas por conta própria. Só mantenha assim se a
+						instituição aceita documentos sobrepostos.
+					</AlertDescription>
+				</Alert>
+			) : null}
 
 			<Tabs value={activeTab} onValueChange={setTab} className="gap-4">
 				<TabsList>
-					{onDemand ? null : (
-						<TabsTrigger value="issue">Emissão</TabsTrigger>
-					)}
+					<TabsTrigger value="issue">Emissão</TabsTrigger>
 					{onDemand ? (
 						<TabsTrigger value="invite">Convite</TabsTrigger>
 					) : null}
@@ -771,7 +781,8 @@ export default function CertificatesPage() {
 					</TabsContent>
 				) : null}
 
-				<TabsContent value="issue">
+				<TabsContent value="issue" className="flex flex-col gap-4">
+					{issuanceCard}
 					<Card>
 						<CardContent className="flex flex-col gap-4">
 							<div className="flex flex-wrap items-end gap-3">
@@ -974,7 +985,7 @@ export default function CertificatesPage() {
 											/>
 											<span>
 												Emitir o total é definitivo: a
-												pessoa não pode mais receber os{" "}
+												pessoa não pode mais receber os
 												certificados por atividade nem o
 												de participação no evento.
 											</span>
@@ -1366,7 +1377,8 @@ export default function CertificatesPage() {
 					<CertificateRequestsList projectId={projectId} />
 				</TabsContent>
 
-				<TabsContent value="issued">
+				<TabsContent value="issued" className="flex flex-col gap-4">
+					{issuanceCard}
 					<Card className="overflow-hidden py-0">
 						<CardContent className="p-0">
 							{issued.isPending ? (
@@ -1420,6 +1432,13 @@ export default function CertificatesPage() {
 																	.holderName
 															}
 														</span>
+														{certificate.origin ===
+														"self" ? (
+															<span className="text-muted-foreground block text-xs font-normal">
+																emitido pelo
+																titular
+															</span>
+														) : null}
 													</TableCell>
 													<TableCell className="max-w-64">
 														<span
