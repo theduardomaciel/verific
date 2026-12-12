@@ -192,9 +192,8 @@ export const certificateSettingsSchema = z
 		 * prévia usa o escopo que a organização escolher.
 		 *
 		 * Fica fora do selo de propósito. Esconder um documento não cria
-		 * horas: quando o escopo volta a ficar disponível, a emissão do
-		 * total continua substituindo as partes e a política de
-		 * sobreposição continua valendo.
+		 * horas: quando o escopo volta a ficar disponível, a política de
+		 * sobreposição sobre o mesmo tipo continua valendo.
 		 */
 		holderScopes: z
 			.object({
@@ -218,13 +217,13 @@ export const certificateSettingsSchema = z
 		monitorMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
 		perActivityParticipantActivityIds: z.array(z.uuid()).default([]),
 		/**
-		 * block (padrão) = a mesma pessoa não pode ter os dois (por tipo):
-		 * emitir o geral substitui os certificados por atividade e a emissão
-		 * por atividade fica bloqueada para quem já tem o geral. Evita que a
-		 * pessoa some as cargas de PDFs sobrepostos por conta própria.
-		 * allow = certificado geral e por atividade podem coexistir; o geral
-		 * é o total oficial e o por atividade é uma parte dele. Opt-in
-		 * explícito, para instituições que aceitam documentos sobrepostos.
+		 * block (padrão) = a mesma pessoa não pode ter o total e as partes
+		 * (por tipo): ter o total bloqueia os documentos por atividade e o de
+		 * participação no evento, e ter qualquer um deles bloqueia o total.
+		 * Evita que a pessoa some as cargas de PDFs sobrepostos por conta
+		 * própria. allow = o total e as partes podem coexistir; o total é o
+		 * documento oficial e os demais são partes dele. Opt-in explícito,
+		 * para instituições que aceitam documentos sobrepostos.
 		 */
 		overlapPolicy: z.enum(["allow", "block"]).default("block"),
 		/** Edição do nome por evento pelos participantes (antes do arquivo). */

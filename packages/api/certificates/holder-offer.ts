@@ -1,13 +1,9 @@
-import {
-	parseCertificateSettings,
-	type CertificateSettings,
-} from "@verific/drizzle/certificate-settings";
+import { parseCertificateSettings } from "@verific/drizzle/certificate-settings";
 import { CERTIFICATE_RECEPTION_TITLE } from "@verific/drizzle/certificate-template";
 
 import {
 	buildCertificateCandidates,
 	loadCertificateCandidateContext,
-	supersededCertificateCount,
 	type CertificateCandidate,
 	type CertificateCandidateContext,
 	type CertificateKind,
@@ -50,11 +46,6 @@ export interface HolderCertificateOption {
 	eligible: boolean;
 	/** Por que não dá para emitir (já emitido, piso de participação, mínimo...). */
 	reason: string | null;
-	/**
-	 * Documentos deste evento que a emissão marca como substituídos. Só o total
-	 * substitui: ele cobre o que as partes cobriam.
-	 */
-	supersedes: number;
 	/**
 	 * `true` quando emitir esta opção fecha as outras do mesmo tipo (o total do
 	 * evento, com a sobreposição restrita): depois dele, os certificados por
@@ -110,10 +101,7 @@ function optionLabel(candidate: CertificateCandidate): {
 	return { label: KIND_LABELS[candidate.kind], activityTitle: null };
 }
 
-function toOption(
-	candidate: CertificateCandidate,
-	overlapPolicy: CertificateSettings["overlapPolicy"],
-): HolderCertificateOption {
+function toOption(candidate: CertificateCandidate): HolderCertificateOption {
 	const { label, activityTitle } = optionLabel(candidate);
 	return {
 		kind: candidate.kind,
@@ -124,11 +112,6 @@ function toOption(
 		workloadMinutes: candidate.workloadMinutes,
 		eligible: candidate.eligible,
 		reason: candidate.reason,
-		// Só o total substitui alguma coisa: ele cobre as horas das partes.
-		supersedes:
-			candidate.scope === "event"
-				? supersededCertificateCount(candidate.overlap, overlapPolicy)
-				: 0,
 		// Preenchido depois de montar a lista: depende das outras opções.
 		closesOtherOptions: false,
 	};
@@ -196,8 +179,7 @@ export async function buildHolderCertificateOffer(
 
 	const options: HolderCertificateOption[] = [];
 	const push = (candidate: CertificateCandidate | null) => {
-		if (candidate)
-			options.push(toOption(candidate, settings.overlapPolicy));
+		if (candidate) options.push(toOption(candidate));
 	};
 
 	// Os agregados vêm primeiro porque é deles que saem as atividades de

@@ -63,19 +63,36 @@ export interface CertificateCandidateOverlap {
 }
 
 /**
- * Quantos documentos ativos de uma pessoa o total do evento substitui ao ser
- * emitido: os por atividade e o de participação no evento, do mesmo tipo. Com a
- * sobreposição liberada (`allow`), nada é substituído.
+ * Documentos que cobrem uma parte do evento: os por atividade e o de
+ * participação. Nenhum deles convive com o total no modo restrito.
  */
-export function supersededCertificateCount(
+export function hasPartialCertificate(
 	overlap: CertificateCandidateOverlap,
-	overlapPolicy: CertificateSettings["overlapPolicy"],
-): number {
-	if (overlapPolicy !== "block") return 0;
+): boolean {
 	return (
-		overlap.activityCertificateIds.length +
-		(overlap.hasReceptionCertificate ? 1 : 0)
+		overlap.activityCertificateIds.length > 0 ||
+		overlap.hasReceptionCertificate
 	);
+}
+
+/**
+ * Modo restrito: um documento ativo por pessoa e tipo. O total fecha as partes
+ * e ter uma parte fecha o total — em nenhuma ordem a pessoa acumula dois
+ * documentos que somam as mesmas horas. Devolve o motivo, para a mesma frase
+ * valer na prévia, no cartão do titular e na recusa do servidor.
+ */
+export function exclusivityReason(
+	overlap: CertificateCandidateOverlap,
+	scope: CertificateScope,
+	overlapPolicy: "allow" | "block",
+): string | null {
+	if (overlapPolicy !== "block") return null;
+	if (scope === "event") {
+		return hasPartialCertificate(overlap)
+			? "Já possui outro documento deste evento."
+			: null;
+	}
+	return overlap.hasEventCertificate ? "Já possui o total do evento." : null;
 }
 
 export interface CertificateCandidate {
@@ -469,8 +486,12 @@ export async function buildCertificateCandidates(
 		};
 	};
 
-	const blockedByOverlap = (overlap: CertificateCandidateOverlap) =>
-		settings.overlapPolicy === "block" && overlap.hasEventCertificate;
+	// Modo restrito aplicado ao evento: a regra vive em `exclusivityReason`,
+	// para prévia e servidor recusarem com a mesma frase.
+	const exclusivity = (
+		overlap: CertificateCandidateOverlap,
+		scope: CertificateScope,
+	) => exclusivityReason(overlap, scope, settings.overlapPolicy);
 
 	// Certificado ativo do mesmo tipo/escopo/atividade: a unicidade do banco
 	// já impede duplicar, então a prévia precisa marcar como inelegível em vez
@@ -581,7 +602,7 @@ export async function buildCertificateCandidates(
 				0,
 			);
 			const overlap = overlapFor(row.userId, "participant", null);
-			const blocked = blockedByOverlap(overlap);
+			const blocked = exclusivity(overlap, "reception");
 			const alreadyIssued = alreadyIssuedFor(overlap, "reception");
 			return {
 				userId: row.userId,
@@ -596,13 +617,12 @@ export async function buildCertificateCandidates(
 				eligible: minutes > 0 && !blocked && !alreadyIssued,
 				reason: alreadyIssued
 					? "Já possui este certificado."
-					: blocked
-						? "Já possui o total do evento."
-						: minutes > 0
+					: (blocked ??
+						(minutes > 0
 							? null
 							: workload.receptionNeedsActivity
 								? "As horas de participação só contam para quem assistiu a alguma atividade."
-								: "Sem horas de participação.",
+								: "Sem horas de participação.")),
 				// Uma linha só, com as datas do evento: é o que o PDF imprime
 				// em `{{activities}}` e no breakdown.
 				activities:
@@ -656,7 +676,7 @@ export async function buildCertificateCandidates(
 						"participant",
 						selectedActivity!.id,
 					);
-					const blocked = blockedByOverlap(overlap);
+					const blocked = exclusivity(overlap, "activity");
 					const alreadyIssued = alreadyIssuedFor(overlap, "activity");
 					return {
 						userId: row.userId,
@@ -671,9 +691,7 @@ export async function buildCertificateCandidates(
 						eligible: !blocked && !alreadyIssued,
 						reason: alreadyIssued
 							? "Já possui este certificado."
-							: blocked
-								? "Já possui o total do evento."
-								: null,
+							: blocked,
 						activities: [candidateActivity(selectedActivity!)],
 						reception: [],
 						notCountedActivities: [],
@@ -699,6 +717,7 @@ export async function buildCertificateCandidates(
 			// participação, quem só passou no credenciamento chega aqui sem carga.
 			const hasWorkload = workload.totalMinutes > 0;
 			const overlap = overlapFor(row.userId, "participant", null);
+			const blocked = exclusivity(overlap, "event");
 			const alreadyIssued = alreadyIssuedFor(overlap, "event");
 			return {
 				userId: row.userId,
@@ -710,16 +729,18 @@ export async function buildCertificateCandidates(
 				activityTitle: null,
 				roleLabel: "participante",
 				workloadMinutes: workload.totalMinutes,
-				eligible: hasWorkload && minimumMet && !alreadyIssued,
+				eligible:
+					hasWorkload && minimumMet && !alreadyIssued && !blocked,
 				reason: alreadyIssued
 					? "Já possui este certificado."
-					: !hasWorkload
-						? workload.receptionNeedsActivity
-							? "As horas de participação só contam para quem assistiu a alguma atividade."
-							: "Sem carga horária registrada."
-						: minimumMet
-							? null
-							: "Carga horária mínima não atingida.",
+					: (blocked ??
+						(!hasWorkload
+							? workload.receptionNeedsActivity
+								? "As horas de participação só contam para quem assistiu a alguma atividade."
+								: "Sem carga horária registrada."
+							: minimumMet
+								? null
+								: "Carga horária mínima não atingida.")),
 				activities: workload.activities.flatMap((item) => {
 					const act = activityById.get(item.activityId);
 					return act ? [candidateActivity(act)] : [];
@@ -765,8 +786,7 @@ export async function buildCertificateCandidates(
 					"monitor",
 					certificateActivityId,
 				);
-				const blocked =
-					input.scope === "activity" && blockedByOverlap(overlap);
+				const blocked = exclusivity(overlap, input.scope);
 				const alreadyIssued = alreadyIssuedFor(overlap, input.scope);
 				return [
 					{
@@ -788,9 +808,7 @@ export async function buildCertificateCandidates(
 						eligible: !blocked && !alreadyIssued,
 						reason: alreadyIssued
 							? "Já possui este certificado."
-							: blocked
-								? "Já possui o total do evento."
-								: null,
+							: blocked,
 						activities: acts.map(candidateActivity),
 						reception: [],
 						notCountedActivities: [],
@@ -831,8 +849,7 @@ export async function buildCertificateCandidates(
 				"speaker",
 				certificateActivityId,
 			);
-			const blocked =
-				input.scope === "activity" && blockedByOverlap(overlap);
+			const blocked = exclusivity(overlap, input.scope);
 			const alreadyIssued = alreadyIssuedFor(overlap, input.scope);
 			return [
 				{
@@ -859,9 +876,7 @@ export async function buildCertificateCandidates(
 					eligible: !blocked && !alreadyIssued,
 					reason: alreadyIssued
 						? "Já possui este certificado."
-						: blocked
-							? "Já possui o total do evento."
-							: null,
+						: blocked,
 					activities: acts.map(candidateActivity),
 					reception: [],
 					notCountedActivities: [],

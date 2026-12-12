@@ -47,8 +47,6 @@ type Option = {
 	workloadMinutes: number;
 	eligible: boolean;
 	reason: string | null;
-	/** Documentos que a emissão marca como substituídos (só o total substitui). */
-	supersedes: number;
 	/** Emitir esta opção fecha as outras do mesmo tipo (total do evento). */
 	closesOtherOptions: boolean;
 };
@@ -150,7 +148,7 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 		{ refetchOnWindowFocus: false, retry: false },
 	);
 	const [selected, setSelected] = useState<string | null>(null);
-	const [ackSupersede, setAckSupersede] = useState(false);
+	const [ackClosure, setAckClosure] = useState(false);
 	const [confirmOpen, setConfirmOpen] = useState(false);
 	const [issued, setIssued] = useState<{ id: string; code: string } | null>(
 		null,
@@ -225,7 +223,6 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 	// Emitir o total fecha as partes: a confirmação é obrigatória, com ou sem
 	// documento já emitido, porque a decisão não tem volta.
 	const closesOthers = Boolean(chosen?.closesOtherOptions);
-	const requiresAck = closesOthers || (chosen?.supersedes ?? 0) > 0;
 	function emit() {
 		if (!chosen) return;
 		setConfirmOpen(true);
@@ -275,7 +272,7 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 						value={selected ?? ""}
 						onValueChange={(value) => {
 							setSelected(value);
-							setAckSupersede(false);
+							setAckClosure(false);
 						}}
 						className="flex flex-col gap-3"
 					>
@@ -301,56 +298,41 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 										bordered={false}
 									/>
 								))}
-								{chosen !== null &&
-								chosen.scope === "event" &&
-								requiresAck ? (
+								{closesOthers ? (
 									<div className="border-warning/30 bg-warning/5 flex flex-col gap-2 rounded-md border p-3 text-sm">
 										<p className="font-medium">
-											{closesOthers
-												? "Este é o último certificado que você vai poder emitir neste evento"
-												: "Isso substitui documentos já emitidos"}
+											Este é o último certificado que você
+											vai poder emitir neste evento
 										</p>
-										{closesOthers ? (
-											<p>
-												O total do evento cobre tudo,
-												então o evento não emite mais de
-												um documento por pessoa: depois
-												de emitir este, você{" "}
-												<strong>
-													não vai conseguir emitir os
-													certificados por atividade
-													nem o de participação no
-													evento
-												</strong>
-												. É uma decisão sem volta —
-												confira a carga e o nome antes.
-											</p>
-										) : null}
-										{chosen.supersedes > 0 ? (
-											<p>
-												{chosen.supersedes} documento(s)
-												seu(s) deste evento já
-												emitido(s) passam a constar como
-												substituídos: continuam
-												consultáveis na verificação
-												pública, apontando para este.
-											</p>
-										) : null}
+										<p>
+											O total do evento cobre tudo, então
+											o evento não emite mais de um
+											documento por pessoa: depois de
+											emitir este, você{" "}
+											<strong>
+												não vai conseguir emitir os
+												certificados por atividade nem o
+												de participação no evento
+											</strong>
+											. É uma decisão sem volta — confira
+											a carga e o nome antes.
+										</p>
 										<label className="flex items-start gap-2">
 											<input
 												type="checkbox"
 												className="mt-0.5"
-												checked={ackSupersede}
+												checked={ackClosure}
 												onChange={(event) =>
-													setAckSupersede(
+													setAckClosure(
 														event.target.checked,
 													)
 												}
 											/>
 											<span>
-												{closesOthers
-													? "Entendo que, ao emitir o total do evento, não poderei emitir os outros certificados deste evento."
-													: "Entendo que os documentos anteriores serão marcados como substituídos."}
+												Entendo que, ao emitir o total
+												do evento, não poderei emitir os
+												outros certificados deste
+												evento.
 											</span>
 										</label>
 									</div>
@@ -430,7 +412,7 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 							!chosen ||
 							!chosen.eligible ||
 							issue.isPending ||
-							(requiresAck && !ackSupersede)
+							(closesOthers && !ackClosure)
 						}
 						onClick={emit}
 					>

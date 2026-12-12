@@ -78,7 +78,6 @@ function offer(over: Record<string, unknown> = {}) {
 				workloadMinutes: 150,
 				eligible: true,
 				reason: null,
-				supersedes: 0,
 				closesOtherOptions: false,
 			},
 			{
@@ -90,7 +89,6 @@ function offer(over: Record<string, unknown> = {}) {
 				workloadMinutes: 30,
 				eligible: false,
 				reason: "Já possui este certificado.",
-				supersedes: 0,
 				closesOtherOptions: false,
 			},
 		],
@@ -187,7 +185,6 @@ describe("IssueCertificateCard", () => {
 					workloadMinutes: 150,
 					eligible: true,
 					reason: null,
-					supersedes: 2,
 					closesOtherOptions: true,
 				},
 			],
