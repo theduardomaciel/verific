@@ -139,6 +139,36 @@ describe("validateAnswers", () => {
 		).toBe(true);
 	});
 
+	it("rejects invalid CPF answers", () => {
+		const cpf = {
+			key: "cpf",
+			label: "CPF",
+			type: "cpf",
+			required: true,
+			isVisible: true,
+			isActive: true,
+		} satisfies FormFieldForValidation;
+
+		// Máscara não atrapalha: os dígitos são extraídos antes da conferência.
+		expect(validateAnswers([cpf], { cpf: "12345678909" }).success).toBe(
+			true,
+		);
+		expect(validateAnswers([cpf], { cpf: "123.456.789-09" }).success).toBe(
+			true,
+		);
+		expect(validateAnswers([cpf], { cpf: "12345678900" }).success).toBe(
+			false,
+		);
+		// Passa nos dígitos verificadores, mas não é um CPF.
+		expect(validateAnswers([cpf], { cpf: "11111111111" }).success).toBe(
+			false,
+		);
+		// Obrigatório: vazio é "Obrigatório", não "CPF inválido".
+		expect(validateAnswers([cpf], { cpf: "" }).errors?.cpf).toEqual([
+			"Obrigatório",
+		]);
+	});
+
 	it("rejects unknown options when allowOther is off", () => {
 		const single = {
 			key: "color",
@@ -211,6 +241,10 @@ describe("formatAnswerValue", () => {
 		expect(formatAnswerValue("checkbox", true)).toBe("Sim");
 		expect(formatAnswerValue("checkbox", false)).toBe("Não");
 		expect(formatAnswerValue("date", "2026-04-12")).toBe("2026-04-12");
+	});
+
+	it("masks CPF answers for display", () => {
+		expect(formatAnswerValue("cpf", "12345678909")).toBe("123.456.789-09");
 	});
 
 	it("returns an empty string for empty values", () => {

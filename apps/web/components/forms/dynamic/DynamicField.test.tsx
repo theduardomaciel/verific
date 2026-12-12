@@ -330,6 +330,7 @@ describe("DynamicField acessibilidade", () => {
 		{ type: "date", key: "nascimento", label: "Nascimento" },
 		{ type: "email", key: "email", label: "E-mail" },
 		{ type: "phone", key: "telefone", label: "Telefone" },
+		{ type: "cpf", key: "cpf", label: "CPF" },
 	];
 
 	it.each(singleCases)(
