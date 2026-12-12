@@ -4,6 +4,8 @@ import { type FormEvent, useState } from "react";
 
 import { toast } from "sonner";
 
+import { isValidCpf } from "@verific/api/cpf";
+
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -13,7 +15,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { CpfInput, Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 import { trpc } from "@/lib/trpc/react";
@@ -88,9 +90,21 @@ function SignatureRequestForm({
 	const [signerRole, setSignerRole] = useState("");
 	const [signerCpf, setSignerCpf] = useState("");
 
+	// O CPF é opcional, mas meio CPF não é CPF: sem esta conferência o servidor
+	// recusaria o convite inteiro com uma mensagem que não aponta o campo.
+	const cpfError =
+		signerCpf.length === 0
+			? null
+			: signerCpf.length !== 11
+				? "Informe os 11 dígitos do CPF."
+				: isValidCpf(signerCpf)
+					? null
+					: "CPF inválido.";
+
 	const canSubmit =
 		signerName.trim().length >= 2 &&
 		/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(signerEmail.trim()) &&
+		cpfError === null &&
 		!pending;
 
 	function submit(event: FormEvent) {
@@ -101,7 +115,7 @@ function SignatureRequestForm({
 			signerEmail: signerEmail.trim(),
 			signerTitle: signerTitle.trim() || undefined,
 			signerRole: signerRole.trim() || undefined,
-			signerCpf: signerCpf.replace(/\D/g, "") || undefined,
+			signerCpf: signerCpf || undefined,
 		});
 	}
 
@@ -168,18 +182,22 @@ function SignatureRequestForm({
 
 			<div className="flex flex-col gap-1.5">
 				<Label htmlFor="signer-cpf">CPF (opcional)</Label>
-				<Input
+				<CpfInput
 					id="signer-cpf"
-					inputMode="numeric"
 					value={signerCpf}
-					placeholder="000.000.000-00"
 					disabled={pending}
-					onChange={(event) => setSignerCpf(event.target.value)}
+					aria-invalid={cpfError !== null}
+					onChange={setSignerCpf}
 				/>
-				<p className="text-muted-foreground text-xs">
-					Com o CPF, o convite mostra os últimos dígitos para a pessoa
-					confirmar que o pedido é dela. Sem ele, a conferência fica
-					no e-mail.
+				<p
+					className={
+						cpfError
+							? "text-destructive text-xs"
+							: "text-muted-foreground text-xs"
+					}
+				>
+					{cpfError ??
+						"Com o CPF, o convite mostra os últimos dígitos para a pessoa confirmar que o pedido é dela. Sem ele, a conferência fica no e-mail."}
 				</p>
 			</div>
 
