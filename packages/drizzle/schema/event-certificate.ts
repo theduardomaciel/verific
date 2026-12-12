@@ -86,6 +86,20 @@ export const eventCertificate = pgTable(
 		}),
 		pdfKey: text("pdf_key"),
 		pdfRenderedAt: instant("pdf_rendered_at"),
+		/**
+		 * Selo digital do PDF. Depois que `sealed_at` existe, os bytes estão
+		 * congelados: `pdf_key` nunca é reescrito. `pdf_sha256` é o que a
+		 * verificação pública recalcula e o que o termo de assinaturas
+		 * compromete. `seal_kind` guarda o nível que de fato foi obtido
+		 * (`B-B`, `B-T`, `B-LT`) — a página nunca promete mais do que isso.
+		 */
+		pdfSha256: text("pdf_sha256"),
+		sealedAt: instant("sealed_at"),
+		sealKind: text("seal_kind"),
+		sealWarnings: jsonb("seal_warnings")
+			.$type<Array<{ code: string; message: string }>>()
+			.notNull()
+			.default([]),
 		createdAt: instant("created_at").defaultNow().notNull(),
 		updatedAt: instant("updated_at")
 			.defaultNow()

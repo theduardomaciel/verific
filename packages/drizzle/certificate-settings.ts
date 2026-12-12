@@ -76,6 +76,22 @@ export const certificateSettingsSchema = z
 				mode: z.enum(["organizer", "on_demand"]).default("organizer"),
 			})
 			.default({ mode: "organizer" }),
+		/**
+		 * Assinaturas no certificado.
+		 *
+		 * `none` — o evento não coleta assinatura por link; a biblioteca continua
+		 * aceitando PNG enviado pela organização.
+		 * `collect` — o organizador pode convidar signatários, mas emitir não
+		 * espera: um convite pendente não trava o evento.
+		 * `required` — emitir exige que todo convite vivo esteja assinado; é o
+		 * portão que impede publicar um certificado sem as assinaturas que ele
+		 * promete imprimir.
+		 */
+		signaturePolicy: z
+			.object({
+				mode: z.enum(["none", "collect", "required"]).default("none"),
+			})
+			.default({ mode: "none" }),
 		issuer: z
 			.object({
 				institution: z.string().trim().max(240).default(""),
@@ -278,6 +294,7 @@ export const certificateSettingsSchema = z
 	.default({
 		version: 1,
 		issuance: { mode: "organizer" },
+		signaturePolicy: { mode: "none" },
 		issuer: {
 			institution: "",
 			institutionArticle: "O",
