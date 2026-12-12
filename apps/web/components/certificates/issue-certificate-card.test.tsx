@@ -78,6 +78,8 @@ function offer(over: Record<string, unknown> = {}) {
 				workloadMinutes: 150,
 				eligible: true,
 				reason: null,
+				supersedes: 0,
+				closesOtherOptions: false,
 			},
 			{
 				kind: "participant",
@@ -88,6 +90,8 @@ function offer(over: Record<string, unknown> = {}) {
 				workloadMinutes: 30,
 				eligible: false,
 				reason: "Já possui este certificado.",
+				supersedes: 0,
+				closesOtherOptions: false,
 			},
 		],
 		totalMinutes: 150,
@@ -156,6 +160,54 @@ describe("IssueCertificateCard", () => {
 
 		expect(screen.getByText("Confira seus dados")).toBeTruthy();
 		expect(issue).not.toHaveBeenCalled();
+	});
+
+	it("separa o documento oficial das partes", () => {
+		state.offer = offer();
+		render(<IssueCertificateCard projectId="p1" />);
+
+		expect(screen.getByText("Documento oficial")).toBeTruthy();
+		expect(screen.getByText("Cobre o evento inteiro")).toBeTruthy();
+		expect(screen.getByText("Partes do evento")).toBeTruthy();
+	});
+
+	/**
+	 * Emitir o total fecha as outras opções: a confirmação explícita é o que
+	 * evita perder os certificados por atividade sem perceber.
+	 */
+	it("só libera a emissão do total depois da confirmação", () => {
+		state.offer = offer({
+			options: [
+				{
+					kind: "participant",
+					scope: "event",
+					activityId: null,
+					activityTitle: null,
+					label: "Total do evento",
+					workloadMinutes: 150,
+					eligible: true,
+					reason: null,
+					supersedes: 2,
+					closesOtherOptions: true,
+				},
+			],
+		});
+		render(<IssueCertificateCard projectId="p1" />);
+
+		fireEvent.click(
+			screen.getByLabelText(/Total do evento/, { selector: "button" }),
+		);
+		const submit = screen.getByRole<HTMLButtonElement>("button", {
+			name: "Conferir dados e emitir",
+		});
+		expect(submit.disabled).toBe(true);
+
+		fireEvent.click(
+			screen.getByLabelText(
+				/Entendo que, ao emitir o total do evento, não poderei emitir/,
+			),
+		);
+		expect(submit.disabled).toBe(false);
 	});
 
 	it("explica a carga mínima que falta", () => {
