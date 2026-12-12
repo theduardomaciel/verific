@@ -1,0 +1,114 @@
+"use client";
+
+import { QRCodeSVG } from "qrcode.react";
+
+import { Button } from "@/components/ui/button";
+
+import { trpc } from "@/lib/trpc/react";
+
+/**
+ * QR de passagem para o celular.
+ *
+ * O que vai no QR é um **código de sessão** de 120 s e uso único, não o link de
+ * assinatura. A diferença importa: um print da tela com o link dentro seria uma
+ * credencial transferível, e o convite é intransferível por desenho. Assim, quem
+ * fotografar a tela pode até reivindicar a passagem, mas continua precisando do
+ * código enviado para a caixa de e-mail do signatário.
+ *
+ * O `deviceSecret` fica só na memória desta aba e não aparece no QR: é ele que
+ * autoriza o polling, então quem vê o código não acompanha a sessão.
+ */
+
+export interface HandoffQrProps {
+	code: string;
+	handoffId: string;
+	deviceSecret: string;
+	/** Em milissegundos, para o texto de validade. */
+	ttlSeconds: number;
+	onRestart: () => void;
+}
+
+export function SignatureHandoffQr({
+	code,
+	handoffId,
+	deviceSecret,
+	ttlSeconds,
+	onRestart,
+}: HandoffQrProps) {
+	const poll = trpc.pollSignatureHandoff.useQuery(
+		{ handoffId, deviceSecret },
+		{
+			// O computador só descobre que o celular pegou a sessão por polling.
+			refetchInterval: (query) =>
+				query.state.data?.status === "pending" ? 2000 : false,
+			refetchOnWindowFocus: false,
+		},
+	);
+
+	const status = poll.data?.status ?? "pending";
+	const url =
+		typeof window === "undefined"
+			? ""
+			: `${window.location.origin}/assinar/h/${code}`;
+
+	if (status === "claimed") {
+		return (
+			<div className="rounded-md border p-4">
+				<p className="text-sm font-medium">Sessão transferida</p>
+				<p className="text-muted-foreground text-sm">
+					Continue no celular: falta confirmar o código enviado por
+					e-mail e assinar. Esta aba já pode ser fechada.
+				</p>
+			</div>
+		);
+	}
+
+	if (status === "consumed") {
+		return (
+			<div className="rounded-md border p-4">
+				<p className="text-sm font-medium">Assinado no celular</p>
+				<p className="text-muted-foreground text-sm">
+					A assinatura foi registrada naquele aparelho.
+				</p>
+			</div>
+		);
+	}
+
+	if (status === "expired") {
+		return (
+			<div className="flex flex-col gap-3 rounded-md border p-4">
+				<p className="text-sm font-medium">O código expirou</p>
+				<p className="text-muted-foreground text-sm">
+					Ele vale por {ttlSeconds} segundos. Gere outro para
+					continuar no celular.
+				</p>
+				<Button type="button" variant="outline" onClick={onRestart}>
+					Gerar novo QR code
+				</Button>
+			</div>
+		);
+	}
+
+	return (
+		<div className="flex flex-col items-center gap-3 rounded-md border p-4">
+			{url ? (
+				<QRCodeSVG
+					className="rounded-sm bg-white p-3"
+					value={url}
+					width={200}
+					height={200}
+				/>
+			) : null}
+			<p className="text-muted-foreground text-center text-xs">
+				Aponte a câmera do celular. O código vale por {ttlSeconds}{" "}
+				segundos e só pode ser usado uma vez.
+			</p>
+			<code className="bg-muted rounded px-2 py-1 font-mono text-sm tracking-widest">
+				{code}
+			</code>
+			<Button type="button" size="sm" variant="ghost" onClick={onRestart}>
+				Gerar outro
+			</Button>
+		</div>
+	);
+}

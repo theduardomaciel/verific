@@ -57,8 +57,6 @@ export {
 
 export * from "./cache-tags";
 
-export { clientRequestMeta } from "./lib/request-meta";
-
 export * from "./notifications";
 export * from "./scheduler";
 

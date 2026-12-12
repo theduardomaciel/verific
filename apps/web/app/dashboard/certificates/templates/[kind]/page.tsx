@@ -495,6 +495,12 @@ function TemplateForm({
 			showCode: type === "verification" ? true : undefined,
 			qrSizeMm: type === "verification" ? 15 : undefined,
 			qrCorner: "bottom-right",
+			// Só o bloco `signature` imprime a linha de autenticação; nos outros
+			// tipos os campos existem porque o elemento é um objeto só.
+			showSignerName: true,
+			showSignerTitle: true,
+			showSignerTimestamp: type === "signature",
+			showSignerEvidence: type === "signature",
 		};
 		if (type === "verification") {
 			base.x = 0.7;
@@ -550,6 +556,10 @@ function TemplateForm({
 				imageUrl: signature.imageUrl,
 				signatureId: signature.id,
 				qrCorner: "bottom-right",
+				showSignerName: true,
+				showSignerTitle: true,
+				showSignerTimestamp: false,
+				showSignerEvidence: false,
 			});
 		});
 		selection.set([id]);

@@ -79,6 +79,7 @@
 		"recharts": "^2.15.2",
 		"remark-gfm": "^4.0.1",
 		"server-only": "^0.0.1",
+		"signature_pad": "^5.1.9",
 		"sonner": "^2.0.7",
 		"superjson": "^2.2.2",
 		"tailwind-merge": "^3.3.1",
