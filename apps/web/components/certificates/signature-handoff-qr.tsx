@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+
 import { QRCodeSVG } from "qrcode.react";
 
 import { Button } from "@/components/ui/button";
@@ -26,6 +28,13 @@ export interface HandoffQrProps {
 	/** Em milissegundos, para o texto de validade. */
 	ttlSeconds: number;
 	onRestart: () => void;
+	/**
+	 * Avisa a página que a sessão passou a estar no celular. Enquanto isso for
+	 * verdade, o outro aparelho não pode pedir código: o pedido sobrescreve o
+	 * código que o celular está digitando, e confirmar aqui fixa a impressão
+	 * digital deste aparelho, derrubando a assinatura do celular.
+	 */
+	onClaimedChange?: (claimed: boolean) => void;
 }
 
 export function SignatureHandoffQr({
@@ -34,6 +43,7 @@ export function SignatureHandoffQr({
 	deviceSecret,
 	ttlSeconds,
 	onRestart,
+	onClaimedChange,
 }: HandoffQrProps) {
 	const poll = trpc.pollSignatureHandoff.useQuery(
 		{ handoffId, deviceSecret },
@@ -46,6 +56,11 @@ export function SignatureHandoffQr({
 	);
 
 	const status = poll.data?.status ?? "pending";
+
+	useEffect(() => {
+		onClaimedChange?.(status === "claimed");
+	}, [status, onClaimedChange]);
+
 	const url =
 		typeof window === "undefined"
 			? ""

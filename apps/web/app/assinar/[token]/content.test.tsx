@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SigningContent } from "./content";
 
 afterEach(cleanup);
+
+const handoff = vi.hoisted(() => ({
+	status: "pending" as "pending" | "claimed" | "consumed" | "expired",
+}));
 
 const view = vi.hoisted(() => ({
 	current: {
@@ -45,7 +49,18 @@ vi.mock("@/lib/trpc/react", () => ({
 			useMutation: () => ({ mutate: vi.fn(), isPending: false }),
 		},
 		createSignatureHandoff: {
-			useMutation: () => ({ mutate: vi.fn(), isPending: false }),
+			useMutation: (options: Record<string, unknown>) => ({
+				mutate: () =>
+					(options.onSuccess as (value: unknown) => void)?.({
+						code: "123456",
+						handoffId: "handoff-1",
+						deviceSecret: "segredo-do-aparelho",
+					}),
+				isPending: false,
+			}),
+		},
+		pollSignatureHandoff: {
+			useQuery: () => ({ data: { status: handoff.status } }),
 		},
 		submitSignature: {
 			useMutation: () => ({ mutate: vi.fn(), isPending: false }),
@@ -67,6 +82,10 @@ vi.mock("@/components/certificates/signature-pad", () => ({
  * instrução e o mesmo botão apareciam duas vezes na mesma rolagem.
  */
 describe("SigningContent", () => {
+	beforeEach(() => {
+		handoff.status = "pending";
+	});
+
 	it("mostra o atalho para o celular uma única vez antes da confirmação", () => {
 		view.current.state = "link";
 
@@ -97,6 +116,24 @@ describe("SigningContent", () => {
 				name: "Prefere assinar no celular?",
 			}),
 		).toBeNull();
+	});
+
+	it("tira o passo de confirmação quando a sessão vai para o celular", async () => {
+		view.current.state = "link";
+		handoff.status = "claimed";
+
+		render(<SigningContent token="token-do-convite" />);
+
+		fireEvent.click(screen.getByRole("button", { name: "Gerar QR code" }));
+
+		expect(await screen.findByText("Sessão transferida")).toBeVisible();
+		expect(
+			screen.queryByRole("button", { name: "Receber código por e-mail" }),
+		).toBeNull();
+		expect(
+			screen.queryByRole("heading", { name: "Confirme que é você" }),
+		).toBeNull();
+		expect(screen.queryByLabelText("Código de confirmação")).toBeNull();
 	});
 
 	it("não oferece a passagem depois que o código foi confirmado", () => {
