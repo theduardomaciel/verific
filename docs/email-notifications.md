@@ -9,7 +9,9 @@ chave de idempotência, validação e template:
   remoção), cancelamento e remoção em atividades; mudança de horário ou
   local e cancelamento da atividade;
 - **organização:** aviso de cota diária, contribuidor adicionado ou
-  removido e evento excluído.
+  removido, evento excluído e coleta de assinatura no certificado;
+- **signatário do certificado** (pessoa de fora, sem conta): convite para
+  assinar com link pessoal, lembrete e código de confirmação.
 
 Os que reagem a mudanças de estado saem depois do commit
 (`notifications/triggers.ts`). Todos podem ser reprocessados em
@@ -94,6 +96,32 @@ caminho a partir do passo 2.
    banco a partir de `entityRefs` (a linha guarda `propsHash`, sha256 dos
    props usados, só como auditoria), então uma falha pode ser
    re-renderizada e reprocessada depois.
+
+## Código de confirmação: o único e-mail fora da fila
+
+Os quatro tipos de assinatura entram na fila como qualquer outro, com uma
+exceção deliberada: `certificate_signature_otp`.
+
+Todo o resto do serviço reconstrói os props do banco a cada tentativa (passo
+3 do fluxo acima) — é o que permite reprocessar uma linha dias depois. O
+código de confirmação não pode funcionar assim: ele é sorteado, guardado
+apenas como HMAC e precisa chegar ao signatário em claro, uma vez. Se os
+props fossem reconstruídos, o valor teria de ser recomputável, e um código
+recomputável não é de uso único.
+
+Por isso o registry declara `payloadMode: "supplied"` para esse tipo, sem
+`buildProps`:
+
+- `requestSignatureOtp` sorteia o código e chama `sendNotificationNow`, que
+  grava a linha **já com os props** e processa na hora (o signatário está
+  olhando a tela esperando o e-mail; enfileirar só adicionaria latência).
+- Reprocessar essa linha é honestamente `skipped` com razão
+  `payload_unavailable`: os props não são persistidos, então não há como
+  reenviar o mesmo código. Quem pede de novo recebe outro código, e a chave
+  de idempotência inclui `otpExpiresAt` justamente para que a nova rodada
+  seja um e-mail novo.
+- A linha existe para auditoria: fica registrado que um código foi enviado
+  para aquele endereço, quando, e por qual provedor — sem o código.
 
 ## Teto diário e uso
 

@@ -1,6 +1,8 @@
 # Certificates — remote signature collection and document seal
 
-Status: **plan for review**. No production code has been changed by this document.
+Status: **implemented** on `feat/certificates-signatures`. For the reasoning behind the code
+structure that shipped — token versus code, the QR handoff, the notification-service change, the
+seal, and every deviation from this plan — read `certificates-signatures-implementation.md`.
 
 Scope: the third iteration of the certificate feature. Today a signature is a PNG an organizer
 uploads into a library (`event_signatures`). This iteration makes the signature something the
