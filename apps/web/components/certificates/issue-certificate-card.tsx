@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 
-import { Download, ShieldCheck } from "lucide-react";
+import { Download, Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { ConfirmDataDialog } from "@/components/certificates/confirm-data-dialog";
 
+import { downloadCertificatePdf } from "@/lib/certificates/download";
 import { trpc } from "@/lib/trpc/react";
 
 /**
@@ -138,6 +139,25 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 	const [issued, setIssued] = useState<{ id: string; code: string } | null>(
 		null,
 	);
+	const [downloading, setDownloading] = useState(false);
+
+	// Download por blob: um `<a href>` cru levaria a pessoa para a rota do PDF
+	// quando ela responde erro (PDF em geração, sessão vencida).
+	async function downloadIssued() {
+		if (!issued || downloading) return;
+		setDownloading(true);
+		try {
+			await downloadCertificatePdf(issued.id);
+		} catch (error) {
+			toast.error(
+				error instanceof Error
+					? error.message
+					: "Não foi possível baixar o certificado.",
+			);
+		} finally {
+			setDownloading(false);
+		}
+	}
 
 	const options = useMemo<Option[]>(
 		() => (offer.data?.options ?? []) as Option[],
@@ -342,11 +362,19 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 						<span>
 							Emitido. Código: <strong>{issued.code}</strong>
 						</span>
-						<Button asChild variant="outline" size="sm">
-							<a href={`/api/certificates/${issued.id}/pdf`}>
-								<Download className="h-4 w-4" />
-								Baixar PDF
-							</a>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={downloading}
+							onClick={() => void downloadIssued()}
+						>
+							{downloading ? (
+								<Loader2 className="animate-spin" />
+							) : (
+								<Download />
+							)}
+							{downloading ? "Baixando…" : "Baixar PDF"}
 						</Button>
 					</div>
 				) : null}
