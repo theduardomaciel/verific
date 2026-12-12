@@ -24,9 +24,10 @@ import { trpc } from "@/lib/trpc/react";
  * Emissão do próprio certificado (modo sob demanda).
  *
  * Mostra a carga apurada e o que a pessoa pode emitir, com o motivo quando não
- * dá. Emitir passa primeiro pela conferência dos dados: o documento é definitivo
- * (o snapshot não muda depois), então o titular precisa ver nome e formulário
- * antes de gerar.
+ * dá. Emitir passa primeiro pela conferência dos dados, que tem dois passos:
+ * corrigir o que a organização liberou e reler o rascunho. Nada é gravado até o
+ * segundo passo, e é ele que emite — o documento é definitivo (o snapshot não
+ * muda depois).
  *
  * Cada opção diz o que cobre: o total do evento, a participação no evento
  * (só a presença) ou uma atividade. O total substitui as partes — por isso a
@@ -370,8 +371,9 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 				projectId={projectId}
 				open={confirmOpen}
 				onOpenChange={setConfirmOpen}
-				// Salvar os dados é o gatilho da emissão: é o "confirme que está
-				// tudo certo" que o titular vê antes do documento existir.
+				// A emissão é a última ação do diálogo: o titular passa pela
+				// correção dos dados, depois lê o que vai para o PDF e só então
+				// confirma — o documento é definitivo.
 				onConfirmed={confirmAndIssue}
 			/>
 		</Card>

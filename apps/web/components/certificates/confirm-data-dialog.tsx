@@ -34,13 +34,19 @@ import { groupFieldsBySection } from "@/lib/forms/layout";
 import { trpc } from "@/lib/trpc/react";
 
 /**
- * Conferência dos dados que vão para o certificado.
+ * Conferência dos dados que vão para o certificado, em dois passos.
  *
- * Aparece antes de emitir: o titular vê o nome e o formulário de inscrição como
- * serão impressos, corrige o que estiver errado e preenche o que a organização
- * criou depois da inscrição. Perguntas sem resposta entram como preenchíveis
- * mesmo sem `editableAfterSignup` — é o caso do campo novo obrigatório, que
- * travaria a emissão de todo mundo se não pudesse ser respondido aqui.
+ * No primeiro o titular corrige o nome e as perguntas que a organização
+ * liberou para a conferência (`confirmation.editableFieldKeys`, nas
+ * configurações do evento) e responde o que ainda está em branco — pergunta sem
+ * resposta entra como preenchível mesmo fora da lista, porque o campo novo
+ * obrigatório travaria a emissão de todo mundo. O resto não vira campo aqui: a
+ * inscrição é a fonte do dado impresso.
+ *
+ * O segundo passo não tem campo nenhum e é onde a escrita acontece: ele mostra
+ * o nome e as respostas do rascunho e, no botão, grava e emite. Antes disso nada
+ * vai para o banco — abandonar na revisão não deixa correção pela metade — e,
+ * depois de emitido, o snapshot não muda mais.
  */
 
 function formatValue(value: unknown): string {
@@ -69,7 +75,11 @@ interface ConfirmDataDialogProps {
 	projectId: string;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
-	/** Depois de salvar: a página revalida a oferta de emissão. */
+	/**
+	 * Chamado no segundo passo, depois da escrita e com os dados já gravados:
+	 * emite o certificado. Sem ela o diálogo confere e grava — é o caso do
+	 * atalho no perfil do evento, que não emite nada.
+	 */
 	onConfirmed?: () => void;
 }
 
@@ -86,6 +96,13 @@ export function ConfirmDataDialog({
 	);
 	// `null` enquanto o titular não mexeu no campo: o valor vem da inscrição.
 	const [editedName, setEditedName] = useState<string | null>(null);
+	const [step, setStep] = useState<"edit" | "review">("edit");
+	/**
+	 * O que ele preencheu no primeiro passo. Nada é gravado antes do segundo:
+	 * o rascunho fica aqui e só vira resposta no banco quando ele confirma a
+	 * emissão.
+	 */
+	const [draft, setDraft] = useState<Record<string, unknown> | null>(null);
 
 	const fields = useMemo(() => data.data?.fields ?? [], [data.data]);
 	const sections = useMemo(() => data.data?.sections ?? [], [data.data]);
@@ -94,18 +111,19 @@ export function ConfirmDataDialog({
 		() => fields.filter((field) => field.fillable),
 		[fields],
 	);
-	// Já respondido e fora do alcance do titular: mostrado, não editável.
-	const lockedFields = useMemo(
-		() =>
-			fields.filter(
-				(field) =>
-					!field.fillable &&
-					field.isVisible &&
-					field.value !== null &&
-					field.value !== "",
-			),
-		[fields],
-	);
+	// O segundo passo: nome e as respostas que o titular podia preencher, com o
+	// que ele deixou no rascunho. Resposta vazia não entra — o snapshot também
+	// a ignora. O resto da inscrição não aparece aqui: só o que ele pôde
+	// alterar justifica uma segunda olhada.
+	const reviewFields = useMemo(() => {
+		if (!draft) return [];
+		return fillableFields
+			.map((field) => ({
+				field,
+				value: formatValue(draft[field.key]),
+			}))
+			.filter((row) => row.value !== "—");
+	}, [draft, fillableFields]);
 
 	const ruleFields = useMemo(
 		() => fields.map((field) => ({ id: field.id, key: field.key })),
@@ -169,7 +187,9 @@ export function ConfirmDataDialog({
 
 	const form = useForm<Record<string, unknown>>({
 		resolver: resolver as never,
-		values: defaultValues,
+		// Depois que ele revisa, o formulário reabre com o rascunho: voltar do
+		// segundo passo não pode descartar o que ele acabou de preencher.
+		values: draft ?? defaultValues,
 	});
 	const watched = (useWatch({ control: form.control }) ?? {}) as Record<
 		string,
@@ -187,16 +207,22 @@ export function ConfirmDataDialog({
 		const visibleFields = fillableFields.filter((field) =>
 			allowed.has(field.key),
 		);
+		const groups = groupFieldsBySection(visibleFields, sections);
+		// Seção sem campo preenchível não entra: `groupFieldsBySection` devolve
+		// todas as seções do formulário, inclusive as vazias, e aqui uma seção
+		// vazia viraria um título solto — comum desde que o titular só vê o que
+		// pode corrigir.
 		if (sectionsForVisibility.every((section) => !section.visibilityRule)) {
-			return groupFieldsBySection(visibleFields, sections);
+			return groups.filter((group) => group.fields.length > 0);
 		}
 		const sectionIds = getVisibleSectionIds(
 			sectionsForVisibility,
 			ruleFields,
 			watched,
 		);
-		return groupFieldsBySection(visibleFields, sections).filter((group) =>
-			sectionIds.has(group.section.id),
+		return groups.filter(
+			(group) =>
+				sectionIds.has(group.section.id) && group.fields.length > 0,
 		);
 	}, [
 		fillableFields,
@@ -207,14 +233,15 @@ export function ConfirmDataDialog({
 		watched,
 	]);
 
+	// Título de seção só quando ele separa alguma coisa: com uma seção só — o
+	// caso comum, já que a inscrição nasce com "Dados da inscrição" — ele
+	// repetiria o cabeçalho do diálogo com o rótulo que a organização deu ao
+	// formulário.
+	const showSectionTitles = grouped.length > 1;
+
+	// `finish` é quem grava: o erro do servidor precisa aparecer aqui, com o
+	// diálogo aberto, para o titular corrigir e tentar de novo.
 	const confirm = trpc.confirmMyCertificateData.useMutation({
-		onSuccess: async () => {
-			toast.success("Dados confirmados.");
-			await utils.getMyCertificateData.invalidate({ projectId });
-			await utils.getMyCertificateOffer.invalidate({ projectId });
-			onConfirmed?.();
-			onOpenChange(false);
-		},
 		onError: (error) => {
 			toast.error(error.message || "Não foi possível salvar seus dados.");
 		},
@@ -223,7 +250,9 @@ export function ConfirmDataDialog({
 	const holderName = editedName ?? data.data?.holderName ?? "";
 	const registeredName = data.data?.holderName ?? "";
 
-	function handleSubmit(values: Record<string, unknown>) {
+	// Primeiro passo: só organiza o que vai ser revisado. Nenhuma escrita
+	// enquanto ele não confirma a emissão.
+	function handleReview(values: Record<string, unknown>) {
 		// Só o que está visível nas regras de seção vai para o servidor.
 		const allowed = new Set(
 			filterVisibleFields(
@@ -237,31 +266,60 @@ export function ConfirmDataDialog({
 		for (const [key, value] of Object.entries(values)) {
 			if (allowed.has(key)) answers[key] = value;
 		}
-		confirm.mutate({
-			projectId,
-			name: holderName.trim() || undefined,
-			answers: answers as Record<
-				string,
-				string | number | boolean | string[] | null
-			>,
-		});
+		setDraft(answers);
+		setStep("review");
 	}
 
 	function handleOpenChange(next: boolean) {
-		if (!next) setEditedName(null);
+		if (!next) {
+			setEditedName(null);
+			setDraft(null);
+			setStep("edit");
+		}
 		onOpenChange(next);
+	}
+
+	// Última ação do diálogo, no passo sem campos: é aqui que os dados vão para
+	// o banco, imediatamente antes da emissão — o snapshot é lido do que ficou
+	// gravado, então a emissão só pode começar depois desta resposta.
+	function finish() {
+		confirm.mutate(
+			{
+				projectId,
+				name: holderName.trim() || undefined,
+				answers: (draft ?? {}) as Record<
+					string,
+					string | number | boolean | string[] | null
+				>,
+			},
+			{
+				onSuccess: () => {
+					// Com emissão a disparar, o retorno é o certificado emitido;
+					// sem ela (atalho no perfil), o toast é o único aviso.
+					if (!onConfirmed) toast.success("Dados confirmados.");
+					handleOpenChange(false);
+					onConfirmed?.();
+					// O nome corrigido é o mesmo que a oferta de emissão usa.
+					void utils.getMyCertificateData.invalidate({ projectId });
+					void utils.getMyCertificateOffer.invalidate({ projectId });
+				},
+			},
+		);
 	}
 
 	return (
 		<Dialog open={open} onOpenChange={handleOpenChange}>
-			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px]">
+			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px] lg:max-w-[760px]">
 				<DialogHeader>
-					<DialogTitle>Confira seus dados</DialogTitle>
+					<DialogTitle>
+						{step === "review"
+							? "Confirme a emissão"
+							: "Confira seus dados"}
+					</DialogTitle>
 					<DialogDescription>
-						Antes de emitir o certificado, por favor confirme os
-						dados abaixo. <br />
-						Após a emissão, os dados informados são consolidados no
-						certificado.
+						{step === "review"
+							? "Confirme as informações que serão impressas no certificado. Após a emissão, não é possível alterá-las."
+							: "Ajuste as informações que constarão no certificado. O restante permanece como consta na inscrição."}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -280,12 +338,36 @@ export function ConfirmDataDialog({
 					</p>
 				) : null}
 
-				{data.data?.enrolled ? (
+				{data.data?.enrolled && step === "review" ? (
+					// Colunas acompanham a largura do diálogo: o nome ocupa a
+					// linha inteira e as respostas se distribuem.
+					<dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+						<div className="col-span-full flex flex-col gap-0.5">
+							<dt className="text-muted-foreground text-xs">
+								Nome no certificado
+							</dt>
+							<dd className="font-medium">{holderName || "—"}</dd>
+						</div>
+						{reviewFields.map((row) => (
+							<div
+								key={row.field.id}
+								className="flex min-w-0 flex-col gap-0.5"
+							>
+								<dt className="text-muted-foreground text-xs">
+									{row.field.label}
+								</dt>
+								<dd className="break-words">{row.value}</dd>
+							</div>
+						))}
+					</dl>
+				) : null}
+
+				{data.data?.enrolled && step === "edit" ? (
 					<Form {...form}>
 						<form
 							id="confirm-certificate-data"
 							onSubmit={(event) =>
-								void form.handleSubmit(handleSubmit)(event)
+								void form.handleSubmit(handleReview)(event)
 							}
 							className="flex flex-col gap-5"
 						>
@@ -311,7 +393,8 @@ export function ConfirmDataDialog({
 									key={group.section.id}
 									className="flex flex-col gap-3"
 								>
-									{group.section.title ? (
+									{showSectionTitles &&
+									group.section.title ? (
 										<h4 className="text-sm font-bold">
 											{group.section.title}
 										</h4>
@@ -344,50 +427,52 @@ export function ConfirmDataDialog({
 									))}
 								</div>
 							))}
-
-							{lockedFields.length > 0 ? (
-								<div className="flex flex-col gap-2 rounded-md border p-3">
-									<p className="text-sm font-medium">
-										Já registrado (só a organização altera)
-									</p>
-									{lockedFields.map((field) => (
-										<div
-											key={field.id}
-											className="flex justify-between gap-3 text-sm"
-										>
-											<span className="text-muted-foreground">
-												{field.label}
-											</span>
-											<span className="text-right">
-												{formatValue(field.value)}
-											</span>
-										</div>
-									))}
-								</div>
-							) : null}
 						</form>
 					</Form>
 				) : null}
 
 				<DialogFooter>
-					<Button
-						variant="outline"
-						onClick={() => handleOpenChange(false)}
-						disabled={confirm.isPending}
-					>
-						Cancelar
-					</Button>
-					<Button
-						type="submit"
-						form="confirm-certificate-data"
-						disabled={
-							confirm.isPending ||
-							!data.data?.enrolled ||
-							holderName.trim().length < 2
-						}
-					>
-						{confirm.isPending ? "Salvando…" : "Salvar e continuar"}
-					</Button>
+					{step === "review" ? (
+						<>
+							<Button
+								variant="outline"
+								onClick={() => setStep("edit")}
+								disabled={confirm.isPending}
+							>
+								Voltar
+							</Button>
+							<Button
+								onClick={finish}
+								disabled={confirm.isPending}
+							>
+								{confirm.isPending
+									? "Confirmando…"
+									: onConfirmed
+										? "Emitir certificado"
+										: "Concluir"}
+							</Button>
+						</>
+					) : (
+						<>
+							<Button
+								variant="outline"
+								onClick={() => handleOpenChange(false)}
+							>
+								Cancelar
+							</Button>
+							{/* Nada é gravado aqui: este botão só leva à revisão. */}
+							<Button
+								type="submit"
+								form="confirm-certificate-data"
+								disabled={
+									!data.data?.enrolled ||
+									holderName.trim().length < 2
+								}
+							>
+								Continuar
+							</Button>
+						</>
+					)}
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
