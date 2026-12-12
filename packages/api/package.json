@@ -17,6 +17,7 @@
 		"./enrollment": "./enrollment.ts",
 		"./project-access": "./lib/project-access.ts",
 		"./lib/request-meta": "./lib/request-meta.ts",
+		"./signatures/sweep": "./signatures/sweep.ts",
 		"./certificates/format": "./certificates/format.ts",
 		"./certificates/summary": "./certificates/summary.ts",
 		"./certificates/breakdown": "./certificates/breakdown.ts",

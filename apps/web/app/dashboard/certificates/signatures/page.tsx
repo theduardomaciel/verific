@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { SignatureForm } from "@/components/certificates/signature-form";
+import { SignatureRequestsCard } from "@/components/certificates/signature-requests-card";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
 
 import { trpc } from "@/lib/trpc/react";
@@ -42,9 +43,20 @@ export default function SignaturesPage() {
 				</Link>
 			</div>
 
+			{/* Convites por link primeiro: é o caminho que produz assinatura
+			    com rastro. O upload manual continua abaixo, para quem só tem o
+			    PNG. */}
+			<SignatureRequestsCard projectId={projectId} />
+
 			<Card>
 				<CardHeader>
-					<CardTitle>Nova assinatura</CardTitle>
+					<CardTitle>Assinatura enviada pelo painel</CardTitle>
+					<p className="text-muted-foreground text-sm">
+						Um PNG que a organização sobe. O certificado imprime a
+						imagem e o nome, mas não a linha &quot;assinado
+						eletronicamente&quot;: ninguém conferiu que a imagem é
+						de quem ela diz ser.
+					</p>
 				</CardHeader>
 				<CardContent>
 					<SignatureForm projectId={projectId} />
@@ -76,6 +88,11 @@ export default function SignaturesPage() {
 										{signature.title}
 									</p>
 								) : null}
+								<p className="text-muted-foreground truncate text-xs">
+									{signature.origin === "remote"
+										? "Coletada por link"
+										: "Enviada pelo painel"}
+								</p>
 							</div>
 							<Button
 								size="sm"
