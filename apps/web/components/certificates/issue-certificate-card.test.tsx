@@ -154,7 +154,7 @@ describe("IssueCertificateCard", () => {
 		fireEvent.click(
 			screen.getByLabelText(/Total do evento/, { selector: "button" }),
 		);
-		fireEvent.click(screen.getByText("Conferir dados e emitir"));
+		fireEvent.click(screen.getByText("Emitir certificado"));
 
 		expect(screen.getByText("Confira seus dados")).toBeTruthy();
 		expect(issue).not.toHaveBeenCalled();
@@ -195,7 +195,7 @@ describe("IssueCertificateCard", () => {
 			screen.getByLabelText(/Total do evento/, { selector: "button" }),
 		);
 		const submit = screen.getByRole<HTMLButtonElement>("button", {
-			name: "Conferir dados e emitir",
+			name: "Emitir certificado",
 		});
 		expect(submit.disabled).toBe(true);
 

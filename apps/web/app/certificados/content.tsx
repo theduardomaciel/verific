@@ -48,6 +48,24 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 		refetchOnWindowFocus: false,
 	});
 
+	// `?evento=` aceita o id do evento ou a URL dele. Só o id serve para
+	// procurar o que ainda pode ser emitido: o convite leva o id.
+	const emitProjectId =
+		eventFilter && PROJECT_ID_PATTERN.test(eventFilter)
+			? eventFilter
+			: null;
+	// Mesma query dos cartões de emissão — o React Query reaproveita o
+	// resultado. Serve ao título: traz o nome do evento mesmo sem documento
+	// emitido, quando nenhum certificado tem o nome para dar.
+	const offer = trpc.getMyCertificateOffer.useQuery(
+		{ projectId: emitProjectId ?? "" },
+		{
+			enabled: Boolean(emitProjectId),
+			refetchOnWindowFocus: false,
+			retry: false,
+		},
+	);
+
 	if (certificates.isPending) {
 		return <MyCertificatesSkeleton />;
 	}
@@ -69,12 +87,6 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 					certificate.project.url === eventFilter,
 			)
 		: certificates.data;
-	// `?evento=` aceita o id do evento ou a URL dele. Só o id serve para
-	// procurar o que ainda pode ser emitido: o convite leva o id.
-	const emitProjectId =
-		eventFilter && PROJECT_ID_PATTERN.test(eventFilter)
-			? eventFilter
-			: null;
 	const projectRows = new Map<string, CertificateRow[]>();
 	for (const certificate of visibleCertificates) {
 		const rows = projectRows.get(certificate.projectId) ?? [];
@@ -120,6 +132,13 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 
 	const hasNoCertificates = certificates.data.length === 0;
 	const hasNoMatches = !hasNoCertificates && visibleCertificates.length === 0;
+	// Com o filtro por evento o título é o nome dele; sem filtro a página é a
+	// lista de tudo, agrupada por evento.
+	const eventName = eventFilter
+		? (offer.data?.event.name ??
+			visibleCertificates[0]?.project.name ??
+			null)
+		: null;
 
 	return (
 		<main className="container-p py-container-v flex flex-col gap-6">
@@ -130,11 +149,12 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 				<div className="flex flex-wrap items-center justify-between gap-4">
 					<div>
 						<h1 className="text-2xl font-semibold">
-							Meus certificados
+							{eventName ?? "Meus certificados"}
 						</h1>
 						<p className="text-muted-foreground text-sm">
-							Certificados emitidos para você, agrupados por
-							evento
+							{eventName
+								? "Emita ou baixe seus certificados deste evento"
+								: "Certificados emitidos para você, agrupados por evento"}
 						</p>
 					</div>
 					{emitProjectId ? (
@@ -145,7 +165,7 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 							</TabsTrigger>
 							<TabsTrigger value="certificates">
 								<Award />
-								Meus certificados
+								Seus certificados
 							</TabsTrigger>
 						</TabsList>
 					) : null}
