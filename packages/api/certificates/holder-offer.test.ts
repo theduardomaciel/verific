@@ -115,6 +115,48 @@ describe("buildHolderCertificateOffer", () => {
 		expect(result.options.every((option) => option.eligible)).toBe(true);
 	});
 
+	it("esconde os escopos que a organização não liberou para o titular", async () => {
+		const result = await offer(
+			context({
+				checkinDays: ["2026-10-26"],
+				settings: {
+					holderScopes: {
+						event: false,
+						reception: true,
+						activity: false,
+					},
+				},
+			}),
+		);
+
+		expect(result.options.map((option) => option.label)).toEqual([
+			CERTIFICATE_RECEPTION_TITLE,
+		]);
+		// A carga apurada continua sendo a do evento inteiro: é ela que a
+		// página usa como referência, mesmo com o total fora do ar.
+		expect(result.totalMinutes).toBe(150);
+	});
+
+	it("não pede confirmação de fechar o que o titular não vê", async () => {
+		const result = await offer(
+			context({
+				checkinDays: ["2026-10-26"],
+				settings: {
+					holderScopes: {
+						event: true,
+						reception: false,
+						activity: false,
+					},
+				},
+			}),
+		);
+
+		expect(result.options.map((option) => option.label)).toEqual([
+			"Total do evento",
+		]);
+		expect(result.options[0]?.closesOtherOptions).toBe(false);
+	});
+
 	it("explica o piso de recepção em vez de mostrar horas", async () => {
 		const result = await offer(
 			context({ attended: false, checkinDays: ["2026-10-26"] }),

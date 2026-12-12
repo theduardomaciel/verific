@@ -18,6 +18,19 @@ describe("certificateSettingsSchema", () => {
 		expect(settings.roleMap.lecture.role).toBe("palestrante");
 		expect(settings.nameEdit.allowParticipantEdit).toBe(false);
 		expect(settings.overlapPolicy).toBe("block");
+		expect(settings.holderScopes).toEqual({
+			event: true,
+			reception: true,
+			activity: true,
+		});
+	});
+
+	it("exige ao menos um documento para o titular emitir", () => {
+		const result = certificateSettingsSchema.safeParse({
+			holderScopes: { event: false, reception: false, activity: false },
+		});
+
+		expect(result.success).toBe(false);
 	});
 
 	it("aceita o modo de sobreposição liberada (opt-in explícito)", () => {

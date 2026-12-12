@@ -185,6 +185,35 @@ export const certificateSettingsSchema = z
 					.default([]),
 			})
 			.default({ nameMode: "full", allowedFormFieldKeys: [] }),
+		/**
+		 * O que o titular pode emitir no modo `on_demand` — a organização
+		 * escolhe quais documentos ficam disponíveis na página de
+		 * certificados. No modo `organizer` não muda nada: a emissão pela
+		 * prévia usa o escopo que a organização escolher.
+		 *
+		 * Fica fora do selo de propósito. Esconder um documento não cria
+		 * horas: quando o escopo volta a ficar disponível, a emissão do
+		 * total continua substituindo as partes e a política de
+		 * sobreposição continua valendo.
+		 */
+		holderScopes: z
+			.object({
+				event: z.boolean().default(true),
+				reception: z.boolean().default(true),
+				activity: z.boolean().default(true),
+			})
+			.default({ event: true, reception: true, activity: true })
+			.superRefine((scopes, ctx) => {
+				if (scopes.event || scopes.reception || scopes.activity) {
+					return;
+				}
+				ctx.addIssue({
+					code: "custom",
+					path: ["event"],
+					message:
+						"Deixe ao menos um documento para o titular emitir. Para emitir tudo pela organização, troque o modo de emissão.",
+				});
+			}),
 		speakerMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
 		monitorMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
 		perActivityParticipantActivityIds: z.array(z.uuid()).default([]),
@@ -250,6 +279,7 @@ export const certificateSettingsSchema = z
 		speakerMode: "aggregate",
 		monitorMode: "aggregate",
 		perActivityParticipantActivityIds: [],
+		holderScopes: { event: true, reception: true, activity: true },
 		overlapPolicy: "block",
 		nameEdit: { allowParticipantEdit: false },
 		roleMap: DEFAULT_CERTIFICATE_ROLE_MAP,

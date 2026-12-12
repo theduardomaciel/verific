@@ -241,12 +241,20 @@ export async function buildHolderCertificateOffer(
 		push(await take(spec.kind, spec.scope, spec.activityId));
 	}
 
+	// O evento decide o que o titular enxerga aqui: esconder um escopo não
+	// muda o que já foi emitido, só o que ainda pode sair por esta página.
+	const visible = options.filter(
+		(option) => settings.holderScopes[option.scope],
+	);
+
 	// Com a sobreposição restrita, emitir o total fecha as partes do mesmo
 	// tipo: a pessoa deixa de poder emitir o por atividade e o de participação.
+	// A conta usa só o que está visível — fechar um documento que a pessoa não
+	// vê não é uma consequência que ela precise confirmar.
 	if (settings.overlapPolicy === "block") {
-		for (const option of options) {
+		for (const option of visible) {
 			if (option.scope !== "event") continue;
-			option.closesOtherOptions = options.some(
+			option.closesOtherOptions = visible.some(
 				(other) =>
 					other.kind === option.kind && other.scope !== "event",
 			);
@@ -264,7 +272,7 @@ export async function buildHolderCertificateOffer(
 		enrolled: true,
 		holderName: eventCandidate?.holderName ?? null,
 		event,
-		options,
+		options: visible,
 		overlapPolicy: settings.overlapPolicy,
 		totalMinutes,
 		receptionMinutes: receptionCandidate?.workloadMinutes ?? 0,
