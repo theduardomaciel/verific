@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_VERIFICATION_MESSAGE } from "@verific/drizzle/certificate-template";
+import {
+	DEFAULT_VERIFICATION_MESSAGE,
+	type CertificateTemplateElement,
+} from "@verific/drizzle/certificate-template";
 
 import {
 	CERT_ASPECT,
@@ -11,16 +14,20 @@ import {
 	toViewUnits,
 } from "./canvas-geometry";
 
-const base = {
+// Anotado com o tipo do elemento: sem isso, cada campo novo do schema quebra
+// este arquivo com uma mensagem sobre "propriedades faltando" que não diz
+// respeito ao que o teste mede.
+const base: CertificateTemplateElement = {
 	id: "el",
+	type: "text",
 	enabled: true,
 	locked: false,
 	x: 0,
 	y: 0,
 	w: 0.2,
 	h: 0.1,
-	align: "left" as const,
-	anchor: "top" as const,
+	align: "left",
+	anchor: "top",
 	family: "Poppins",
 	fontSizePt: 12,
 	minFontSizePt: 8,
@@ -28,10 +35,15 @@ const base = {
 	color: "#111111",
 	maxLines: 3,
 	lineHeight: 1.3,
-	overflow: "ellipsis" as const,
-	boxMode: "fit" as const,
+	overflow: "ellipsis",
+	boxMode: "fit",
 	content: "",
-	qrCorner: "bottom-right" as const,
+	qrCorner: "bottom-right",
+	tone: "normal",
+	showSignerName: true,
+	showSignerTitle: true,
+	showSignerTimestamp: true,
+	showSignerEvidence: true,
 };
 
 describe("elementRawText", () => {
