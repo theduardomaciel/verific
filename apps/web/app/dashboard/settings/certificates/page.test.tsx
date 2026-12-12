@@ -42,7 +42,15 @@ vi.mock("@/lib/trpc/react", () => ({
 						reception: {
 							mode: "periods",
 							fixedMinutesPerDay: 30,
-							periods: [],
+							periods: [
+								{
+									id: "manha",
+									label: "Manhã",
+									start: "08:00",
+									end: "12:00",
+									minutes: 30,
+								},
+							],
 							requiresActivity: true,
 						},
 						minimumWorkload: {
@@ -208,5 +216,28 @@ describe("CertificateSettingsPage seal", () => {
 				)[0]!,
 			),
 		).toBe(false);
+	});
+});
+
+describe("CertificateSettingsPage documentos do titular", () => {
+	it("deixa os escopos abertos no modo pelo titular", () => {
+		state.sealed = false;
+		render(<CertificateSettingsPage />);
+
+		const switches = card("Documentos do titular").getAllByRole("switch");
+		expect(switches).toHaveLength(3);
+		expect(switches.every((element) => !isDisabled(element))).toBe(true);
+	});
+
+	/** Um evento sem nenhum documento liberado é um convite sem saída. */
+	it("não deixa o titular sem nenhum documento", () => {
+		state.sealed = false;
+		render(<CertificateSettingsPage />);
+
+		const switches = card("Documentos do titular").getAllByRole("switch");
+		fireEvent.click(switches[0]!);
+		fireEvent.click(switches[1]!);
+
+		expect(isDisabled(switches[2]!)).toBe(true);
 	});
 });

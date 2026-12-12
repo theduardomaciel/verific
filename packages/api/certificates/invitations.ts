@@ -91,10 +91,16 @@ export async function buildCertificateInvitationPlan(
 		return candidates;
 	};
 
-	await collect(EVENT_OPTION);
-	await collect(RECEPTION_OPTION);
-	const monitorCandidates = await collect(MONITOR_OPTION);
-	const speakerCandidates = await collect(SPEAKER_OPTION);
+	// Só entra na conta o que o titular pode emitir: convidar para um conjunto
+	// de documentos que o evento escondeu geraria convite sem saída.
+	const monitorCandidates = settings.holderScopes.event
+		? await collect(MONITOR_OPTION)
+		: [];
+	const speakerCandidates = settings.holderScopes.event
+		? await collect(SPEAKER_OPTION)
+		: [];
+	if (settings.holderScopes.event) await collect(EVENT_OPTION);
+	if (settings.holderScopes.reception) await collect(RECEPTION_OPTION);
 
 	// Os vínculos de monitoria/palestra moram no participante, não na
 	// configuração: as atividades por documento saem dos agregados.
@@ -105,10 +111,12 @@ export async function buildCertificateInvitationPlan(
 			),
 		),
 	];
-	const parts = partOptionSpecs(settings, {
-		monitorActivityIds: activityIdsOf(monitorCandidates),
-		speakerActivityIds: activityIdsOf(speakerCandidates),
-	});
+	const parts = settings.holderScopes.activity
+		? partOptionSpecs(settings, {
+				monitorActivityIds: activityIdsOf(monitorCandidates),
+				speakerActivityIds: activityIdsOf(speakerCandidates),
+			})
+		: [];
 	for (const spec of parts) {
 		await collect(spec);
 	}

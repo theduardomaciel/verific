@@ -155,6 +155,11 @@ function CertificateSettingsForm({
 		},
 	});
 
+	// O último escopo ligado não pode ser desligado: o evento precisa deixar
+	// ao menos um documento para o titular emitir.
+	const enabledHolderScopes = Object.values(settings.holderScopes).filter(
+		Boolean,
+	).length;
 	const { isOwner } = useDashboard();
 	const [reopenOpen, setReopenOpen] = useState(false);
 	const [reason, setReason] = useState("");
@@ -323,7 +328,7 @@ function CertificateSettingsForm({
 					label="Modo de emissão"
 					hint={
 						settings.issuance.mode === "on_demand"
-							? "Um convite por e-mail avisa quem tem horas contabilizadas. Na página de certificados, o titular escolhe entre o certificado do evento (total oficial) e os por atividade."
+							? "Um convite por e-mail avisa quem tem horas contabilizadas. Na página de certificados, o titular emite o que estiver liberado em “Documentos do titular”."
 							: "A prévia de emissão continua no painel de certificados, com seleção manual e ajustes por pessoa."
 					}
 				>
@@ -353,6 +358,71 @@ function CertificateSettingsForm({
 						</SelectContent>
 					</Select>
 				</Field>
+			</Section>
+
+			<Section
+				title="Documentos do titular"
+				description="No modo de emissão pelo próprio titular, escolha o que aparece na página de certificados. A emissão pela organização não muda."
+			>
+				<div className="flex flex-col gap-4">
+					{(
+						[
+							{
+								scope: "event",
+								label: "Total do evento",
+								hint: "Cobre o evento inteiro. Emitir este documento fecha os por atividade e o de participação no evento.",
+							},
+							{
+								scope: "reception",
+								label: "Participação no evento",
+								hint: "Só as horas de presença no evento, sem as atividades.",
+							},
+							{
+								scope: "activity",
+								label: "Por atividade",
+								hint: "Um documento por atividade liberada, incluindo monitoria e palestra.",
+							},
+						] as const
+					).map((option) => (
+						<div
+							key={option.scope}
+							className="flex items-start gap-3"
+						>
+							<Switch
+								id={`holder-scope-${option.scope}`}
+								disabled={
+									settings.issuance.mode !== "on_demand" ||
+									(settings.holderScopes[option.scope] &&
+										enabledHolderScopes === 1)
+								}
+								checked={settings.holderScopes[option.scope]}
+								onCheckedChange={(checked) =>
+									setSettings((current) => ({
+										...current,
+										holderScopes: {
+											...current.holderScopes,
+											[option.scope]: checked,
+										},
+									}))
+								}
+							/>
+							<div className="flex flex-col gap-1">
+								<Label htmlFor={`holder-scope-${option.scope}`}>
+									{option.label}
+								</Label>
+								<p className="text-muted-foreground text-xs">
+									{option.hint}
+								</p>
+							</div>
+						</div>
+					))}
+					{settings.issuance.mode === "on_demand" ? null : (
+						<p className="text-muted-foreground text-xs">
+							Hoje a emissão é pela organização. Estas opções
+							passam a valer quando o modo de emissão mudar.
+						</p>
+					)}
+				</div>
 			</Section>
 
 			<Section
