@@ -2,12 +2,13 @@
 
 import { useMemo, useState } from "react";
 
-import { Award, Download, TriangleAlert } from "lucide-react";
+import { Award, Download, ShieldCheck, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -18,6 +19,7 @@ import {
 } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { ConfirmDataDialog } from "@/components/certificates/confirm-data-dialog";
@@ -89,6 +91,58 @@ function describe(
 		: "Tudo o que você fez no evento: as atividades assistidas e as horas de participação.";
 }
 
+/**
+ * Uma linha do grupo de opções. O documento oficial dispensa a borda porque
+ * já está dentro do painel destacado; as partes usam a borda padrão.
+ */
+function OptionRow({
+	option,
+	overlapPolicy,
+	bordered = true,
+}: {
+	option: Option;
+	overlapPolicy: "allow" | "block";
+	bordered?: boolean;
+}) {
+	const key = optionKey(option);
+	const description = describe(option, overlapPolicy);
+	return (
+		<div
+			className={
+				bordered
+					? "flex items-start gap-3 rounded-md border p-3"
+					: "flex items-start gap-3"
+			}
+		>
+			<RadioGroupItem
+				id={`certificate-option-${key}`}
+				value={key}
+				disabled={!option.eligible}
+				className="mt-0.5"
+			/>
+			<div className="flex flex-col gap-0.5">
+				<Label
+					htmlFor={`certificate-option-${key}`}
+					className="font-medium"
+				>
+					{option.label} ·{" "}
+					{formatWorkloadMinutes(option.workloadMinutes)}
+				</Label>
+				{description ? (
+					<span className="text-muted-foreground text-xs">
+						{description}
+					</span>
+				) : null}
+				{option.reason ? (
+					<span className="text-muted-foreground text-xs">
+						{option.reason}
+					</span>
+				) : null}
+			</div>
+		</div>
+	);
+}
+
 export function IssueCertificateCard({ projectId }: { projectId: string }) {
 	const utils = trpc.useUtils();
 	const offer = trpc.getMyCertificateOffer.useQuery(
@@ -111,28 +165,26 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 		[options, selected],
 	);
 
-	// O total e a participação vêm soltos; as atividades ficam agrupadas sob um
-	// título, para o nome da atividade ser o único rótulo da linha.
-	const groups = useMemo(() => {
-		const aggregates = options.filter(
-			(option) => option.scope !== "activity",
-		);
-		const activities = new Map<Option["kind"], Option[]>();
+	// O documento oficial (escopo do evento) fica separado das partes: ele cobre
+	// o evento inteiro e, quando a sobreposição é restrita, fechar as partes é
+	// consequência de emiti-lo. As atividades vêm agrupadas pelo tipo de vínculo
+	// para o nome da atividade ser o único rótulo da linha.
+	const { official, parts, activityGroups } = useMemo(() => {
+		const byKind = new Map<Option["kind"], Option[]>();
 		for (const option of options) {
 			if (option.scope !== "activity") continue;
-			const list = activities.get(option.kind) ?? [];
+			const list = byKind.get(option.kind) ?? [];
 			list.push(option);
-			activities.set(option.kind, list);
+			byKind.set(option.kind, list);
 		}
-		return [
-			...(aggregates.length > 0
-				? [{ title: null as string | null, options: aggregates }]
-				: []),
-			...[...activities.entries()].map(([kind, list]) => ({
+		return {
+			official: options.filter((option) => option.scope === "event"),
+			parts: options.filter((option) => option.scope === "reception"),
+			activityGroups: [...byKind.entries()].map(([kind, list]) => ({
 				title: ACTIVITY_SECTION_TITLES[kind],
 				options: list,
 			})),
-		];
+		};
 	}, [options]);
 
 	const issue = trpc.issueMyCertificate.useMutation({
@@ -225,61 +277,122 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 							setSelected(value);
 							setAckSupersede(false);
 						}}
-						className="flex flex-col gap-2"
+						className="flex flex-col gap-3"
 					>
-						{groups.map((group) => (
-							<div
-								key={group.title ?? "aggregates"}
-								className="flex flex-col gap-2"
-							>
-								{group.title ? (
-									<p className="text-muted-foreground pt-1 text-xs font-medium tracking-wide uppercase">
-										{group.title}
-									</p>
-								) : null}
-								{group.options.map((option) => {
-									const key = optionKey(option);
-									const description = describe(
-										option,
-										overlapPolicy,
-									);
-									return (
-										<div
-											key={key}
-											className="flex items-start gap-3 rounded-md border p-3"
-										>
-											<RadioGroupItem
-												id={`certificate-option-${key}`}
-												value={key}
-												disabled={!option.eligible}
+						{official.length > 0 ? (
+							<div className="border-primary/40 bg-primary/5 flex flex-col gap-3 rounded-lg border p-3">
+								<div className="flex flex-wrap items-center gap-2">
+									<ShieldCheck className="text-primary h-4 w-4" />
+									<span className="text-primary text-xs font-semibold tracking-wide uppercase">
+										Documento oficial
+									</span>
+									<Badge
+										variant="outline"
+										className="border-primary/40 text-primary ml-auto"
+									>
+										Cobre o evento inteiro
+									</Badge>
+								</div>
+								{official.map((option) => (
+									<OptionRow
+										key={optionKey(option)}
+										option={option}
+										overlapPolicy={overlapPolicy}
+										bordered={false}
+									/>
+								))}
+								{chosen !== null &&
+								chosen.scope === "event" &&
+								requiresAck ? (
+									<div className="border-warning/30 bg-warning/5 flex flex-col gap-2 rounded-md border p-3 text-sm">
+										<p className="font-medium">
+											{closesOthers
+												? "Este é o último certificado que você vai poder emitir neste evento"
+												: "Isso substitui documentos já emitidos"}
+										</p>
+										{closesOthers ? (
+											<p>
+												O total do evento cobre tudo,
+												então o evento não emite mais de
+												um documento por pessoa: depois
+												de emitir este, você{" "}
+												<strong>
+													não vai conseguir emitir os
+													certificados por atividade
+													nem o de participação no
+													evento
+												</strong>
+												. É uma decisão sem volta —
+												confira a carga e o nome antes.
+											</p>
+										) : null}
+										{chosen.supersedes > 0 ? (
+											<p>
+												{chosen.supersedes} documento(s)
+												seu(s) deste evento já
+												emitido(s) passam a constar como
+												substituídos: continuam
+												consultáveis na verificação
+												pública, apontando para este.
+											</p>
+										) : null}
+										<label className="flex items-start gap-2">
+											<input
+												type="checkbox"
 												className="mt-0.5"
+												checked={ackSupersede}
+												onChange={(event) =>
+													setAckSupersede(
+														event.target.checked,
+													)
+												}
 											/>
-											<div className="flex flex-col gap-0.5">
-												<Label
-													htmlFor={`certificate-option-${key}`}
-													className="font-medium"
-												>
-													{option.label} ·{" "}
-													{formatWorkloadMinutes(
-														option.workloadMinutes,
-													)}
-												</Label>
-												{description ? (
-													<span className="text-muted-foreground text-xs">
-														{description}
-													</span>
-												) : null}
-												{option.reason ? (
-													<span className="text-muted-foreground text-xs">
-														{option.reason}
-													</span>
-												) : null}
-											</div>
-										</div>
-									);
-								})}
+											<span>
+												{closesOthers
+													? "Entendo que, ao emitir o total do evento, não poderei emitir os outros certificados deste evento."
+													: "Entendo que os documentos anteriores serão marcados como substituídos."}
+											</span>
+										</label>
+									</div>
+								) : null}
 							</div>
-						))}
+						) : null}
+
+						{parts.length > 0 || activityGroups.length > 0 ? (
+							<div className="flex flex-col gap-3">
+								<div className="flex items-center gap-3">
+									<Separator className="flex-1" />
+									<span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Partes do evento
+									</span>
+									<Separator className="flex-1" />
+								</div>
+								{parts.map((option) => (
+									<OptionRow
+										key={optionKey(option)}
+										option={option}
+										overlapPolicy={overlapPolicy}
+									/>
+								))}
+								{activityGroups.map((group) => (
+									<div
+										key={group.title}
+										className="flex flex-col gap-2"
+									>
+										<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+											{group.title}
+										</p>
+										{group.options.map((option) => (
+											<OptionRow
+												key={optionKey(option)}
+												option={option}
+												overlapPolicy={overlapPolicy}
+											/>
+										))}
+									</div>
+								))}
+							</div>
+						) : null}
 					</RadioGroup>
 				)}
 
@@ -293,56 +406,6 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 							O total do evento já inclui as atividades e as horas
 							de participação. Apresente um ou outro; somar as
 							cargas dos dois PDFs duplica suas horas.
-						</AlertDescription>
-					</Alert>
-				) : null}
-
-				{requiresAck && chosen ? (
-					<Alert className="border-warning/30 bg-warning/5 [&>svg]:text-warning">
-						<TriangleAlert />
-						<AlertTitle>
-							{closesOthers
-								? "Este é o último certificado que você vai poder emitir neste evento"
-								: "Isso substitui documentos já emitidos"}
-						</AlertTitle>
-						<AlertDescription className="flex flex-col gap-2">
-							{closesOthers ? (
-								<p>
-									O total do evento cobre tudo, então o evento
-									não emite mais de um documento por pessoa:
-									depois de emitir este, você{" "}
-									<strong>
-										não vai conseguir emitir os certificados
-										por atividade nem o de participação no
-										evento
-									</strong>
-									. É uma decisão sem volta — confira a carga
-									e o nome antes.
-								</p>
-							) : null}
-							{chosen.supersedes > 0 ? (
-								<p>
-									{chosen.supersedes} documento(s) seu(s)
-									deste evento já emitido(s) passam a constar
-									como substituídos: continuam consultáveis na
-									verificação pública, apontando para este.
-								</p>
-							) : null}
-							<label className="flex items-start gap-2">
-								<input
-									type="checkbox"
-									className="mt-0.5"
-									checked={ackSupersede}
-									onChange={(event) =>
-										setAckSupersede(event.target.checked)
-									}
-								/>
-								<span>
-									{closesOthers
-										? "Entendo que, ao emitir o total do evento, não poderei emitir os outros certificados deste evento."
-										: "Entendo que os documentos anteriores serão marcados como substituídos."}
-								</span>
-							</label>
 						</AlertDescription>
 					</Alert>
 				) : null}
