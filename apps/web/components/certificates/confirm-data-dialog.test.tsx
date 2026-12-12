@@ -42,7 +42,21 @@ vi.mock("@/lib/trpc/react", () => ({
 			}),
 		},
 		confirmMyCertificateData: {
-			useMutation: () => ({ mutate: confirmData, isPending: false }),
+			// O diálogo grava no segundo passo e só ali: o `onSuccess` vem nas
+			// opções do `mutate`, não nas do hook.
+			useMutation: () => ({
+				mutate: (
+					input: {
+						name?: string;
+						answers?: Record<string, unknown>;
+					},
+					options?: { onSuccess?: () => void },
+				) => {
+					confirmData(input);
+					options?.onSuccess?.();
+				},
+				isPending: false,
+			}),
 		},
 	},
 }));
@@ -76,30 +90,57 @@ const field = (over: Record<string, unknown>) => ({
  * O caso real desta tela: campo obrigatório criado depois da inscrição, sem
  * `editableAfterSignup`, e um campo já respondido que o titular não pode mexer.
  */
-const certificateData = {
-	enrolled: true,
-	holderName: "Ana Paula",
-	formVersionId: "v1",
-	sections: [{ id: "s1", title: "Dados", order: 0, visibilityRule: null }],
-	fields: [
-		field({ id: "f-cpf", key: "cpf", label: "CPF", required: true }),
-		field({
-			id: "f-inst",
-			key: "instituicao",
-			label: "Instituição",
-			value: "UFAL",
-			answeredBefore: true,
-			fillable: false,
-			order: 1,
-		}),
-	],
-};
+function certificateData() {
+	return {
+		enrolled: true,
+		holderName: "Ana Paula",
+		formVersionId: "v1",
+		sections: [
+			{ id: "s1", title: "Dados", order: 0, visibilityRule: null },
+		],
+		fields: [
+			field({ id: "f-cpf", key: "cpf", label: "CPF", required: true }),
+			field({
+				id: "f-inst",
+				key: "instituicao",
+				label: "Instituição",
+				value: "UFAL",
+				answeredBefore: true,
+				fillable: false,
+				order: 1,
+			}),
+		],
+	};
+}
 
-function renderDialog() {
-	state.data = certificateData;
+function renderDialog(onConfirmed?: () => void) {
+	state.data = certificateData();
+	return render(
+		<ConfirmDataDialog
+			projectId="p1"
+			open
+			onOpenChange={vi.fn()}
+			onConfirmed={onConfirmed}
+		/>,
+	);
+}
+
+function renderDialogWith(over: Partial<ReturnType<typeof certificateData>>) {
+	state.data = { ...certificateData(), ...over };
 	return render(
 		<ConfirmDataDialog projectId="p1" open onOpenChange={vi.fn()} />,
 	);
+}
+
+/** O Radix renderiza o diálogo em portal, fora do container do render. */
+function submitStep() {
+	// O CPF nasce vazio e é obrigatório: sem ele a validação não deixa avançar.
+	fireEvent.change(screen.getByLabelText(/CPF/), {
+		target: { value: "12345678900" },
+	});
+	const form = document.querySelector("form");
+	expect(form).toBeTruthy();
+	fireEvent.submit(form!);
 }
 
 describe("ConfirmDataDialog", () => {
@@ -111,26 +152,38 @@ describe("ConfirmDataDialog", () => {
 		expect(screen.getByLabelText(/CPF/)).toBeTruthy();
 	});
 
-	it("mostra como somente leitura o que o titular não pode alterar", () => {
+	/**
+	 * A organização escolhe no cartão de certificados o que o titular ainda
+	 * pode corrigir. O que ficou de fora não vira campo nem entra na segunda
+	 * olhada, que fica só com o que ele pode alterar.
+	 */
+	it("não abre como campo o que a organização não liberou", () => {
 		renderDialog();
 
-		expect(
-			screen.getByText("Já registrado (só a organização altera)"),
-		).toBeTruthy();
-		expect(screen.getByText("UFAL")).toBeTruthy();
+		expect(screen.queryByLabelText(/Instituição/)).toBeNull();
+		expect(screen.queryByText("UFAL")).toBeNull();
 	});
 
-	it("envia nome e respostas ao confirmar", async () => {
+	/** O primeiro passo não escreve: ele só leva à revisão. */
+	it("não grava nada ao conferir", async () => {
 		confirmData.mockClear();
 		renderDialog();
 
-		fireEvent.change(screen.getByLabelText(/CPF/), {
-			target: { value: "12345678900" },
-		});
-		// O Radix renderiza o diálogo em portal, fora do container do render.
-		const form = document.querySelector("form");
-		expect(form).toBeTruthy();
-		fireEvent.submit(form!);
+		submitStep();
+
+		expect(await screen.findByText("Confirme a emissão")).toBeTruthy();
+		expect(confirmData).not.toHaveBeenCalled();
+	});
+
+	it("grava nome e respostas ao confirmar a emissão", async () => {
+		confirmData.mockClear();
+		renderDialog(vi.fn());
+
+		submitStep();
+		await screen.findByText("Confirme a emissão");
+		fireEvent.click(
+			screen.getByRole("button", { name: "Emitir certificado" }),
+		);
 
 		await waitFor(() => expect(confirmData).toHaveBeenCalledTimes(1));
 		expect(confirmData.mock.calls[0]?.[0]).toMatchObject({
@@ -138,6 +191,86 @@ describe("ConfirmDataDialog", () => {
 			name: "Ana Paula",
 			answers: { cpf: "12345678900" },
 		});
+	});
+
+	it("leva ao segundo passo, sem nenhum campo, com o que foi preenchido", async () => {
+		renderDialog();
+
+		submitStep();
+
+		expect(await screen.findByText("Confirme a emissão")).toBeTruthy();
+		// O valor vem do rascunho do formulário: ainda não houve escrita.
+		expect(screen.getByText("12345678900")).toBeTruthy();
+		expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+		expect(screen.queryByRole("combobox")).toBeNull();
+	});
+
+	/**
+	 * O que ele não podia corrigir não entra na segunda olhada: a conferência
+	 * fica só com o que ele acabou de informar.
+	 */
+	it("não repete no segundo passo o campo que o titular não edita", async () => {
+		renderDialog();
+
+		submitStep();
+
+		await screen.findByText("Confirme a emissão");
+		expect(screen.queryByText("UFAL")).toBeNull();
+	});
+
+	/** Gravar e emitir saem do mesmo clique, na ordem certa. */
+	it("só grava e emite no segundo passo", async () => {
+		const onConfirmed = vi.fn();
+		const order: string[] = [];
+		confirmData.mockImplementation(() => order.push("grava"));
+		onConfirmed.mockImplementation(() => order.push("emite"));
+		renderDialog(onConfirmed);
+
+		submitStep();
+		await screen.findByText("Confirme a emissão");
+		expect(onConfirmed).not.toHaveBeenCalled();
+
+		fireEvent.click(
+			screen.getByRole("button", { name: "Emitir certificado" }),
+		);
+		await waitFor(() => expect(onConfirmed).toHaveBeenCalledTimes(1));
+		expect(order).toEqual(["grava", "emite"]);
+	});
+
+	it("dá para voltar e corrigir antes de emitir", async () => {
+		renderDialog();
+
+		submitStep();
+		await screen.findByText("Confirme a emissão");
+
+		fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+
+		// Voltar não descarta o rascunho.
+		expect(screen.getByDisplayValue("Ana Paula")).toBeTruthy();
+		expect(screen.getByDisplayValue("12345678900")).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Continuar" })).toBeTruthy();
+	});
+
+	/** No perfil do evento não há emissão: o segundo passo grava e encerra. */
+	it("grava e encerra quando não há emissão a disparar", async () => {
+		const onOpenChange = vi.fn();
+		confirmData.mockClear();
+		state.data = certificateData();
+		render(
+			<ConfirmDataDialog
+				projectId="p1"
+				open
+				onOpenChange={onOpenChange}
+			/>,
+		);
+
+		submitStep();
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Concluir" }),
+		);
+
+		await waitFor(() => expect(confirmData).toHaveBeenCalledTimes(1));
+		expect(onOpenChange).toHaveBeenCalledWith(false);
 	});
 
 	it("explica quando a pessoa não está inscrita", () => {
@@ -155,5 +288,65 @@ describe("ConfirmDataDialog", () => {
 		expect(
 			screen.getByText(/Você não está inscrito neste evento/),
 		).toBeTruthy();
+	});
+});
+
+describe("ConfirmDataDialog títulos de seção", () => {
+	/**
+	 * `groupFieldsBySection` devolve todas as seções do formulário, inclusive
+	 * as que ficaram sem campo preenchível. Sem filtrar, o diálogo abria com o
+	 * título "Dados da inscrição" e nada embaixo.
+	 */
+	it("não deixa título de seção sem campo", () => {
+		renderDialogWith({
+			fields: [
+				field({
+					id: "f-inst",
+					key: "instituicao",
+					label: "Instituição",
+					value: "UFAL",
+					answeredBefore: true,
+					fillable: false,
+				}),
+			],
+		});
+
+		expect(screen.queryByText("Dados")).toBeNull();
+		expect(screen.getByText("Da sua inscrição: Ana Paula")).toBeTruthy();
+	});
+
+	/** Uma seção só não distingue nada: o título repetiria o do diálogo. */
+	it("esconde o título quando existe uma seção apenas", () => {
+		renderDialog();
+
+		expect(screen.getByLabelText(/CPF/)).toBeTruthy();
+		expect(screen.queryByText("Dados")).toBeNull();
+	});
+
+	it("mostra os títulos quando há mais de uma seção", () => {
+		renderDialogWith({
+			sections: [
+				{ id: "s1", title: "Dados", order: 0, visibilityRule: null },
+				{ id: "s2", title: "Curso", order: 1, visibilityRule: null },
+			],
+			fields: [
+				field({
+					id: "f-cpf",
+					key: "cpf",
+					label: "CPF",
+					required: true,
+				}),
+				field({
+					id: "f-turno",
+					key: "turno",
+					label: "Turno",
+					sectionId: "s2",
+					order: 1,
+				}),
+			],
+		});
+
+		expect(screen.getByText("Dados")).toBeTruthy();
+		expect(screen.getByText("Curso")).toBeTruthy();
 	});
 });

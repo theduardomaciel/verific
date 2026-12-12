@@ -71,7 +71,8 @@ issuance for someone who already downloaded the PDF, and add both. The clear-sid
 | `minimumWorkload.*`                          | `publicPage.*`    | Affects only the verification render; tightening it is a privacy improvement, not a data change |
 | `overlapPolicy`                              | `notifications.*` | No effect on certified hours, and the invitation type has its own idempotency key               |
 | `speakerMode`, `monitorMode`                 | `nameEdit.*`      | No effect on certified hours                                                                    |
-| `perActivityParticipantActivityIds`          | Template layout   | Version-pinned at render (`certificate-pdf.ts:116`), cache key carries the version              |
+| `perActivityParticipantActivityIds`          | `confirmation.*`  | Only picks which answers the holder may correct; the workload is untouched                      |
+|                                              | Template layout   | Version-pinned at render (`certificate-pdf.ts:116`), cache key carries the version              |
 
 `issuance` is in the sealed set even though it looks harmless: switching modes mid-event produces a
 population where some holders have event-scope certificates and others have per-activity ones,
@@ -122,20 +123,38 @@ Consequences to accept:
 
 ### 2.5 Holder confirmation
 
-Before issuing, the holder sees a confirmation sheet with two steps: review, then issue.
+Before issuing, the holder sees a confirmation sheet with two steps: **edit**, then **review**.
 
 - Name: `participants.display_name`, editable here, always.
-- Form fields: the event form's **currently published** version, including fields created after the
-  holder subscribed (blank, fillable) and fields that are now required (blocking).
-- Required-but-unanswered fields always block issuance, with the field highlighted and the event
-  form's help text.
-- Copy must state that correcting the name here changes the name on this event's badge and profile
-  too, since `display_name` is shared.
-- The write happens before the snapshot is taken, so `loadSnapshotFormFields` picks the corrected
+- Form fields: the event form's **currently published** version. Which of them the holder may correct
+  is the organizer's call — `settings.confirmation.editableFieldKeys` on the certificate settings
+  page, a checklist of the published form's fields, empty by default. A field outside the list is not
+  rendered as an input, and it is not repeated in the review either.
+- Fields created after the holder subscribed (blank) are always fillable, even outside the list:
+  the confirmation is the only place where they can be answered, so a required one would otherwise
+  deadlock issuance for the whole event. Required-but-unanswered fields block the first step, with
+  the field highlighted and the event form's help text.
+- The second step has **no inputs**: it lists the name and the answers the holder could edit, read
+  from the local draft, and its button is the only one that acts. Fields they cannot change are not
+  repeated: what the certificate actually prints for them would require resolving the template's
+  placeholders (per kind/scope layout, including `{{form:key}}` inside free text), which the
+  confirmation sheet deliberately does not do. Going back to the first step is always possible and
+  keeps the draft — the form reopens with it, not with the stored data.
+- Copy states that correcting the name here changes the name on this event's badge and profile too,
+  since `display_name` is shared, and that the printed data cannot change after issuance.
+- **Nothing is written while the holder edits or reviews.** The final button runs
+  `confirmMyCertificateData` first and issues only after it resolves, because issuance reads the
+  snapshot from what was stored. Abandoning at the review step therefore leaves no partial
+  correction, and the button on the first step only advances ("Continuar"), it does not save. When
+  the sheet is opened straight from the event profile there is no issuance to trigger, so the same
+  button only stores.
+- The write lands before the snapshot is taken, so `loadSnapshotFormFields` picks the corrected
   values up with no extra work. Empty answers are skipped by that loader (`if (!value) continue`),
   so a blank field does not leave a dangling label on the certificate.
 - Audit: `participant.certificate_data_confirmed` logging the changed field **keys** only, never
   values.
+- `confirmation` stays out of the seal: letting the holder fix a field does not change what a
+  certificate certifies, since the workload comes from attendance, activities and reception.
 
 ### 2.6 Correction requests
 
