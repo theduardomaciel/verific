@@ -22,6 +22,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -1011,6 +1012,68 @@ function CertificateSettingsForm({
 					Organizadores sempre podem corrigir via emissão/reemissão.
 					Após arquivar, só a organização corrige.
 				</p>
+			</Section>
+
+			<Section
+				title="Campos da conferência"
+				description="Antes de emitir, o titular vê os dados que vão para o certificado. Marque as perguntas que ele pode corrigir nesse momento; as demais aparecem apenas para leitura."
+			>
+				<div className="flex flex-col gap-2">
+					<p className="text-muted-foreground text-xs">
+						Nenhum por padrão. Perguntas ainda sem resposta
+						continuam preenchíveis mesmo fora da lista: é o caso do
+						campo obrigatório criado depois da inscrição, que
+						bloquearia a emissão se não pudesse ser respondido.
+					</p>
+					{(fields.data?.fields ?? []).length === 0 ? (
+						<p className="text-muted-foreground text-sm">
+							Publique o formulário do evento para escolher os
+							campos.
+						</p>
+					) : (
+						<div className="grid gap-2 sm:grid-cols-2">
+							{(fields.data?.fields ?? []).map((field) => (
+								<div
+									key={field.key}
+									className="flex items-center gap-2"
+								>
+									<Checkbox
+										id={`confirmation-field-${field.key}`}
+										checked={settings.confirmation.editableFieldKeys.includes(
+											field.key,
+										)}
+										onCheckedChange={(checked) =>
+											setSettings((current) => ({
+												...current,
+												confirmation: {
+													editableFieldKeys:
+														checked === true
+															? [
+																	...current
+																		.confirmation
+																		.editableFieldKeys,
+																	field.key,
+																]
+															: current.confirmation.editableFieldKeys.filter(
+																	(key) =>
+																		key !==
+																		field.key,
+																),
+												},
+											}))
+										}
+									/>
+									<Label
+										htmlFor={`confirmation-field-${field.key}`}
+										className="text-sm font-normal"
+									>
+										{field.label}
+									</Label>
+								</div>
+							))}
+						</div>
+					)}
+				</div>
 			</Section>
 
 			<Section

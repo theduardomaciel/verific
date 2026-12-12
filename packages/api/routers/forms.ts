@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 
 import { db } from "@verific/drizzle";
+import { parseCertificateSettings } from "@verific/drizzle/certificate-settings";
 import { normalizeDisplayName } from "@verific/drizzle/normalize-name";
 import {
 	and,
@@ -30,6 +31,7 @@ import {
 import { isDayKey } from "@verific/drizzle/time";
 import { z } from "@verific/zod";
 
+import { canCorrectInConfirmation } from "../certificates/confirmation";
 import {
 	answerToValue,
 	eventAnswerRows,
@@ -220,6 +222,22 @@ export async function getPublishedVersionWithFields(
 		}),
 	]);
 	return { version, fields, sections };
+}
+
+/**
+ * Chaves do formulário que a organização liberou para o titular corrigir na
+ * conferência antes de emitir o certificado
+ * (`confirmation.editableFieldKeys`).
+ */
+async function confirmationEditableFieldKeys(
+	projectId: string,
+): Promise<string[]> {
+	const row = await db.query.project.findFirst({
+		where: eq(project.id, projectId),
+		columns: { certificateSettings: true },
+	});
+	return parseCertificateSettings(row?.certificateSettings).confirmation
+		.editableFieldKeys;
 }
 
 /**
@@ -2088,8 +2106,9 @@ export const formsRouter = createTRPCRouter({
 
 	/**
 	 * Dados que vão ser impressos no certificado, para o titular conferir antes
-	 * de emitir. Diz também o que ele consegue preencher agora: perguntas
-	 * criadas depois da inscrição entram mesmo sem `editableAfterSignup`.
+	 * de emitir. Diz também o que ele consegue preencher agora: as perguntas que
+	 * a organização liberou na conferência (`confirmation.editableFieldKeys`) e
+	 * as que ainda estão sem resposta.
 	 */
 	getMyCertificateData: protectedProcedure
 		.input(z.object({ projectId: z.uuid() }))
@@ -2111,11 +2130,13 @@ export const formsRouter = createTRPCRouter({
 					sections: [],
 				};
 			}
-			const { version, fields, sections } =
-				await getPublishedVersionWithFields(input.projectId);
-			const latest = latestByKey(
-				await eventAnswerRows(participantRow.id),
-			);
+			const [{ version, fields, sections }, editableFieldKeys, answers] =
+				await Promise.all([
+					getPublishedVersionWithFields(input.projectId),
+					confirmationEditableFieldKeys(input.projectId),
+					eventAnswerRows(participantRow.id),
+				]);
+			const latest = latestByKey(answers);
 			const answeredKeys = new Set(
 				[...latest.entries()]
 					.filter(([, value]) => hasMeaningfulAnswer(value))
@@ -2134,10 +2155,12 @@ export const formsRouter = createTRPCRouter({
 					...field,
 					value: latest.get(field.key) ?? null,
 					answeredBefore: answeredKeys.has(field.key),
-					fillable:
-						field.isVisible &&
-						(!answeredKeys.has(field.key) ||
-							field.editableAfterSignup),
+					fillable: canCorrectInConfirmation({
+						key: field.key,
+						isVisible: field.isVisible,
+						answered: answeredKeys.has(field.key),
+						editableFieldKeys,
+					}),
 				})),
 				sections,
 			};
@@ -2147,9 +2170,9 @@ export const formsRouter = createTRPCRouter({
 	 * Confirmação do titular antes de emitir o próprio certificado.
 	 *
 	 * Diferente da edição de perfil, roda com o evento arquivado (a emissão exige
-	 * arquivamento) e aceita preencher perguntas criadas depois da inscrição,
-	 * inclusive obrigatórias: um campo obrigatório marcado como "não editável"
-	 * travaria a emissão para sempre.
+	 * arquivamento), aceita as perguntas que a organização liberou para a
+	 * conferência e aceita preencher as que ainda estão sem resposta, inclusive
+	 * obrigatórias: um campo novo obrigatório travaria a emissão para sempre.
 	 */
 	confirmMyCertificateData: protectedProcedure
 		.input(
@@ -2173,8 +2196,11 @@ export const formsRouter = createTRPCRouter({
 					code: "NOT_FOUND",
 					message: "Inscrição não encontrada.",
 				});
-			const { version, fields, sections } =
-				await getPublishedVersionWithFields(input.projectId);
+			const [{ version, fields, sections }, editableFieldKeys] =
+				await Promise.all([
+					getPublishedVersionWithFields(input.projectId),
+					confirmationEditableFieldKeys(input.projectId),
+				]);
 			const currentName =
 				participantRow.displayName?.trim() || participantRow.user.name;
 			// O nome impresso é o do evento (`displayName`), não o da conta.
@@ -2200,8 +2226,14 @@ export const formsRouter = createTRPCRouter({
 									sections,
 									answers: input.answers ?? {},
 									fillable: (field, answeredKeys) =>
-										!answeredKeys.has(field.key) ||
-										field.editableAfterSignup,
+										canCorrectInConfirmation({
+											key: field.key,
+											isVisible: field.isVisible,
+											answered: answeredKeys.has(
+												field.key,
+											),
+											editableFieldKeys,
+										}),
 								},
 								tx,
 							)
