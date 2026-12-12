@@ -35,6 +35,8 @@ interface SigningContentProps {
 
 export function SigningContent({ token }: SigningContentProps) {
 	const view = trpc.getSigningView.useQuery({ token });
+	// Precisa ficar aqui, acima dos retornos: `useState` é chamado sempre.
+	const [codeSentTo, setCodeSentTo] = useState<string | null>(null);
 
 	if (view.isPending) {
 		return (
@@ -128,12 +130,33 @@ export function SigningContent({ token }: SigningContentProps) {
 			<div className="flex flex-col gap-6">
 				<InviteSummary data={data} />
 				{data.state === "link" ? (
-					<IdentityStep token={token} data={data} />
+					<IdentityStep
+						token={token}
+						data={data}
+						sentTo={codeSentTo}
+						onSent={setCodeSentTo}
+					/>
 				) : (
 					<CaptureStep token={token} data={data} />
 				)}
-				<Separator />
-				<ContinueOnPhone token={token} />
+				{/*
+				 * A passagem para o celular existe uma vez só, e só antes da
+				 * confirmação. Depois dela, reivindicar o QR no celular desarma
+				 * a autenticação feita aqui (`claimHandoff` zera
+				 * `authenticatedAt`) — oferecer isso a quem já está desenhando
+				 * a assinatura seria convidar a pessoa a perder a confirmação
+				 * e refazer o código. Com o código já pedido, também some: o
+				 * celular precisaria de outro código da mesma caixa, então a
+				 * troca de aparelho não economiza nada. Em tela pequena o bloco
+				 * não aparece em nenhum caso: não há o que escanear no próprio
+				 * celular.
+				 */}
+				{data.state === "link" && codeSentTo === null ? (
+					<div className="hidden flex-col gap-6 md:flex">
+						<Separator />
+						<ContinueOnPhone token={token} />
+					</div>
+				) : null}
 			</div>
 		</SigningShell>
 	);
@@ -223,13 +246,28 @@ function Field({ label, value }: { label: string; value: string }) {
 	);
 }
 
-/** Passo 1: provar que a caixa de e-mail do convite está em suas mãos. */
-function IdentityStep({ token, data }: { token: string; data: ViewData }) {
+/**
+ * Passo 1: provar que a caixa de e-mail do convite está em suas mãos.
+ *
+ * `sentTo` mora na página porque a escolha entre este aparelho e o celular
+ * deixa de existir assim que o código é pedido: o celular precisaria de outro
+ * código da mesma caixa, então o atalho do QR some enquanto a pessoa confirma.
+ */
+function IdentityStep({
+	token,
+	data,
+	sentTo,
+	onSent,
+}: {
+	token: string;
+	data: ViewData;
+	sentTo: string | null;
+	onSent: (emailMasked: string) => void;
+}) {
 	const utils = trpc.useUtils();
-	const [sentTo, setSentTo] = useState<string | null>(null);
 	const request = trpc.requestSignatureOtp.useMutation({
 		onSuccess: async (result) => {
-			setSentTo(result.emailMasked);
+			onSent(result.emailMasked);
 			await utils.getSigningView.invalidate({ token });
 			toast.success("Enviamos um código para o e-mail do convite.");
 		},
@@ -256,11 +294,7 @@ function IdentityStep({ token, data }: { token: string; data: ViewData }) {
 						? "Reenviar código"
 						: "Receber código por e-mail"}
 			</Button>
-			{sentTo ? (
-				<OtpForm token={token} emailMasked={sentTo} />
-			) : (
-				<ContinueOnPhone token={token} compact />
-			)}
+			{sentTo ? <OtpForm token={token} emailMasked={sentTo} /> : null}
 		</div>
 	);
 }
@@ -452,14 +486,13 @@ function CaptureStep({ token, data }: { token: string; data: ViewData }) {
 	);
 }
 
-/** Atalho para terminar no celular. */
-function ContinueOnPhone({
-	token,
-	compact,
-}: {
-	token: string;
-	compact?: boolean;
-}) {
+/**
+ * Atalho para terminar no celular.
+ *
+ * Um bloco só, montado pela página: quando aparecia também dentro do passo do
+ * código, a mesma instrução e o mesmo QR surgiam duas vezes na mesma tela.
+ */
+function ContinueOnPhone({ token }: { token: string }) {
 	const [handoff, setHandoff] = useState<{
 		code: string;
 		handoffId: string;
@@ -479,9 +512,7 @@ function ContinueOnPhone({
 		<div className="flex flex-col gap-3">
 			<div>
 				<h2 className="text-base font-semibold">
-					{compact
-						? "Prefere assinar no celular?"
-						: "Assinar no celular"}
+					Prefere assinar no celular?
 				</h2>
 				<p className="text-muted-foreground text-sm">
 					Aponte a câmera do celular para o código. Você continua
