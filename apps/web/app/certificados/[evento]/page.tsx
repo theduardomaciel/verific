@@ -1,19 +1,33 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
 import { getProject } from "@/lib/data";
 
 import { MyCertificatesContent } from "../content";
+import { MyCertificatesSkeleton } from "../skeleton";
 
 /**
  * Certificados de um evento: a URL é a do evento público com um prefixo
  * (`/<evento>` → `/certificados/<evento>`).
  *
- * O slug é resolvido aqui porque a emissão trabalha com o id — nenhuma
- * procedure aceita slug, e `getMyCertificateOffer` exige `uuid`. `getProject`
- * é `"use cache"`, então a leitura não prende a requisição nem pede
- * `<Suspense>`, e o 404 sai antes de qualquer streaming.
+ * `params` é dado de URL: lido fora de `<Suspense>`, ele amarra o App Shell a
+ * um único link e a navegação deixa de ser instantânea
+ * (`instant-shell-url-data`). A promessa desce inteira e o loader a resolve
+ * dentro da fronteira — o mesmo desenho que a lista tinha quando o filtro
+ * vinha em `searchParams`. O slug é resolvido no servidor porque a emissão
+ * trabalha com o id: `getMyCertificateOffer` exige `uuid`.
  */
+export default function EventCertificatesPage({
+	params,
+}: PageProps<"/certificados/[evento]">) {
+	return (
+		<Suspense fallback={<MyCertificatesSkeleton />}>
+			<EventCertificates params={params} />
+		</Suspense>
+	);
+}
+
 export async function generateMetadata({
 	params,
 }: PageProps<"/certificados/[evento]">): Promise<Metadata> {
@@ -25,10 +39,11 @@ export async function generateMetadata({
 	return { title: `Meus certificados · ${result.project.name}` };
 }
 
-export default async function EventCertificatesPage({
+async function EventCertificates({
 	params,
-}: PageProps<"/certificados/[evento]">) {
+}: Pick<PageProps<"/certificados/[evento]">, "params">) {
 	const { evento } = await params;
+	// Cacheada (`"use cache"`): não prende a requisição.
 	const result = await getProject(evento);
 
 	// Slug desconhecido é 404, não "nenhum certificado": a página não existe.
