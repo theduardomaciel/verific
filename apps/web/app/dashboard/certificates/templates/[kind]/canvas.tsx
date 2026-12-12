@@ -32,6 +32,7 @@ import {
 	CanvasContent,
 	CanvasDefs,
 	CanvasGrid,
+	type CanvasSignaturePreview,
 } from "./canvas-content";
 import { CanvasViewProvider } from "./canvas-view-context";
 import { SelectionOverlay } from "./selection-overlay";
@@ -50,6 +51,7 @@ export function CertificateCanvas({
 	editingId,
 	showGrid = true,
 	gridStep = 0.02,
+	signaturePreviews,
 	children,
 }: {
 	layout: CertificateTemplateLayout;
@@ -65,6 +67,8 @@ export function CertificateCanvas({
 	editingId?: string | null;
 	showGrid?: boolean;
 	gridStep?: number;
+	/** Nome, cargo e origem das assinaturas da biblioteca, por id. */
+	signaturePreviews?: Map<string, CanvasSignaturePreview>;
 	/** Overlays posicionados no viewport vivo (barra e editor inline). */
 	children?: ReactNode;
 }) {
@@ -309,6 +313,7 @@ export function CertificateCanvas({
 							measure={measure}
 							editingId={editingId}
 							unit={unit}
+							signaturePreviews={signaturePreviews}
 						/>
 						<CanvasHitboxes
 							elements={layout.elements}
