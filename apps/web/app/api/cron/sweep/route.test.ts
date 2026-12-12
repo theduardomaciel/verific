@@ -2,10 +2,20 @@ import { NextRequest } from "next/server";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { runSweepMock } = vi.hoisted(() => ({ runSweepMock: vi.fn() }));
+const { runSweepMock, runSignatureSweepMock } = vi.hoisted(() => ({
+	runSweepMock: vi.fn(),
+	runSignatureSweepMock: vi.fn(),
+}));
 
 vi.mock("@verific/api/notifications/service", () => ({
 	runSweep: runSweepMock,
+}));
+
+// A varredura de convites de assinatura importa `@verific/drizzle`, que valida
+// o ambiente já no import. O teste da rota é sobre autenticação e ordem, não
+// sobre banco: o mock mantém o módulo fora do grafo.
+vi.mock("@verific/api/signatures/sweep", () => ({
+	runSignatureRequestSweep: runSignatureSweepMock,
 }));
 
 import { GET, POST } from "./route";
@@ -23,6 +33,9 @@ describe("/api/cron/sweep", () => {
 	beforeEach(() => {
 		vi.stubEnv("CRON_SECRET", SECRET);
 		runSweepMock.mockReset().mockResolvedValue({ settled: 0 });
+		runSignatureSweepMock
+			.mockReset()
+			.mockResolvedValue({ expired: 0, reminded: 0 });
 	});
 
 	afterEach(() => {
@@ -34,6 +47,10 @@ describe("/api/cron/sweep", () => {
 
 		expect(res.status).toBe(200);
 		expect(runSweepMock).toHaveBeenCalledTimes(1);
+		// Os convites de assinatura são varridos antes da fila de e-mails.
+		expect(runSignatureSweepMock).toHaveBeenCalledTimes(1);
+		const body = await res.json();
+		expect(body.signatures).toEqual({ expired: 0, reminded: 0 });
 	});
 
 	it("POST continua aceito", async () => {
