@@ -408,6 +408,73 @@ function CertificateSettingsForm({
 			</Section>
 
 			<Section
+				title="Registro de assinaturas no PDF"
+				description="Uma segunda página no PDF do certificado, listando quem assinou, quando e como. Fica desligada a exposição de dados pessoais: o arquivo é encaminhado, e a trilha completa continua na página de verificação."
+			>
+				<Field
+					label="Anexar o registro ao certificado"
+					hint="Desligue para emitir só a página do certificado, mesmo com assinatura coletada."
+				>
+					<label className="flex items-center gap-2 text-sm">
+						<input
+							type="checkbox"
+							checked={settings.signatureLog.enabled}
+							onChange={(event) =>
+								setSettings((current) => ({
+									...current,
+									signatureLog: {
+										...current.signatureLog,
+										enabled: event.target.checked,
+									},
+								}))
+							}
+						/>
+						Incluir página de registro
+					</label>
+				</Field>
+				<div className="flex flex-col gap-2 text-sm">
+					<span className="font-medium">
+						Dados pessoais no registro
+					</span>
+					<div className="grid gap-2 sm:grid-cols-3">
+						{(
+							[
+								["showEmail", "E-mail do signatário"],
+								["showCpf", "CPF do signatário"],
+								["showIp", "IP de origem"],
+							] as const
+						).map(([key, label]) => (
+							<label
+								key={key}
+								className="flex items-center gap-2"
+							>
+								<input
+									type="checkbox"
+									checked={settings.signatureLog[key]}
+									onChange={(event) =>
+										setSettings((current) => ({
+											...current,
+											signatureLog: {
+												...current.signatureLog,
+												[key]: event.target.checked,
+											},
+										}))
+									}
+								/>
+								{label}
+							</label>
+						))}
+					</div>
+					<p className="text-muted-foreground text-xs">
+						Nome, cargo, método e instantes entram sempre: são o que
+						a assinatura atesta. Marcar e-mail, CPF ou IP faz esse
+						dado viajar dentro do PDF — inclusive quando o titular
+						encaminha o arquivo.
+					</p>
+				</div>
+			</Section>
+
+			<Section
 				title="Documentos do titular"
 				description="No modo de emissão pelo próprio titular, escolha o que aparece na página de certificados. A emissão pela organização não muda."
 			>

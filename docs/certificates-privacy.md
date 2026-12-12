@@ -57,7 +57,27 @@ segredo do QR de passagem para o celular (só o hash, e some em 120 s).
 
 O que o certificado **imprime** é decisão do modelo, não da coleta: o bloco
 de assinatura tem chaves próprias para nome, cargo, data e a linha “assinado
-eletronicamente”. CPF e e-mail não vão para o PDF.
+eletronicamente”.
+
+### A página de registro
+
+Com assinatura coletada, o PDF pode levar uma segunda página — o **registro de
+assinaturas** — com quem assinou, cargo, função, método, os instantes de cada
+passo (convite enviado, link aberto, código conferido, assinatura registrada) e
+a cabeça da trilha de evidências (SHA-256). Ela existe para que a prova viaje
+junto com o arquivo: quem recebe um PDF encaminhado lê o dossiê sem acesso ao
+painel.
+
+E-mail, CPF e IP **não** entram por padrão. São três caixas separadas em
+Configurações → Certificados, desligadas de fábrica. Marcar uma delas faz aquele
+dado circular dentro do arquivo, inclusive depois de um pedido de eliminação: o
+PDF já saiu do nosso controle e não há como recolhê-lo. O caminho recomendado é
+deixar desligado e apontar para `/validar`, que continua sendo a fonte completa,
+atual e revogável.
+
+A página de registro herda a retenção do certificado que ela acompanha. Revogar
+ou reemitir produz um arquivo novo; o antigo continua dizendo o que dizia, e por
+isso o dossiê que o sustenta também não some.
 
 ### Intransferibilidade, com todas as letras
 

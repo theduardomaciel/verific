@@ -17,6 +17,7 @@ import {
 } from "@verific/drizzle/certificate-template";
 import { DEFAULT_TIME_ZONE, formatInstant } from "@verific/drizzle/time";
 
+import { formatCpf } from "../cpf";
 import { groupCertificateCode } from "./codes";
 import {
 	formatDateRange,
@@ -595,6 +596,365 @@ async function drawImageAt(
 }
 
 /**
+ * Uma assinatura como a página de registro a imprime.
+ *
+ * Vem de `signature_requests` (identidade e instantes) e da cabeça da trilha
+ * de evidências. O que é dado pessoal — e-mail, CPF, IP — só entra se a
+ * organização habilitar: o PDF circula, e a trilha completa continua em
+ * `/validar` de qualquer forma.
+ */
+export interface SignatureLogEntry {
+	signerName: string;
+	signerTitle: string | null;
+	signerRole: string | null;
+	email: string | null;
+	cpf: string | null;
+	ip: string | null;
+	authMethodLabel: string | null;
+	signedAt: Date | null;
+	/** `hash` do último elo da trilha: o que o registro compromete. */
+	evidenceHead: string | null;
+	steps: Array<{ label: string; at: Date }>;
+}
+
+export interface SignatureLogOptions {
+	showEmail: boolean;
+	showCpf: boolean;
+	showIp: boolean;
+}
+
+/**
+ * Texto de uma entrada do registro. Puro e exportado para teste: é a parte
+ * que decide o que aparece, e errar aqui significa imprimir CPF de quem não
+ * autorizou.
+ */
+export function formatSignatureLogEntry(
+	entry: SignatureLogEntry,
+	options: SignatureLogOptions,
+): {
+	heading: string;
+	details: string[];
+	steps: string;
+	chain: string | null;
+} {
+	const identity = [entry.signerTitle, entry.signerRole]
+		.map((value) => value?.trim())
+		.filter((value): value is string => Boolean(value));
+
+	const details: string[] = [];
+	if (identity.length > 0) details.push(identity.join(" · "));
+
+	const signed = entry.signedAt
+		? formatSignatureInstant(entry.signedAt)
+		: null;
+	const method = [
+		entry.authMethodLabel,
+		signed ? `assinou em ${signed}` : null,
+	]
+		.filter((value): value is string => Boolean(value))
+		.join(" · ");
+	if (method) details.push(method);
+
+	const exposed: string[] = [];
+	if (options.showEmail && entry.email) exposed.push(`e-mail ${entry.email}`);
+	if (options.showCpf && entry.cpf)
+		exposed.push(`CPF ${formatCpf(entry.cpf)}`);
+	if (options.showIp && entry.ip) exposed.push(`IP ${entry.ip}`);
+	if (exposed.length > 0) details.push(exposed.join(" · "));
+
+	return {
+		heading: entry.signerName,
+		details,
+		steps: entry.steps
+			.map((step) => `${step.label}: ${formatSignatureInstant(step.at)}`)
+			.join(" · "),
+		chain: entry.evidenceHead
+			? `Trilha de evidências (SHA-256): ${entry.evidenceHead}`
+			: null,
+	};
+}
+
+type PdfFont = Awaited<ReturnType<ReturnType<typeof PDF.create>["embedFont"]>>;
+
+/**
+ * Escreve um parágrafo com quebra de linha simples e devolve o `y` seguinte.
+ *
+ * O bloco de texto do layout (`drawRichTextBlock`) resolve caixa, negrito
+ * inline e encolhimento; aqui não há caixa a respeitar — é um fluxo de cima
+ * para baixo, e reaproveitar aquele código só traria opções que o registro não
+ * usa.
+ */
+function drawLogParagraph(
+	page: ReturnType<ReturnType<typeof PDF.create>["addPage"]>,
+	input: {
+		text: string;
+		x: number;
+		y: number;
+		maxWidth: number;
+		size: number;
+		font: PdfFont;
+		color: string;
+		lineHeight?: number;
+	},
+): number {
+	const words = input.text.split(/\s+/).filter(Boolean);
+	if (words.length === 0) return input.y;
+
+	const lineHeight = input.size * (input.lineHeight ?? 1.4);
+	const color = hexToRgb(input.color);
+	let y = input.y;
+	let line = "";
+
+	const flush = () => {
+		page.drawText(line, {
+			x: input.x,
+			y,
+			size: input.size,
+			font: input.font,
+			color,
+		});
+		y -= lineHeight;
+		line = "";
+	};
+
+	for (const word of words) {
+		const candidate = line ? `${line} ${word}` : word;
+		if (
+			measureText(candidate, input.font, input.size) > input.maxWidth &&
+			line
+		) {
+			flush();
+			line = word;
+		} else {
+			line = candidate;
+		}
+	}
+	if (line) flush();
+	return y;
+}
+
+/**
+ * Página de registro de assinaturas, anexada ao certificado.
+ *
+ * Existe porque o certificado sozinho prova o que está impresso nele, não
+ * quem assinou: o dossiê ficava só no nosso banco e no site de verificação.
+ * Aqui ele viaja junto com o arquivo — quem recebe um PDF encaminhado
+ * consegue ler quem assinou, quando, como, e conferir a cabeça da trilha.
+ *
+ * Página própria e sem a arte do evento: sobre fundo escuro a leitura some, e
+ * o registro é a parte que precisa ser lida, não admirada.
+ *
+ * O que é dado pessoal (e-mail, CPF, IP) só sai com `options` ligado. O padrão
+ * do evento é o mínimo; a trilha completa continua em `/validar`.
+ */
+async function drawSignatureLogPage(
+	pdf: ReturnType<typeof PDF.create>,
+	input: {
+		pageWidthPt: number;
+		pageHeightPt: number;
+		eventName: string;
+		code: string;
+		verificationUrl: string;
+		issuedAt: Date | string;
+		entries: SignatureLogEntry[];
+		options: SignatureLogOptions;
+		getFont: (
+			family: string,
+			weight: number,
+			style?: "normal" | "italic",
+		) => Promise<PdfFont>;
+	},
+): Promise<void> {
+	const margin = 48;
+	const contentWidth = input.pageWidthPt - margin * 2;
+	const regular = await input.getFont("Poppins", 400);
+	const bold = await input.getFont("Poppins", 700);
+	const primary = "#111111";
+	const muted = "#4B5563";
+	const rule = "#D1D5DB";
+
+	const newPage = () => {
+		const page = pdf.addPage({
+			width: input.pageWidthPt,
+			height: input.pageHeightPt,
+		});
+		// Rodapé com código e URL, e sem numeração: o certificado é a peça que a
+		// organização desenhou, e um "Página 2" impresso por nós aparece como
+		// elemento de layout que ninguém escolheu. A continuação já se anuncia
+		// no topo.
+		page.drawText(`${input.code} · ${input.verificationUrl}`, {
+			x: margin,
+			y: margin - 14,
+			size: 7.5,
+			font: regular,
+			color: hexToRgb(muted),
+		});
+		return page;
+	};
+
+	let page = newPage();
+	let y = input.pageHeightPt - margin;
+	const bottomLimit = margin + 8;
+
+	// Cabeçalho.
+	page.drawText("Registro de assinaturas", {
+		x: margin,
+		y: y - 20,
+		size: 20,
+		font: bold,
+		color: hexToRgb(primary),
+	});
+	y -= 34;
+	y = drawLogParagraph(page, {
+		text: `${input.eventName} · certificado ${groupCertificateCode(input.code)}`,
+		x: margin,
+		y,
+		maxWidth: contentWidth,
+		size: 10,
+		font: regular,
+		color: primary,
+	});
+	y = drawLogParagraph(page, {
+		text: `Emitido em ${formatSignatureInstant(input.issuedAt)}. A autenticidade deste arquivo é verificada em ${input.verificationUrl}.`,
+		x: margin,
+		y,
+		maxWidth: contentWidth,
+		size: 8.5,
+		font: regular,
+		color: muted,
+	});
+	y -= 6;
+	page.drawRectangle({
+		x: margin,
+		y,
+		width: contentWidth,
+		height: 0.7,
+		color: hexToRgb(rule),
+	});
+	y -= 22;
+
+	const section = (title: string) => {
+		page.drawText(title, {
+			x: margin,
+			y,
+			size: 10,
+			font: bold,
+			color: hexToRgb(primary),
+		});
+		y -= 20;
+	};
+
+	/**
+	 * Cabeçalho mínimo das páginas seguintes. Sem ele uma continuação parece
+	 * uma folha solta dentro do arquivo.
+	 */
+	const continuation = () => {
+		page.drawText("Registro de assinaturas · continuação", {
+			x: margin,
+			y: y - 20,
+			size: 12,
+			font: bold,
+			color: hexToRgb(primary),
+		});
+		y -= 34;
+		page.drawRectangle({
+			x: margin,
+			y,
+			width: contentWidth,
+			height: 0.7,
+			color: hexToRgb(rule),
+		});
+		y -= 20;
+	};
+
+	section("Assinaturas");
+
+	for (const entry of input.entries) {
+		const formatted = formatSignatureLogEntry(entry, input.options);
+		// Uma entrada ocupa ~90pt no pior caso; quebra antes de começar para
+		// não partir um nome no meio.
+		if (y - 90 < bottomLimit) {
+			page = newPage();
+			y = input.pageHeightPt - margin;
+			continuation();
+		}
+
+		page.drawText(formatted.heading, {
+			x: margin,
+			y,
+			size: 11.5,
+			font: bold,
+			color: hexToRgb(primary),
+		});
+		y -= 15;
+
+		for (const detail of formatted.details) {
+			y = drawLogParagraph(page, {
+				text: detail,
+				x: margin,
+				y,
+				maxWidth: contentWidth,
+				size: 9,
+				font: regular,
+				color: primary,
+			});
+		}
+
+		if (formatted.steps) {
+			y = drawLogParagraph(page, {
+				text: formatted.steps,
+				x: margin,
+				y,
+				maxWidth: contentWidth,
+				size: 8.5,
+				font: regular,
+				color: muted,
+			});
+		}
+
+		if (formatted.chain) {
+			y = drawLogParagraph(page, {
+				text: formatted.chain,
+				x: margin,
+				y,
+				maxWidth: contentWidth,
+				size: 7.5,
+				font: regular,
+				color: muted,
+			});
+		}
+
+		y -= 10;
+	}
+
+	if (y - 60 < bottomLimit) {
+		page = newPage();
+		y = input.pageHeightPt - margin;
+		continuation();
+	}
+
+	y -= 6;
+	page.drawRectangle({
+		x: margin,
+		y,
+		width: contentWidth,
+		height: 0.7,
+		color: hexToRgb(rule),
+	});
+	y -= 20;
+
+	y = drawLogParagraph(page, {
+		text: "Este registro acompanha o certificado e lista as assinaturas coletadas por link, com os instantes de cada passo e a cabeça da trilha de evidências. Os dados completos — inclusive os endereços de acesso — ficam na página pública de verificação indicada acima.",
+		x: margin,
+		y,
+		maxWidth: contentWidth,
+		size: 8,
+		font: regular,
+		color: muted,
+	});
+}
+
+/**
  * Renderer puro: layout + snapshot + fontes → bytes do PDF.
  * Não lê banco, storage ou env; o chamador injeta a URL pública.
  */
@@ -612,6 +972,15 @@ export async function renderCertificatePdf(input: {
 	 * (painel ou link) e a URL — assinada, quando o objeto é privado.
 	 */
 	signatures?: Map<string, ResolvedSignatureArt>;
+	/**
+	 * Página de registro (evidências) anexada depois do certificado. `null`
+	 * ou vazio mantém o PDF de uma página só — é o caso da amostra do editor,
+	 * que ainda não tem assinatura para registrar.
+	 */
+	signatureLog?: {
+		entries: SignatureLogEntry[];
+		options: SignatureLogOptions;
+	} | null;
 }): Promise<Uint8Array> {
 	const layout = parseCertificateTemplateLayout(input.layout);
 	const pdf = PDF.create();
@@ -867,6 +1236,21 @@ export async function renderCertificatePdf(input: {
 			anchor: element.anchor,
 			family: element.family,
 			weight: element.weight,
+			getFont,
+		});
+	}
+
+	const log = input.signatureLog;
+	if (log && log.entries.length > 0) {
+		await drawSignatureLogPage(pdf, {
+			pageWidthPt,
+			pageHeightPt,
+			eventName: input.snapshot.event.name,
+			code: input.code,
+			verificationUrl: input.verificationUrl,
+			issuedAt: input.issuedAt,
+			entries: log.entries,
+			options: log.options,
 			getFont,
 		});
 	}

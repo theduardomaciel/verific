@@ -185,6 +185,36 @@ Degradação é explícita, nunca silenciosa:
 - sem identidade **em produção** → erro, não degradação. Emitir certificado de evento real
   sem selo seria descobrir o problema no dia em que alguém questionar a autenticidade.
 
+### Registro de assinaturas: a segunda página, dentro do selo
+
+O plano (§7.4) pedia um **termo por evento**, com raiz de Merkle sobre os hashes dos
+certificados. O que existe hoje é outro artefato: uma **página de registro por
+certificado**, desenhada pelo renderer antes de selar. São complementares — o termo continua
+pendente, e o registro resolve o caso mais comum: alguém encaminha um PDF e o destinatário
+precisa saber quem assinou.
+
+Decisões que valem para quem mexer depois:
+
+- **Dentro do arquivo, não só no site.** O dossiê em `/validar` só serve a quem tem o código e
+  rede. A página 2 viaja com o PDF, e o selo do emissor cobre as duas páginas — adulterar o
+  registro quebra o selo do mesmo jeito que adulterar o certificado.
+- **Desenhada antes do selo.** `renderCertificatePdf` recebe `signatureLog: { entries, options }`
+  e desenha antes de `pdf.save()`; o selo roda depois, em `certificate-pdf.ts`, sobre os bytes
+  finais. O renderer continua puro: não lê banco, recebe as entradas prontas de
+  `resolveSignatureArt`.
+- **Página em branco, sem a arte do evento.** Arte de fundo costuma ser escura ou texturizada;
+  sobre ela o corpo de 8,5 pt some. O registro é a parte que precisa ser lida, não admirada, e um
+  retângulo branco no meio da arte ficaria pior que uma página limpa.
+- **Sem numeração de página.** A página 1 é o que a organização desenhou; um "Página 2" impresso
+  por nós é mobília de layout que ninguém escolheu. A continuação, quando há muitas assinaturas,
+  se anuncia pelo título no topo.
+- **E-mail, CPF e IP fora do padrão.** O PDF circula e não volta. O mínimo que a assinatura
+  atesta (nome, cargo, método, instantes, cabeça da trilha) vai sempre; o resto é opt-in por
+  evento, em Configurações → Certificados.
+- **Fora de `SEALED_SETTING_KEYS`.** As preferências de impressão mudam e o PDF é reemitido; se
+  entrassem no bloco selado, cada ajuste de legenda invalidaria a configuração que a política de
+  emissão sela.
+
 ### Como conferir o selo sem abrir um leitor
 
 O selo não tem teste automatizado: gerar um P12 depende do `openssl` do
@@ -273,6 +303,8 @@ Consequências práticas que valem para quem for mexer depois:
 | `/.well-known/` para o certificado do selo      | `/api/signing-certificate`                         | atrito de rota no Next; ver seção 10                                                                                                             |
 | selo obrigatório em qualquer ambiente           | obrigatório em produção, opcional em dev           | desenvolvimento não deve exigir P12 para renderizar certificado                                                                                  |
 | `resolveSigningView` como quem "abre" o convite | só registra a primeira abertura; não autoriza nada | gateways de e-mail fazem GET em todo link (seção 6)                                                                                              |
+| termo de assinaturas por evento (plano §7.4)    | página de registro por certificado                 | o termo continua pendente; o registro atende o caso do PDF encaminhado, e a página 2 viaja dentro do selo (seção 9)                              |
+| dossiê só em `/validar`                         | dossiê também impresso no PDF                      | a prova precisa viajar com o arquivo; PII continua opt-in e a fonte completa segue na verificação                                                |
 
 ## 15. O que ficou de fora, de propósito
 

@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { createHash } from "node:crypto";
 
 import { db } from "@verific/drizzle";
+import { parseCertificateSettings } from "@verific/drizzle/certificate-settings";
 import { and, eq, sql } from "@verific/drizzle/orm";
 import {
 	documentTemplate,
@@ -38,7 +39,7 @@ export async function getCertificatePdf(input: {
 		where: eq(eventCertificate.id, input.certificateId),
 		with: {
 			project: {
-				columns: { id: true, name: true },
+				columns: { id: true, name: true, certificateSettings: true },
 			},
 		},
 	});
@@ -140,14 +141,27 @@ export async function getCertificatePdf(input: {
 
 		const verificationUrl = `${appUrl}/validar/${certificate.code}`;
 		// O renderer é puro: banco, storage e URL assinada ficam aqui.
-		const signatures = await resolveSignatureArt(layout);
+		const { art, log } = await resolveSignatureArt(layout);
+		const logSettings = parseCertificateSettings(
+			certificate.project.certificateSettings,
+		).signatureLog;
 		const rendered = await renderCertificatePdf({
 			layout,
 			snapshot: certificate.snapshot,
 			code: certificate.code,
 			verificationUrl,
 			issuedAt: certificate.issuedAt,
-			signatures,
+			signatures: art,
+			signatureLog: logSettings.enabled
+				? {
+						entries: log,
+						options: {
+							showEmail: logSettings.showEmail,
+							showCpf: logSettings.showCpf,
+							showIp: logSettings.showIp,
+						},
+					}
+				: null,
 		});
 
 		// Selo PAdES. `null` só acontece fora de produção sem identidade
