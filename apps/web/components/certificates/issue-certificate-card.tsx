@@ -237,15 +237,15 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 						className="flex flex-col gap-3"
 					>
 						{official.length > 0 ? (
-							<div className="border-primary/40 bg-primary/5 flex flex-col gap-3 rounded-lg border p-3">
+							<div className="border-secondary/40 bg-secondary/5 flex flex-col gap-3 rounded-lg border p-3">
 								<div className="flex flex-wrap items-center gap-2">
-									<ShieldCheck className="text-primary h-4 w-4" />
-									<span className="text-primary text-xs font-semibold tracking-wide uppercase">
+									<ShieldCheck className="text-secondary h-4 w-4" />
+									<span className="text-secondary text-xs font-semibold tracking-wide uppercase">
 										Documento agregado
 									</span>
 									<Badge
 										variant="outline"
-										className="border-primary/40 text-primary ml-auto"
+										className="border-secondary/40 text-secondary ml-auto"
 									>
 										Cobre o evento inteiro
 									</Badge>
