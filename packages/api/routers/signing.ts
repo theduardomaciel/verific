@@ -67,7 +67,8 @@ export const signingRouter = createTRPCRouter({
 					eventId: row.projectId,
 					requestId: issued.requestId,
 					to: row.signerEmail,
-					otpExpiresAt: issued.expiresAt,
+					code: issued.code,
+					expiresAt: issued.expiresAt,
 				});
 			}
 			return {

@@ -26,7 +26,6 @@ import { groupCertificateCode } from "../certificates/codes";
 import { formatWorkloadMinutes } from "../certificates/format";
 import { buildHolderCertificateOffer } from "../certificates/holder-offer";
 import { authMethodLabel } from "../signatures/labels";
-import { signatureOtp } from "../signatures/otp";
 import { isLiveStatus as isSignatureRequestLive } from "../signatures/requests";
 import { buildSignatureToken } from "../signatures/tokens";
 import {
@@ -228,10 +227,23 @@ export interface NotificationTypeDefinition {
 	idempotencyKeyFormat: string;
 	buildIdempotencyKey(refs: EntityRefs): string;
 	validate(refs: EntityRefs): Promise<ValidationResult>;
-	buildProps(
+	/**
+	 * Rebuilds the template props from `entityRefs`.
+	 *
+	 * Ausente quando o e-mail carrega um **segredo efêmero** (o código de
+	 * assinatura): aí as props vêm prontas de `sendNotificationNow` e não há
+	 * como reconstruí-las depois, o que é o ponto. `payloadMode: "supplied"`
+	 * marca esses tipos.
+	 */
+	buildProps?(
 		refs: EntityRefs,
 		ctx?: BuildContext,
 	): Promise<Record<string, unknown>>;
+	/**
+	 * `derived` (padrão): `buildProps` reconstrói as props a qualquer momento.
+	 * `supplied`: as props são passadas no envio e morrem com ele.
+	 */
+	payloadMode?: "derived" | "supplied";
 	subject(props: Record<string, unknown>): string;
 	render(props: Record<string, unknown>): Promise<RenderedTemplate>;
 	/** Current template version written to the notification row. */
@@ -370,30 +382,6 @@ async function loadSignatureRequestRow(requestId: string) {
 		.from(signatureRequest)
 		.where(eq(signatureRequest.id, requestId));
 	return rows[0] ?? null;
-}
-
-/**
- * O instante de expiração do código. É a entropia do OTP: sem ele não há como
- * reconstruir o mesmo número no reenvio do e-mail.
- */
-function otpInstant(row: { otpExpiresAt: Date | null }): Date {
-	if (!row.otpExpiresAt) {
-		throw new Error(
-			"[notifications] pedido sem código pendente: não há código a enviar.",
-		);
-	}
-	return row.otpExpiresAt;
-}
-
-function requiredInstant(refs: EntityRefs, key: string): Date {
-	const value = requiredString(refs, key);
-	const parsed = new Date(value);
-	if (Number.isNaN(parsed.getTime())) {
-		throw new Error(
-			`[notifications] entityRef "${key}" não é um instante válido (${value}).`,
-		);
-	}
-	return parsed;
 }
 
 function logoRef(
@@ -1891,13 +1879,18 @@ export const notificationRegistry = {
 		defaultEnabled: true,
 		description:
 			"Código de confirmação enviado para a caixa do signatário antes de ele assinar.",
-		// O instante de expiração vai nos refs porque é ele que define o
-		// código: derivar de novo no reenvio tem que dar o mesmo número.
-		entityRefs: ["requestId", "otpExpiresAt"],
+		// Payload fornecido: o código é sorteado, guardado só como hash e
+		// enviado em claro uma única vez. Não existe `buildProps` porque não há
+		// o que reconstruir — que é exatamente a propriedade desejada num
+		// segredo de uso único.
+		payloadMode: "supplied",
+		entityRefs: ["requestId"],
 		idempotencyKeyFormat:
 			"certificate_signature_otp:{requestId}:{otpExpiresAt}",
+		// A expiração entra na chave, mas não nos refs: cada pedido de código é
+		// um e-mail novo, e a chave distingue as rodadas.
 		buildIdempotencyKey: (refs) =>
-			`certificate_signature_otp:${requiredString(refs, "requestId")}:${requiredString(refs, "otpExpiresAt")}`,
+			`certificate_signature_otp:${requiredString(refs, "requestId")}:${String(refs["otpExpiresAt"] ?? "")}`,
 		async validate(refs) {
 			const row = await loadSignatureRequestRow(
 				requiredString(refs, "requestId"),
@@ -1906,36 +1899,13 @@ export const notificationRegistry = {
 			if (!isSignatureRequestLive(row.status)) {
 				return { ok: false, reason: "state_changed" };
 			}
-			// Um código novo sobrescreve o anterior: a linha do código velho
-			// vira `state_changed` em vez de sair com um número já inválido.
-			if (
-				otpInstant(row).getTime() !==
-				requiredInstant(refs, "otpExpiresAt").getTime()
-			) {
+			// Sem expiração gravada não há código pendente para entregar.
+			if (!row.otpExpiresAt)
+				return { ok: false, reason: "state_changed" };
+			if (row.otpExpiresAt.getTime() <= Date.now()) {
 				return { ok: false, reason: "state_changed" };
 			}
 			return { ok: true };
-		},
-		async buildProps(refs, ctx) {
-			const row = await loadSignatureRequestRow(
-				requiredString(refs, "requestId"),
-			);
-			if (!row) {
-				throw new Error(
-					`[notifications] convite de assinatura ${String(refs["requestId"])} não existe.`,
-				);
-			}
-			const shared = await loadSharedProject(row.projectId, ctx);
-			const expiresAt = otpInstant(row);
-			return {
-				signerName: row.signerName,
-				eventName: shared.name,
-				code: signatureOtp({ requestId: row.id, expiresAt }),
-				expiresInMinutes: Math.max(
-					1,
-					Math.round((expiresAt.getTime() - Date.now()) / 60000),
-				),
-			};
 		},
 		subject: () => certificateSignatureOtpSubject({}),
 		render: (props) => renderCertificateSignatureOtp(props),

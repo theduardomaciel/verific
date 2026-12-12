@@ -3,139 +3,141 @@ import { describe, expect, it } from "vitest";
 import {
 	AUTH_WINDOW_MS,
 	checkSignatureOtp,
+	generateOtpCode,
+	hashOtpCode,
+	issueOtp,
 	nextOtpExpiry,
 	OTP_MAX_ATTEMPTS,
-	signatureOtp,
 } from "./otp";
 
 const REQUEST_ID = "3f0a5c8e-1d2b-4a6f-9c3e-7b5d1a2f4c60";
+const OTHER_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const EXPIRES = new Date("2026-04-12T13:10:00.000Z");
 const NOW = new Date("2026-04-12T13:00:00.000Z");
 
 describe("código de assinatura", () => {
-	it("é derivado: o mesmo pedido e a mesma expiração dão o mesmo código", () => {
-		const a = signatureOtp({ requestId: REQUEST_ID, expiresAt: EXPIRES });
-		const b = signatureOtp({ requestId: REQUEST_ID, expiresAt: EXPIRES });
-		expect(a).toBe(b);
-		expect(a).toMatch(/^\d{6}$/);
-	});
-
-	it("muda quando a expiração muda, que é o que um novo pedido faz", () => {
-		const a = signatureOtp({ requestId: REQUEST_ID, expiresAt: EXPIRES });
-		const b = signatureOtp({
-			requestId: REQUEST_ID,
-			expiresAt: new Date(EXPIRES.getTime() + 60_000),
-		});
-		expect(a).not.toBe(b);
-	});
-
-	it("muda entre pedidos diferentes", () => {
-		const a = signatureOtp({ requestId: REQUEST_ID, expiresAt: EXPIRES });
-		const b = signatureOtp({
-			requestId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-			expiresAt: EXPIRES,
-		});
-		expect(a).not.toBe(b);
-	});
-
-	it("tem sempre seis dígitos, inclusive começando com zero", () => {
-		for (let minute = 0; minute < 60; minute++) {
-			const code = signatureOtp({
-				requestId: REQUEST_ID,
-				expiresAt: new Date(EXPIRES.getTime() + minute * 60_000),
-			});
-			expect(code).toMatch(/^\d{6}$/);
+	it("tem seis dígitos, inclusive começando com zero", () => {
+		for (let index = 0; index < 200; index++) {
+			expect(generateOtpCode()).toMatch(/^\d{6}$/);
 		}
+	});
+
+	it("é sorteado: dois códigos seguidos não são iguais", () => {
+		const codes = new Set<string>();
+		for (let index = 0; index < 50; index++) codes.add(generateOtpCode());
+		// 50 sorteios de 10^6 colidindo seria sinal de gerador quebrado.
+		expect(codes.size).toBeGreaterThan(40);
+	});
+
+	it("o hash depende do pedido: o mesmo código em outro convite é outro hash", () => {
+		const code = "123456";
+		expect(hashOtpCode(REQUEST_ID, code)).not.toBe(
+			hashOtpCode(OTHER_ID, code),
+		);
+	});
+
+	it("o hash não é reversível pelo formato", () => {
+		const code = "123456";
+		const hash = hashOtpCode(REQUEST_ID, code);
+		expect(hash).toMatch(/^[0-9a-f]{64}$/);
+		expect(hash).not.toContain(code);
 	});
 });
 
-describe("conferência do código", () => {
-	const valid = signatureOtp({ requestId: REQUEST_ID, expiresAt: EXPIRES });
-
-	it("aceita o código correto dentro do prazo", () => {
-		expect(
-			checkSignatureOtp({
-				requestId: REQUEST_ID,
-				expiresAt: EXPIRES,
-				attempts: 0,
-				code: valid,
-				now: NOW,
-			}),
-		).toEqual({ ok: true });
+describe("emissão do código", () => {
+	it("devolve código, hash e expiração coerentes", () => {
+		const issued = issueOtp(REQUEST_ID, NOW);
+		expect(issued.code).toMatch(/^\d{6}$/);
+		expect(issued.hash).toBe(hashOtpCode(REQUEST_ID, issued.code));
+		expect(issued.expiresAt.getTime()).toBeGreaterThan(NOW.getTime());
 	});
 
-	it("recusa código errado", () => {
-		const wrong = valid === "000000" ? "111111" : "000000";
-		expect(
-			checkSignatureOtp({
-				requestId: REQUEST_ID,
-				expiresAt: EXPIRES,
-				attempts: 0,
-				code: wrong,
-				now: NOW,
-			}),
-		).toEqual({ ok: false, reason: "mismatch" });
-	});
-
-	it("recusa depois de expirado", () => {
-		expect(
-			checkSignatureOtp({
-				requestId: REQUEST_ID,
-				expiresAt: EXPIRES,
-				attempts: 0,
-				code: valid,
-				now: new Date(EXPIRES.getTime() + 1),
-			}),
-		).toEqual({ ok: false, reason: "expired" });
-	});
-
-	it("recusa sem código pedido", () => {
-		expect(
-			checkSignatureOtp({
-				requestId: REQUEST_ID,
-				expiresAt: null,
-				attempts: 0,
-				code: valid,
-				now: NOW,
-			}),
-		).toEqual({ ok: false, reason: "missing" });
-	});
-
-	it("recusa quando o teto de tentativas foi atingido, mesmo com o código certo", () => {
-		expect(
-			checkSignatureOtp({
-				requestId: REQUEST_ID,
-				expiresAt: EXPIRES,
-				attempts: OTP_MAX_ATTEMPTS,
-				code: valid,
-				now: NOW,
-			}),
-		).toEqual({ ok: false, reason: "too_many" });
-	});
-
-	it("recusa código de outro pedido", () => {
-		const foreign = signatureOtp({
-			requestId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-			expiresAt: EXPIRES,
-		});
-		// Pode coincidir por acaso (1 em 10^6); só falha se for diferente.
-		if (foreign === valid) return;
-		expect(
-			checkSignatureOtp({
-				requestId: REQUEST_ID,
-				expiresAt: EXPIRES,
-				attempts: 0,
-				code: foreign,
-				now: NOW,
-			}),
-		).toEqual({ ok: false, reason: "mismatch" });
-	});
-
-	it("a janela de autenticação é de 30 minutos", () => {
-		expect(AUTH_WINDOW_MS).toBe(30 * 60 * 1000);
+	it("cada emissão sorteia outro código", () => {
+		const first = issueOtp(REQUEST_ID, NOW);
+		const second = issueOtp(REQUEST_ID, NOW);
+		expect(first.code).not.toBe(second.code);
+		expect(first.hash).not.toBe(second.hash);
 	});
 
 	it("a expiração de um código novo fica no futuro", () => {
 		expect(nextOtpExpiry(NOW).getTime()).toBeGreaterThan(NOW.getTime());
+	});
+});
+
+describe("conferência do código", () => {
+	const issued = issueOtp(REQUEST_ID, NOW);
+
+	function check(
+		overrides: Partial<Parameters<typeof checkSignatureOtp>[0]> = {},
+	) {
+		return checkSignatureOtp({
+			requestId: REQUEST_ID,
+			storedHash: issued.hash,
+			expiresAt: issued.expiresAt,
+			attempts: 0,
+			code: issued.code,
+			now: NOW,
+			...overrides,
+		});
+	}
+
+	it("aceita o código correto dentro do prazo", () => {
+		expect(check()).toEqual({ ok: true });
+	});
+
+	it("recusa código errado", () => {
+		const wrong = issued.code === "000000" ? "111111" : "000000";
+		expect(check({ code: wrong })).toEqual({
+			ok: false,
+			reason: "mismatch",
+		});
+	});
+
+	it("recusa depois de expirado, mesmo com o código certo", () => {
+		expect(check({ now: new Date(EXPIRES.getTime() + 1) })).toEqual({
+			ok: false,
+			reason: "expired",
+		});
+	});
+
+	it("recusa sem código pendente", () => {
+		expect(check({ storedHash: null })).toEqual({
+			ok: false,
+			reason: "missing",
+		});
+		expect(check({ expiresAt: null })).toEqual({
+			ok: false,
+			reason: "missing",
+		});
+	});
+
+	it("recusa quando o teto de tentativas foi atingido", () => {
+		expect(check({ attempts: OTP_MAX_ATTEMPTS })).toEqual({
+			ok: false,
+			reason: "too_many",
+		});
+	});
+
+	it("recusa o hash de outro pedido, mesmo com o código que o gerou", () => {
+		const foreign = issueOtp(OTHER_ID, NOW);
+		expect(check({ storedHash: foreign.hash, code: foreign.code })).toEqual(
+			{
+				ok: false,
+				reason: "mismatch",
+			},
+		);
+	});
+
+	it("recusa hash malformado sem lançar", () => {
+		// `Buffer.from("xyz", "hex")` vira buffer vazio: comprimento diferente
+		// do esperado, então a resposta é "não bate", não uma exceção.
+		expect(check({ storedHash: "xyz" })).toEqual({
+			ok: false,
+			reason: "mismatch",
+		});
+	});
+
+	it("a janela de autenticação é de 30 minutos", () => {
+		expect(AUTH_WINDOW_MS).toBe(30 * 60 * 1000);
 	});
 });

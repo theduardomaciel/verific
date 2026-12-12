@@ -166,6 +166,7 @@ export async function resendSignatureRequest(input: {
 				tokenExpiresAt: expiresAt,
 				sentAt: new Date(),
 				// O código anterior não vale mais para a nova rodada.
+				otpCodeHash: null,
 				otpExpiresAt: null,
 				otpAttempts: 0,
 				authenticatedAt: null,
@@ -212,6 +213,7 @@ export async function revokeSignatureRequest(input: {
 			.update(signatureRequest)
 			.set({
 				status: "revoked",
+				otpCodeHash: null,
 				otpExpiresAt: null,
 				authenticatedAt: null,
 			})
@@ -263,6 +265,7 @@ export async function expireSignatureRequests(
 				.update(signatureRequest)
 				.set({
 					status: "expired",
+					otpCodeHash: null,
 					otpExpiresAt: null,
 					authenticatedAt: null,
 				})

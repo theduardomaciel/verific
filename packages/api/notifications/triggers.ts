@@ -8,6 +8,7 @@ import {
 	participantOnActivity,
 	project,
 	projectModerator,
+	signatureRequest,
 	user,
 } from "@verific/drizzle/schema";
 
@@ -21,6 +22,7 @@ import {
 	enqueueNotifications,
 	processQueuedNotifications,
 	sendNotification,
+	sendNotificationNow,
 } from "./service";
 
 import type { EntityRefs, SendNotificationInput } from "./types";
@@ -795,27 +797,55 @@ export async function notifySignatureRequested(args: {
 	await dispatchAfterResponse([input]);
 }
 
-/** Código de verificação. A chave leva a expiração: cada pedido é um e-mail. */
+/**
+ * Código de verificação.
+ *
+ * Único tipo daqui que **não** passa pelo `dispatchAfterResponse`: ele carrega
+ * um segredo, e a caixa de saída reconstrói as props a partir dos refs. Um
+ * código que pudesse ser reconstruído no retry não seria de uso único, então o
+ * envio é direto (`sendNotificationNow`), com as props montadas agora e o
+ * código em claro só em memória.
+ *
+ * O que se perde é o reenvio posterior — de propósito. A recuperação é pedir
+ * outro código, que é o botão que já existe na página de assinatura.
+ */
 export async function notifySignatureOtp(args: {
 	eventId: string;
 	requestId: string;
 	to: string;
-	otpExpiresAt: Date;
+	code: string;
+	expiresAt: Date;
 }): Promise<void> {
 	const definition = getNotificationDefinition("certificate_signature_otp");
 	if (!definition) return;
-	const entityRefs: EntityRefs = {
-		requestId: args.requestId,
-		otpExpiresAt: args.otpExpiresAt.toISOString(),
-	};
-	const input = makeInput({
-		type: "certificate_signature_otp",
-		eventId: args.eventId,
-		to: args.to,
-		entityRefs,
+	const row = await db.query.signatureRequest.findFirst({
+		where: eq(signatureRequest.id, args.requestId),
+		columns: { signerName: true, projectId: true },
+		with: { project: { columns: { name: true } } },
 	});
-	if (!input) return;
-	await dispatchAfterResponse([input]);
+	if (!row) return;
+	await sendNotificationNow({
+		type: "certificate_signature_otp",
+		idempotencyKey: definition.buildIdempotencyKey({
+			requestId: args.requestId,
+			otpExpiresAt: args.expiresAt.toISOString(),
+		}),
+		to: args.to,
+		eventId: args.eventId,
+		entityRefs: { requestId: args.requestId },
+		props: {
+			signerName: row.signerName,
+			eventName: row.project?.name ?? "",
+			code: args.code,
+			expiresInMinutes: Math.max(
+				1,
+				Math.round((args.expiresAt.getTime() - Date.now()) / 60000),
+			),
+		},
+	}).catch((err) => {
+		// E-mail nunca derruba a mutation: a pessoa pode pedir outro código.
+		console.error("[notifications] falha ao enviar o código:", err);
+	});
 }
 
 /** Lembrete para quem ainda não assinou. */

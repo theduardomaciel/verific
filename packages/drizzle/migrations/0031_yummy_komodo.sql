@@ -1,0 +1,1 @@
+ALTER TABLE "signature_requests" ADD COLUMN "otp_code_hash" text;
