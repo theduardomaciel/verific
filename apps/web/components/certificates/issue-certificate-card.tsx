@@ -7,7 +7,6 @@ import { toast } from "sonner";
 
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -194,7 +193,7 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 		return null;
 	}
 
-	const { receptionNeedsActivity, overlapPolicy } = offer.data;
+	const { receptionNeedsActivity } = offer.data;
 
 	// Emitir o total fecha as partes: a confirmação é obrigatória, com ou sem
 	// documento já emitido, porque a decisão não tem volta.
