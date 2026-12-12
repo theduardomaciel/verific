@@ -185,6 +185,34 @@ Degradação é explícita, nunca silenciosa:
 - sem identidade **em produção** → erro, não degradação. Emitir certificado de evento real
   sem selo seria descobrir o problema no dia em que alguém questionar a autenticidade.
 
+### Como conferir o selo sem abrir um leitor
+
+O selo não tem teste automatizado: gerar um P12 depende do `openssl` do
+ambiente, e um certificado de mentira no CI testaria mais o `openssl` do que o
+nosso código. A conferência é manual, com um P12 de desenvolvimento (seção 16)
+e um PDF qualquer:
+
+```
+# 1. assinar (NODE_ENV=development + SIGNING_IDENTITY_P12 no ambiente)
+tsx <script que chama sealCertificatePdf e grava o PDF>
+
+# 2. extrair o ByteRange e o PKCS#7 do PDF selado
+openssl cms -verify -binary -inform DER -in sig.der -content content.bin \
+  -noverify -out verified.bin
+```
+
+`CMS Verification successful` significa que os bytes cobertos pelo
+`/ByteRange` — que são o PDF inteiro, menos o espaço reservado do
+`/Contents` — estão assinados pela chave do P12. Alterar um único byte dentro
+do intervalo faz a verificação falhar, que é a garantia que a página
+`/validar` promete. O `/SubFilter` do dicionário deve ser
+`ETSI.CAdES.detached`: é o que identifica PAdES, e é o que o Adobe procura
+para exibir a assinatura como válida.
+
+E, para o caminho de degradação, apontar `TIMESTAMP_AUTHORITY_URL` para um
+endereço que não responde tem de produzir `kind: "B-B"` com o aviso
+`timestamp_unavailable` — não uma exceção.
+
 ## 10. Publicar a identidade do selo: `/api/signing-certificate`
 
 Um selo válido cujo certificado não é de uma AC pública aparece no Adobe como "identidade
@@ -257,7 +285,44 @@ Consequências práticas que valem para quem for mexer depois:
   hash do arquivo baixado e comparar ainda é manual.
 - **Prova de vida ou biometria.** Fora do escopo de assinatura eletrônica simples.
 
-## 16. Riscos que permanecem
+## 16. Configuração
+
+Tudo é opcional na importação do env — subir sem isso nunca quebra o boot. O que
+muda é o que acontece em runtime, e de propósito:
+
+| Variável                      | Ausente em dev                        | Ausente em produção |
+| ----------------------------- | ------------------------------------- | ------------------- |
+| `SIGNING_IDENTITY_P12`        | certificado sai sem selo              | erro na emissão     |
+| `SIGNING_IDENTITY_PASSPHRASE` | tratada como vazia                    | idem                |
+| `SIGNING_IDENTITY_KIND`       | `self_issued`                         | idem                |
+| `SIGNATURE_TOKEN_SECRET`      | subchave HKDF de `BETTER_AUTH_SECRET` | erro                |
+
+Identidade autoemitida, para desenvolvimento (a chave abaixo é de teste, e o `.p12`
+não vai para o repositório):
+
+```
+openssl req -x509 -newkey rsa:2048 -nodes -days 1095 -keyout selo.key -out selo.crt -subj "/CN=Verific Certificados/C=BR"
+openssl pkcs12 -export -out selo.p12 -inkey selo.key -in selo.crt -passout pass:
+base64 -w0 selo.p12   # cole em SIGNING_IDENTITY_P12
+```
+
+No Git Bash do Windows, prefixe com `MSYS_NO_PATHCONV=1`: sem isso o
+`-subj "/CN=..."` é reescrito como caminho do sistema e o `openssl` recusa.
+
+```
+SIGNING_IDENTITY_P12=<base64 do p12>
+# SIGNING_IDENTITY_PASSPHRASE=      # vazio para o p12 acima
+# SIGNING_IDENTITY_KIND=self_issued # ou icp_brasil
+# SIGNATURE_TOKEN_SECRET=<32+ bytes aleatórios>
+```
+
+Em produção, `SIGNING_IDENTITY_KIND=icp_brasil` com um A1 e-CNPJ é o que faz o selo
+valer como assinatura qualificada; com identidade autoemitida o produto continua
+honesto (selo verificável, ressalva visível na verificação), mas não promete mais do
+que entrega. Girar `SIGNATURE_TOKEN_SECRET` invalida **todos** os links vivos — os
+pedidos precisam ser reenviados.
+
+## 17. Riscos que permanecem
 
 - **Caixa compartilhada + link encaminhado.** Mitigado por código por e-mail, visível na
   evidência, não eliminado.
