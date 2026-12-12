@@ -80,15 +80,15 @@ function CertificateRowItem({
 				: (activityLabel ?? "Atividade");
 
 	return (
-		<div className="bg-card flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-start sm:justify-between">
+		<div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between">
 			<div className="flex min-w-0 flex-col gap-1">
 				<span className="font-medium">{scopeLabel}</span>
-				<span className="text-muted-foreground text-sm">
-					{formatWorkloadMinutes(
-						certificate.snapshot.workloadMinutes,
-					)}
-				</span>
-				<div className="flex flex-wrap items-center gap-1.5">
+				<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+					<span className="text-muted-foreground text-sm">
+						{formatWorkloadMinutes(
+							certificate.snapshot.workloadMinutes,
+						)}
+					</span>
 					<Badge
 						variant="outline"
 						className="font-mono text-[0.7rem] font-normal tracking-tight"
@@ -177,41 +177,40 @@ function KindSection({
 	const ordered = [...items].sort(
 		(a, b) => (a.scope === "event" ? 0 : 1) - (b.scope === "event" ? 0 : 1),
 	);
+	// Sem o documento do evento a carga oficial é uma soma que nenhuma linha
+	// mostra sozinha: só aí o total precisa aparecer à parte. Com o total do
+	// evento, a própria linha dele já é o número.
 	const onlyActivities = !group?.eventCertificateId && items.length > 1;
 
 	return (
-		<div className="bg-muted/20 flex flex-col gap-2 rounded-lg border p-3">
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<span className="text-sm font-semibold">
+		<section className="flex flex-col gap-2">
+			<div className="flex flex-wrap items-baseline justify-between gap-2">
+				<h3 className="text-sm font-semibold">
 					{KIND_LABELS[kind] ?? kind}
-				</span>
-				<span className="text-muted-foreground text-sm">
-					{group?.eventCertificateId
-						? "Carga oficial do evento:"
-						: "Carga total certificada:"}{" "}
-					{formatWorkloadMinutes(group?.officialMinutes ?? 0)}
-				</span>
+				</h3>
+				{onlyActivities ? (
+					<p className="text-muted-foreground text-sm">
+						Carga total certificada:{" "}
+						{formatWorkloadMinutes(group?.officialMinutes ?? 0)}
+					</p>
+				) : null}
 			</div>
 
-			{ordered.map((certificate) => (
-				<CertificateRowItem
-					key={certificate.id}
-					certificate={certificate}
-					relationship={
-						summary.byCertificateId[certificate.id]?.relationship
-					}
-					downloading={downloading}
-					onDownload={onDownload}
-				/>
-			))}
-
-			{onlyActivities ? (
-				<p className="text-muted-foreground text-xs">
-					Sem o total do evento: a carga oficial é a soma das
-					atividades certificadas.
-				</p>
-			) : null}
-		</div>
+			<div className="divide-y overflow-hidden rounded-lg border">
+				{ordered.map((certificate) => (
+					<CertificateRowItem
+						key={certificate.id}
+						certificate={certificate}
+						relationship={
+							summary.byCertificateId[certificate.id]
+								?.relationship
+						}
+						downloading={downloading}
+						onDownload={onDownload}
+					/>
+				))}
+			</div>
+		</section>
 	);
 }
 
