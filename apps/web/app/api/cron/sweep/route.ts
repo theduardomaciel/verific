@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 import { runSweep } from "@verific/api/notifications/service";
+import { runSignatureRequestSweep } from "@verific/api/signatures/sweep";
 
 function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
 	if (a.length !== b.length) return false;
@@ -50,8 +51,14 @@ async function sweep(request: NextRequest): Promise<NextResponse> {
 	}
 
 	try {
+		// A varredura dos convites de assinatura roda antes porque é barata e
+		// independe da fila de e-mails: o orçamento de tempo é do `runSweep`.
+		const signatures = await runSignatureRequestSweep().catch((err) => {
+			console.error("[cron-sweep] varredura de assinaturas falhou:", err);
+			return { expired: 0, reminded: 0 };
+		});
 		const result = await runSweep({ timeBudgetMs: 25_000 });
-		return NextResponse.json(result);
+		return NextResponse.json({ ...result, signatures });
 	} catch (err) {
 		console.error("[cron-sweep] Error:", err);
 		return NextResponse.json({ error: "Internal error" }, { status: 500 });
