@@ -37,6 +37,8 @@ export function SigningContent({ token }: SigningContentProps) {
 	const view = trpc.getSigningView.useQuery({ token });
 	// Precisa ficar aqui, acima dos retornos: `useState` é chamado sempre.
 	const [codeSentTo, setCodeSentTo] = useState<string | null>(null);
+	// Enquanto a sessão está no celular, este aparelho não pede código.
+	const [handedOff, setHandedOff] = useState(false);
 
 	if (view.isPending) {
 		return (
@@ -129,13 +131,23 @@ export function SigningContent({ token }: SigningContentProps) {
 		<SigningShell title={data.eventName}>
 			<div className="flex flex-col gap-6">
 				<InviteSummary data={data} />
+				{/*
+				 * Depois da passagem para o celular o passo de confirmação
+				 * simplesmente não existe: pedir código aqui sobrescreveria o
+				 * código que o celular está digitando, e confirmar neste
+				 * aparelho fixa a impressão digital dele, derrubando a
+				 * assinatura feita lá. O bloco do QR logo abaixo já explica o
+				 * que fazer; recarregar a página traz a confirmação de volta.
+				 */}
 				{data.state === "link" ? (
-					<IdentityStep
-						token={token}
-						data={data}
-						sentTo={codeSentTo}
-						onSent={setCodeSentTo}
-					/>
+					handedOff ? null : (
+						<IdentityStep
+							token={token}
+							data={data}
+							sentTo={codeSentTo}
+							onSent={setCodeSentTo}
+						/>
+					)
 				) : (
 					<CaptureStep token={token} data={data} />
 				)}
@@ -154,7 +166,10 @@ export function SigningContent({ token }: SigningContentProps) {
 				{data.state === "link" && codeSentTo === null ? (
 					<div className="hidden flex-col gap-6 md:flex">
 						<Separator />
-						<ContinueOnPhone token={token} />
+						<ContinueOnPhone
+							token={token}
+							onClaimedChange={setHandedOff}
+						/>
 					</div>
 				) : null}
 			</div>
@@ -492,7 +507,13 @@ function CaptureStep({ token, data }: { token: string; data: ViewData }) {
  * Um bloco só, montado pela página: quando aparecia também dentro do passo do
  * código, a mesma instrução e o mesmo QR surgiam duas vezes na mesma tela.
  */
-function ContinueOnPhone({ token }: { token: string }) {
+function ContinueOnPhone({
+	token,
+	onClaimedChange,
+}: {
+	token: string;
+	onClaimedChange: (claimed: boolean) => void;
+}) {
 	const [handoff, setHandoff] = useState<{
 		code: string;
 		handoffId: string;
@@ -530,6 +551,7 @@ function ContinueOnPhone({ token }: { token: string }) {
 						setHandoff(null);
 						create.mutate({ token });
 					}}
+					onClaimedChange={onClaimedChange}
 				/>
 			) : (
 				<Button
