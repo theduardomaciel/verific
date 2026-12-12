@@ -23,12 +23,11 @@ import { trpc } from "@/lib/trpc/react";
 import { MyCertificatesSkeleton } from "./skeleton";
 
 interface Props {
-	/** Filtro opcional vindo de `?evento=`: project id ou URL do evento. */
-	eventFilter?: string;
+	/** Evento da rota `/certificados/[evento]`, resolvido no servidor. */
+	projectId?: string;
+	/** Nome do evento, para o título — a rota já o tem em mãos. */
+	eventName?: string;
 }
-
-const PROJECT_ID_PATTERN =
-	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const KIND_LABELS: Record<string, string> = {
 	participant: "Participação",
@@ -43,28 +42,10 @@ interface KindGroup {
 	items: CertificateRow[];
 }
 
-export function MyCertificatesContent({ eventFilter }: Props) {
+export function MyCertificatesContent({ projectId, eventName }: Props) {
 	const certificates = trpc.getMyCertificates.useQuery(undefined, {
 		refetchOnWindowFocus: false,
 	});
-
-	// `?evento=` aceita o id do evento ou a URL dele. Só o id serve para
-	// procurar o que ainda pode ser emitido: o convite leva o id.
-	const emitProjectId =
-		eventFilter && PROJECT_ID_PATTERN.test(eventFilter)
-			? eventFilter
-			: null;
-	// Mesma query dos cartões de emissão — o React Query reaproveita o
-	// resultado. Serve ao título: traz o nome do evento mesmo sem documento
-	// emitido, quando nenhum certificado tem o nome para dar.
-	const offer = trpc.getMyCertificateOffer.useQuery(
-		{ projectId: emitProjectId ?? "" },
-		{
-			enabled: Boolean(emitProjectId),
-			refetchOnWindowFocus: false,
-			retry: false,
-		},
-	);
 
 	if (certificates.isPending) {
 		return <MyCertificatesSkeleton />;
@@ -80,11 +61,9 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 		);
 	}
 
-	const visibleCertificates = eventFilter
+	const visibleCertificates = projectId
 		? certificates.data.filter(
-				(certificate) =>
-					certificate.projectId === eventFilter ||
-					certificate.project.url === eventFilter,
+				(certificate) => certificate.projectId === projectId,
 			)
 		: certificates.data;
 	const projectRows = new Map<string, CertificateRow[]>();
@@ -103,7 +82,7 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 			kinds: Map<string, KindGroup>;
 		}
 	>();
-	for (const [projectId, rows] of projectRows) {
+	for (const [rowProjectId, rows] of projectRows) {
 		const summary = buildWorkloadSummary(rows);
 		const kinds = new Map<string, KindGroup>();
 		for (const certificate of rows) {
@@ -122,7 +101,7 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 			kindGroup.items.push(certificate);
 			kinds.set(certificate.kind, kindGroup);
 		}
-		groups.set(projectId, {
+		groups.set(rowProjectId, {
 			name: rows[0]!.project.name,
 			url: rows[0]!.project.url,
 			summary,
@@ -132,18 +111,11 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 
 	const hasNoCertificates = certificates.data.length === 0;
 	const hasNoMatches = !hasNoCertificates && visibleCertificates.length === 0;
-	// Com o filtro por evento o título é o nome dele; sem filtro a página é a
-	// lista de tudo, agrupada por evento.
-	const eventName = eventFilter
-		? (offer.data?.event.name ??
-			visibleCertificates[0]?.project.name ??
-			null)
-		: null;
 
 	return (
 		<main className="container-p py-container-v flex flex-col gap-6">
 			<Tabs
-				defaultValue={emitProjectId ? "emit" : "certificates"}
+				defaultValue={projectId ? "emit" : "certificates"}
 				className="gap-6"
 			>
 				<div className="flex flex-wrap items-center justify-between gap-4">
@@ -157,7 +129,7 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 								: "Certificados emitidos para você, agrupados por evento"}
 						</p>
 					</div>
-					{emitProjectId ? (
+					{projectId ? (
 						<TabsList className="w-full sm:w-fit">
 							<TabsTrigger value="emit">
 								<FileBadge />
@@ -171,7 +143,7 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 					) : null}
 				</div>
 
-				{eventFilter && !hasNoMatches ? (
+				{projectId && !hasNoMatches ? (
 					<div className="bg-muted/50 flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm">
 						<span className="text-muted-foreground">
 							Mostrando apenas os certificados deste evento.
@@ -185,10 +157,10 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 					</div>
 				) : null}
 
-				{emitProjectId ? (
+				{projectId ? (
 					<TabsContent value="emit" className="flex flex-col gap-6">
-						<IssueCertificateCard projectId={emitProjectId} />
-						<RequestReviewCard projectId={emitProjectId} />
+						<IssueCertificateCard projectId={projectId} />
+						<RequestReviewCard projectId={projectId} />
 					</TabsContent>
 				) : null}
 
@@ -221,17 +193,20 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 							</CardContent>
 						</Card>
 					) : (
-						[...groups.entries()].map(([projectId, group]) => (
-							<Card key={projectId}>
+						[...groups.entries()].map(([groupId, group]) => (
+							<Card key={groupId}>
 								<CardHeader>
 									<CardTitle className="flex items-center justify-between gap-3">
 										<span>{group.name}</span>
-										<Link
-											className="text-primary text-sm font-normal underline"
-											href={`/${group.url}`}
-										>
-											Ver evento
-										</Link>
+										{/* Na rota do evento o link levaria à própria página. */}
+										{projectId ? null : (
+											<Link
+												className="text-primary text-sm font-normal underline"
+												href={`/certificados/${group.url}`}
+											>
+												Ver evento
+											</Link>
+										)}
 									</CardTitle>
 								</CardHeader>
 								<CardContent className="flex flex-col gap-4">
@@ -267,8 +242,8 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 														<span className="text-sm">
 															{kindGroup.summary
 																.eventCertificateId
-																? "Carga oficial do evento"
-																: "Carga total certificada"}{" "}
+																? "Carga oficial do evento:"
+																: "Carga total certificada:"}{" "}
 															{formatWorkloadMinutes(
 																kindGroup
 																	.summary
@@ -423,7 +398,7 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 											);
 										},
 									)}
-									<RequestReviewCard projectId={projectId} />
+									<RequestReviewCard projectId={groupId} />
 								</CardContent>
 							</Card>
 						))
