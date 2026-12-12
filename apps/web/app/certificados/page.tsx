@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 
-import { loadEventBranding } from "./branding";
 import { MyCertificatesContent } from "./content";
 import { MyCertificatesSkeleton } from "./skeleton";
 
@@ -26,11 +25,6 @@ async function MyCertificatesLoader({
 	const raw = params.evento;
 	const eventFilter =
 		typeof raw === "string" ? raw.trim() || undefined : undefined;
-	// A marca do evento sai daqui, no servidor: o tema já chega resolvido e o
-	// logo não vira uma segunda consulta no cliente.
-	const branding = eventFilter ? await loadEventBranding(eventFilter) : null;
 
-	return (
-		<MyCertificatesContent eventFilter={eventFilter} branding={branding} />
-	);
+	return <MyCertificatesContent eventFilter={eventFilter} />;
 }
