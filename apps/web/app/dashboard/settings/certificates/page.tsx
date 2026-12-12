@@ -788,6 +788,7 @@ function CertificateSettingsForm({
 						{(fields.data?.fields ?? []).map((field) => {
 							const sensitive =
 								field.type === "phone" ||
+								field.type === "cpf" ||
 								field.type === "email" ||
 								field.type === "date" ||
 								/cpf|telefone|phone|e-?mail|nascimento|birth/i.test(

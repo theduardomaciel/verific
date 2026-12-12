@@ -14,6 +14,7 @@ import {
 	CopyCheckIcon,
 	SquareCheckIcon,
 	PhoneIcon,
+	IdCardIcon,
 	MailIcon,
 	Share2Icon,
 	ChevronDownIcon,
@@ -100,6 +101,7 @@ const formFieldIcons: Record<FieldType, React.ReactNode> = {
 	radio_group: <CircleDotIcon />,
 	checkbox: <SquareCheckIcon />,
 	phone: <PhoneIcon />,
+	cpf: <IdCardIcon />,
 	email: <MailIcon />,
 	social_links: <Share2Icon />,
 };

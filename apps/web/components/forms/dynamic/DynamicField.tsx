@@ -27,7 +27,7 @@ import {
 	FormMessage,
 	FormField as RHFFormField,
 } from "@/components/ui/form";
-import { Input, PhoneInput } from "@/components/ui/input";
+import { CpfInput, Input, PhoneInput } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
 	Select,
@@ -724,6 +724,31 @@ export function DynamicField<TFieldValues extends FieldValues = FieldValues>({
 									aria-required={required}
 								>
 									<PhoneInput
+										name={rhf.name}
+										disabled={disabled}
+										value={(value as string) ?? ""}
+										onChange={(v) =>
+											rhf.onChange(
+												v === "" ? undefined : v,
+											)
+										}
+										onBlur={rhf.onBlur}
+									/>
+								</FormControl>
+								{message}
+							</FormItem>
+						);
+					case "cpf":
+						return (
+							<FormItem className="w-full scroll-mt-24">
+								{label}
+								{help}
+								<FormControl
+									id={controlId}
+									aria-describedby={describedBy}
+									aria-required={required}
+								>
+									<CpfInput
 										name={rhf.name}
 										disabled={disabled}
 										value={(value as string) ?? ""}
