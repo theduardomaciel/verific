@@ -48,7 +48,7 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 	});
 
 	if (certificates.isPending) {
-		return <MyCertificatesSkeleton />;
+		return <MyCertificatesSkeleton withTabs={Boolean(projectId)} />;
 	}
 
 	if (certificates.isError) {

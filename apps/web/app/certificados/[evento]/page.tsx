@@ -22,7 +22,7 @@ export default function EventCertificatesPage({
 	params,
 }: PageProps<"/certificados/[evento]">) {
 	return (
-		<Suspense fallback={<MyCertificatesSkeleton />}>
+		<Suspense fallback={<MyCertificatesSkeleton withTabs />}>
 			<EventCertificates params={params} />
 		</Suspense>
 	);
