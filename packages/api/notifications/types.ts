@@ -78,7 +78,13 @@ export type SkipReason =
 	| "disabled_by_event"
 	| "entity_gone"
 	| "state_changed"
-	| "unsupported_type";
+	| "unsupported_type"
+	/**
+	 * O tipo é enviado com props fornecidas na hora (ver `sendNotificationNow`)
+	 * e o payload não pode ser reconstruído depois. Reprocessar do painel não
+	 * tem o que reenviar, e é isso que este motivo diz.
+	 */
+	| "payload_unavailable";
 
 export interface SendNotificationInput {
 	/** Registry type when known; arbitrary strings go through `unsupported_type`. */

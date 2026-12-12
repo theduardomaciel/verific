@@ -1,8 +1,8 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 
 import { env } from "@verific/env";
 
-import { signatureTokenSecret, safeEqualHex } from "./tokens";
+import { signatureTokenSecret } from "./tokens";
 
 /**
  * Código de verificação de canal.
@@ -13,15 +13,21 @@ import { signatureTokenSecret, safeEqualHex } from "./tokens";
  * reencaminhamento não tem. Por isso o OTP não é opcional; sem ele a frase
  * "link intransferível" do e-mail seria mentira.
  *
- * **Derivado, não sorteado.** `código = Decimal(HMAC(segredo, requestId:expiraEm))
- * truncado em 6 dígitos`. Pelo mesmo motivo do token: o serviço de notificações
- * remonta as props a cada tentativa de envio, então um código aleatório não
- * guardado não poderia ser reenviado. Aqui não há código em repouso, e pedir de
- * novo sorteia outro `expiraEm` — logo, outro código.
+ * **Sorteado, não derivado.** A primeira versão derivava o código de
+ * `(requestId, otpExpiresAt)` por HMAC, porque o serviço de notificações
+ * remonta as props a cada tentativa e um segredo aleatório não guardado não
+ * poderia ser reenviado. O raciocínio estava certo para o *token do link*, que
+ * precisa ser reconstruível para sempre, e errado para o código: um código de
+ * uso único que pode ser recalculado dias depois não é de uso único. Hoje o
+ * código é sorteado, guardado só como hash e entregue por `sendNotificationNow`
+ * — um caminho de envio que carrega o conteúdo em vez de reconstruí-lo.
  *
- * A força não vem do hash, vem do processo: 10^6 possibilidades só valem contra
- * quem pode tentar, e quem pode tentar bate no teto de `OTP_MAX_ATTEMPTS`, no
- * TTL curto e no rate limit.
+ * Sobre o hash ser com chave (HMAC e não sha256 puro): 10^6 possibilidades
+ * cabem numa tabela em menos de um segundo, então um dump do banco com sha256
+ * puro entregaria o código enquanto ele vale. Com HMAC, um ataque offline
+ * precisaria também do segredo do servidor — que é o mesmo que já seria
+ * necessário para forjar um link. Depois do TTL, o hash não vale nada: é o
+ * ciclo de vida que um código de verificação deve ter.
  */
 
 export const OTP_MAX_ATTEMPTS = 5;
@@ -34,26 +40,46 @@ export function otpTtlMs(): number {
 	return minutes * 60 * 1000;
 }
 
+/** Seis dígitos de CSPRNG, com zeros à esquerda. */
+export function generateOtpCode(): string {
+	let code = "";
+	for (let index = 0; index < 6; index++) {
+		code += String(randomInt(0, 10));
+	}
+	return code;
+}
+
 /**
- * Seis dígitos derivados do pedido e do instante de expiração. O `expiraEm`
- * entra na conta exatamente como foi gravado, então a reconstrução posterior
- * (no reenvio do e-mail) dá o mesmo código.
+ * Hash do código, com o pedido como separador de domínio: o mesmo número em
+ * pedidos diferentes produz hashes diferentes, então um hash vazado não serve
+ * para outro convite.
  */
-export function signatureOtp(input: {
-	requestId: string;
-	expiresAt: Date;
-}): string {
-	const digest = createHmac("sha256", signatureTokenSecret())
-		.update(`otp:${input.requestId}:${input.expiresAt.getTime()}`)
-		.digest();
-	// 32 bits bastam: `% 1e6` sobre um inteiro sem sinal.
-	const value = digest.readUInt32BE(0) % 1_000_000;
-	return String(value).padStart(6, "0");
+export function hashOtpCode(requestId: string, code: string): string {
+	return createHmac("sha256", signatureTokenSecret())
+		.update(`otp-code:${requestId}:${code}`)
+		.digest("hex");
 }
 
 /** Expiração de um código novo, a partir de agora. */
 export function nextOtpExpiry(now: Date = new Date()): Date {
 	return new Date(now.getTime() + otpTtlMs());
+}
+
+export interface IssuedOtp {
+	/** Código em claro. Existe em memória e no e-mail, nunca no banco. */
+	code: string;
+	hash: string;
+	expiresAt: Date;
+}
+
+/** Sorteia o código e devolve o que gravar e o que enviar. */
+export function issueOtp(requestId: string, now: Date = new Date()): IssuedOtp {
+	const code = generateOtpCode();
+	return {
+		code,
+		hash: hashOtpCode(requestId, code),
+		expiresAt: nextOtpExpiry(now),
+	};
 }
 
 export type OtpCheck =
@@ -66,12 +92,15 @@ export type OtpCheck =
  */
 export function checkSignatureOtp(input: {
 	requestId: string;
+	storedHash: string | null;
 	expiresAt: Date | null;
 	attempts: number;
 	code: string;
 	now?: Date;
 }): OtpCheck {
-	if (!input.expiresAt) return { ok: false, reason: "missing" };
+	if (!input.storedHash || !input.expiresAt) {
+		return { ok: false, reason: "missing" };
+	}
 	if (input.attempts >= OTP_MAX_ATTEMPTS) {
 		return { ok: false, reason: "too_many" };
 	}
@@ -79,19 +108,15 @@ export function checkSignatureOtp(input: {
 	if (input.expiresAt.getTime() <= now.getTime()) {
 		return { ok: false, reason: "expired" };
 	}
-	const expected = Buffer.from(
-		signatureOtp({
-			requestId: input.requestId,
-			expiresAt: input.expiresAt,
-		}),
+	const expected = Buffer.from(input.storedHash, "hex");
+	const actual = Buffer.from(
+		hashOtpCode(input.requestId, input.code.padStart(6, "0").slice(0, 6)),
+		"hex",
 	);
-	const actual = Buffer.from(input.code.padStart(6, "0").slice(0, 6));
 	if (expected.length !== actual.length) {
 		return { ok: false, reason: "mismatch" };
 	}
-	// Comparação em tempo constante também aqui: o código é curto, mas não há
-	// razão para vazar quantos dígitos bateram.
-	if (!safeEqualHex(expected.toString("hex"), actual.toString("hex"))) {
+	if (!timingSafeEqual(expected, actual)) {
 		return { ok: false, reason: "mismatch" };
 	}
 	return { ok: true };

@@ -19,7 +19,7 @@ import { DrizzleNotificationStore, STALE_CLAIM_TIMEOUT_MS } from "./store";
 
 import type { ScheduleNotificationRetryArgs } from "../scheduler";
 import type { EmailConfig } from "./config";
-import type { BuildContext } from "./registry";
+import type { BuildContext, NotificationTypeDefinition } from "./registry";
 import type {
 	ListNotificationsOptions,
 	NotificationRow,
@@ -421,6 +421,85 @@ export async function processNotification(
 }
 
 /**
+ * Envio de um e-mail cujo conteúdo **não pode ser reconstruído** — o código de
+ * verificação da assinatura.
+ *
+ * A diferença para `sendNotification` é que as props vêm prontas em vez de
+ * serem derivadas dos `entityRefs`. O registro continua sendo criado, com
+ * `idempotencyKey`, cota, tentativas e auditoria: o que não fica guardado é o
+ * segredo. Depois desta chamada, ninguém — nem o painel, nem um retry
+ * agendado — consegue reenviar o mesmo código, e é assim que deve ser: um
+ * código de uso único que pudesse ser reenviado dias depois não seria de uso
+ * único.
+ *
+ * A recuperação é pedir outro código, que é o caminho que já existe na página
+ * de assinatura e é limitado por rate limit e pelo teto de tentativas.
+ */
+export async function sendNotificationNow(
+	input: SendNotificationInput & { props: Record<string, unknown> },
+	deps?: ServiceDeps,
+): Promise<SendNotificationResult> {
+	validateEntityRefs(input.type, input.entityRefs);
+
+	const resolved = resolveDeps(deps);
+	const store = resolved.store;
+	const definition = getNotificationDefinition(input.type);
+	if (!definition) {
+		return { notification: null };
+	}
+
+	let rowId: string | null = null;
+	try {
+		const config = resolveConfig(resolved);
+		const disabled =
+			input.eventId != null &&
+			!(await isNotificationEnabled(input.eventId, input.type));
+		const { row, inserted } = await store.insertIgnore({
+			type: input.type,
+			idempotencyKey: input.idempotencyKey,
+			to: input.to,
+			eventId: input.eventId ?? null,
+			entityRefs: input.entityRefs,
+			...(disabled
+				? {
+						status: "skipped" as const,
+						skipReason: "disabled_by_event",
+					}
+				: {}),
+		});
+		rowId = row.id;
+		if (!inserted || disabled) return { notification: row };
+
+		if (config.dailyLimit !== undefined) {
+			const used = await store.countUsageLast24h();
+			if (used >= config.dailyLimit) {
+				const blocked = await store.update(row.id, {
+					status: "blocked_quota",
+					lastError: `daily_limit_reached: ${used}/${config.dailyLimit} sends in the last 24h`,
+					lastErrorRetryable: false,
+				});
+				return { notification: blocked ?? row };
+			}
+		}
+
+		return await processResolved(row.id, resolved, input.props);
+	} catch (err) {
+		console.error(
+			"[notifications] sendNotificationNow failed:",
+			messageOf(err),
+		);
+		if (rowId) {
+			try {
+				return { notification: await store.getById(rowId) };
+			} catch {
+				return { notification: null };
+			}
+		}
+		return { notification: null };
+	}
+}
+
+/**
  * Rodada agendada por `scheduleNextRound`. Só reenvia o que ainda está
  * `failed` por erro temporário: enviada, pulada ou reprocessada pelo painel
  * no meio do caminho, a entrega vira no-op.
@@ -438,9 +517,31 @@ export async function processScheduledRetry(
 	return { status: "processed" };
 }
 
+/** Tipo cujo payload só existe no momento do envio (ver `sendNotificationNow`). */
+class MissingPayloadError extends Error {}
+
+/**
+ * Props de um tipo `derived`. Lançar `MissingPayloadError` é o caminho normal
+ * de um tipo `supplied` sendo reprocessado — não uma falha de render.
+ */
+async function requireProps(
+	definition: NotificationTypeDefinition,
+	row: NotificationRow,
+	resolved: ResolvedDeps,
+): Promise<Record<string, unknown>> {
+	if (!definition.buildProps) {
+		throw new MissingPayloadError(
+			`o tipo ${definition.key} só é enviado com props fornecidas`,
+		);
+	}
+	return definition.buildProps(row.entityRefs, resolved.shared);
+}
+
 async function processResolved(
 	id: string,
 	resolved: ResolvedDeps,
+	/** Props prontas; quando ausentes, vêm de `definition.buildProps`. */
+	suppliedProps?: Record<string, unknown>,
 ): Promise<SendNotificationResult> {
 	const store = resolved.store;
 	let claimed: NotificationRow | null = null;
@@ -495,12 +596,23 @@ async function processResolved(
 		let props: Record<string, unknown>;
 		let rendered;
 		try {
-			props = await definition.buildProps(
-				claimed.entityRefs,
-				resolved.shared,
-			);
+			props =
+				suppliedProps ??
+				(await requireProps(definition, claimed, resolved));
 			rendered = await definition.render(props);
 		} catch (err) {
+			if (err instanceof MissingPayloadError) {
+				// Tipo de payload fornecido, reenviado por um caminho que não tem
+				// mais o segredo em mãos (reprocessar no painel, retry agendado).
+				// Não é erro: é a natureza de um código de uso único.
+				const skipped = await store.update(id, {
+					status: "skipped",
+					skipReason: "payload_unavailable",
+					lastError: `payload_unavailable: ${err.message}`,
+					lastErrorRetryable: false,
+				});
+				return { notification: skipped ?? claimed };
+			}
 			const failed = await store.update(id, {
 				status: "failed",
 				lastError: `render_error: ${messageOf(err)}`,

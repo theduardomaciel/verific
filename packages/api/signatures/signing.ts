@@ -12,7 +12,7 @@ import { recordEvent } from "../lib/event-log";
 import { storage } from "../lib/storage";
 import { CaptureError, storeCapture } from "./capture";
 import { appendEvidence } from "./evidence";
-import { AUTH_WINDOW_MS, checkSignatureOtp, nextOtpExpiry } from "./otp";
+import { AUTH_WINDOW_MS, checkSignatureOtp, issueOtp } from "./otp";
 import {
 	limitSignatureAttempt,
 	limitSignatureOtp,
@@ -194,17 +194,18 @@ export async function resolveSigningView(
 export interface RequestOtpResult {
 	emailMasked: string;
 	expiresAt: Date;
-	/** Refs para o disparo do e-mail; o código é recomposto no `buildProps`. */
 	requestId: string;
+	/** Código em claro para o envio. Nunca persistido. */
+	code: string;
 }
 
 /**
- * Emite o código e devolve o necessário para o e-mail.
+ * Emite o código e devolve o que o e-mail precisa.
  *
- * O código em claro **não** sai daqui: ele é derivado de `(requestId,
- * otpExpiresAt)`, então quem monta o e-mail o recompõe a partir dos mesmos
- * dados. Assim o reenvio automático do serviço de notificações funciona sem
- * guardar segredo.
+ * O código em claro sai daqui **uma vez**, como payload do envio, e nunca é
+ * gravado: o banco guarda só o HMAC. Quem chama usa `sendNotificationNow`, e
+ * depois desse envio nem o painel nem um retry agendado conseguem reenviar o
+ * mesmo número. Quem perdeu o e-mail pede outro código.
  */
 export async function requestSignatureOtp(
 	token: string,
@@ -225,12 +226,14 @@ export async function requestSignatureOtp(
 	}
 
 	const row = await loadLiveRequest(parsed.requestId, token);
-	const expiresAt = nextOtpExpiry();
+	const otp = issueOtp(row.id);
+	const expiresAt = otp.expiresAt;
 
 	await db.transaction(async (tx) => {
 		await tx
 			.update(signatureRequest)
 			.set({
+				otpCodeHash: otp.hash,
 				otpExpiresAt: expiresAt,
 				otpAttempts: 0,
 				// Pedir um código novo recomeça a autenticação.
@@ -252,6 +255,7 @@ export async function requestSignatureOtp(
 		emailMasked: maskEmail(row.signerEmail),
 		expiresAt,
 		requestId: row.id,
+		code: otp.code,
 	};
 }
 
@@ -290,6 +294,7 @@ export async function verifySignatureOtp(
 
 		const check = checkSignatureOtp({
 			requestId: row.id,
+			storedHash: row.otpCodeHash,
 			expiresAt: row.otpExpiresAt,
 			attempts: row.otpAttempts,
 			code,

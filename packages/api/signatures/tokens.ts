@@ -42,6 +42,15 @@ let cachedSecret: Buffer | null = null;
  */
 export function signatureTokenSecret(): Buffer {
 	if (cachedSecret) return cachedSecret;
+	// Em produção, o segredo tem de ser próprio. Cair para uma subchave do
+	// segredo de autenticação faria girar `BETTER_AUTH_SECRET` derrubar todos os
+	// links de assinatura vivos — um efeito colateral silencioso e difícil de
+	// diagnosticar depois. Em dev/teste o fallback é conveniência.
+	if (!env.SIGNATURE_TOKEN_SECRET && env.NODE_ENV === "production") {
+		throw new Error(
+			"[signatures] SIGNATURE_TOKEN_SECRET é obrigatório em produção: os links de assinatura não podem depender do segredo de autenticação.",
+		);
+	}
 	const source = env.SIGNATURE_TOKEN_SECRET ?? env.BETTER_AUTH_SECRET;
 	cachedSecret = Buffer.from(
 		hkdfSync("sha256", source, "verific", "signature-request-token", 32),
