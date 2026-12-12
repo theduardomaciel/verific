@@ -9,8 +9,8 @@ import { drizzle_env as env } from "@verific/env/drizzle_env";
 /**
  * Semeia um evento com um titular por regra de borda de certificado: piso da
  * recepção, carga mínima, por atividade liberado só em parte das atividades,
- * monitoria/palestra, sobreposição restrita (substituição), revogação,
- * pedido de revisão e campo novo depois da inscrição.
+ * monitoria/palestra, sobreposição restrita (um documento por pessoa e tipo),
+ * revogação, pedido de revisão e campo novo depois da inscrição.
  *
  *   pnpm --filter @verific/api seed:certificates
  *   pnpm --filter @verific/api seed:certificates -- --email=outra@conta.br

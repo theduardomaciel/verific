@@ -960,12 +960,11 @@ function CertificateSettingsForm({
 								mesma pessoa
 							</Label>
 							<p className="text-muted-foreground text-xs">
-								Emitir o total do evento substitui os documentos
-								por atividade e o de participação no evento da
-								mesma pessoa e tipo, e deixa essas emissões
-								bloqueadas para quem já tem o total. Desative
-								apenas se a instituição aceita documentos
-								sobrepostos.
+								Ter o total do evento impede a emissão dos
+								documentos por atividade e do de participação na
+								mesma pessoa e tipo, e ter qualquer um desses
+								impede a emissão do total. Desative apenas se a
+								instituição aceita documentos sobrepostos.
 							</p>
 						</div>
 					</div>
