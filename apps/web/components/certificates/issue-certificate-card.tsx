@@ -62,31 +62,24 @@ const ACTIVITY_SECTION_TITLES: Record<Option["kind"], string> = {
 	speaker: "Palestra por atividade",
 };
 
-/**
- * O que o documento cobre, em uma linha. As atividades não têm descrição: elas
- * ficam sob um título de seção, e o nome da atividade já é o rótulo.
- */
-function describe(
-	option: Option,
-	overlapPolicy: "allow" | "block",
-): string | null {
-	if (option.scope === "activity") return null;
-	if (option.scope === "reception") {
-		return "Só as horas de presença no evento (credenciamento), sem as atividades.";
+function describe(option: Option): string | null {
+	switch (option.scope) {
+		case "activity":
+			return null;
+		case "reception":
+			return "Somente as horas de presença no evento (credenciamento), sem as atividades";
+		case "event":
+			switch (option.kind) {
+				case "speaker":
+					return "Carga horária de todas as atividades em que você foi palestrante";
+				case "monitor":
+					return "Carga horária de todas as atividades que você monitorou";
+				default:
+					return "Carga horária de todo o evento, incluindo as atividades das quais você participou e os dias de evento em que você esteve presente";
+			}
+		default:
+			return null;
 	}
-	if (option.kind === "speaker") {
-		return overlapPolicy === "block"
-			? "Todas as atividades em que você palestrou. Depois dele, não dá mais para emitir os certificados de palestra por atividade."
-			: "Todas as atividades em que você palestrou.";
-	}
-	if (option.kind === "monitor") {
-		return overlapPolicy === "block"
-			? "Todas as atividades em que você monitorou. Depois dele, não dá mais para emitir os certificados de monitoria por atividade."
-			: "Todas as atividades em que você monitorou.";
-	}
-	return overlapPolicy === "block"
-		? "Tudo o que você fez no evento: as atividades assistidas e as horas de participação. É definitivo: depois dele, você não pode mais emitir os certificados por atividade nem o de participação no evento."
-		: "Tudo o que você fez no evento: as atividades assistidas e as horas de participação.";
 }
 
 /**
@@ -95,15 +88,13 @@ function describe(
  */
 function OptionRow({
 	option,
-	overlapPolicy,
 	bordered = true,
 }: {
 	option: Option;
-	overlapPolicy: "allow" | "block";
 	bordered?: boolean;
 }) {
 	const key = optionKey(option);
-	const description = describe(option, overlapPolicy);
+	const description = describe(option);
 	return (
 		<div
 			className={
@@ -214,12 +205,7 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 		totalMinutes,
 		overlapPolicy,
 	} = offer.data;
-	const eligible = options.filter((option) => option.eligible);
-	// Total e partes ao mesmo tempo: os documentos se sobrepõem, e quem somar
-	// os PDFs duplica as horas.
-	const showOverlapNotice =
-		eligible.some((option) => option.scope === "event") &&
-		eligible.some((option) => option.scope !== "event");
+
 	// Emitir o total fecha as partes: a confirmação é obrigatória, com ou sem
 	// documento já emitido, porque a decisão não tem volta.
 	const closesOthers = Boolean(chosen?.closesOtherOptions);
@@ -243,7 +229,7 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2">
 					<Award className="h-4 w-4" />
-					Seu certificado
+					Seus certificados
 				</CardTitle>
 				<CardDescription>
 					Escolha o documento, confira seus dados e emita. Carga total
@@ -281,7 +267,7 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 								<div className="flex flex-wrap items-center gap-2">
 									<ShieldCheck className="text-primary h-4 w-4" />
 									<span className="text-primary text-xs font-semibold tracking-wide uppercase">
-										Documento oficial
+										Documento agregado
 									</span>
 									<Badge
 										variant="outline"
@@ -299,23 +285,25 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 									/>
 								))}
 								{closesOthers ? (
-									<div className="border-warning/30 bg-warning/5 flex flex-col gap-2 rounded-md border p-3 text-sm">
+									<div className="border-info/30 bg-info/5 flex flex-col gap-2 rounded-md border p-3 text-sm">
 										<p className="font-medium">
-											Este é o último certificado que você
-											vai poder emitir neste evento
+											Este certificado cobre toda a sua
+											carga horária acumulada durante o
+											evento.
 										</p>
 										<p>
-											O total do evento cobre tudo, então
-											o evento não emite mais de um
-											documento por pessoa: depois de
-											emitir este, você{" "}
+											Por isso, caso opte por emitir o
+											certificado geral,{" "}
 											<strong>
-												não vai conseguir emitir os
-												certificados por atividade nem o
-												de participação no evento
+												não será possível emitir
+												certificados individuais por
+												atividade ou pela participação
+												nos dias de evento
 											</strong>
-											. É uma decisão sem volta — confira
-											a carga e o nome antes.
+											. Caso prefira emitir os
+											certificados individualmente, não
+											prossiga com a emissão do
+											certificado geral do evento.
 										</p>
 										<label className="flex items-start gap-2">
 											<input
@@ -377,20 +365,6 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 						) : null}
 					</RadioGroup>
 				)}
-
-				{showOverlapNotice ? (
-					<Alert>
-						<TriangleAlert />
-						<AlertTitle>
-							Um documento não some com o outro
-						</AlertTitle>
-						<AlertDescription>
-							O total do evento já inclui as atividades e as horas
-							de participação. Apresente um ou outro; somar as
-							cargas dos dois PDFs duplica suas horas.
-						</AlertDescription>
-					</Alert>
-				) : null}
 
 				{issued ? (
 					<div className="bg-muted/50 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
