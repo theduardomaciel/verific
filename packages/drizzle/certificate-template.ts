@@ -172,6 +172,18 @@ export const certificateTemplateElementSchema = z.object({
 	/** Referência à assinatura da biblioteca (`event_signatures`). */
 	signatureId: z.string().uuid().optional(),
 	/**
+	 * Contraste da arte (`image` e `signature`) contra o fundo do certificado.
+	 *
+	 * `normal` desenha a imagem como ela é; `invert` inverte o traço. Existe
+	 * porque metade das artes de certificado é escura e a assinatura é tinta
+	 * preta: sem isso, o traço some no fundo e o documento parece não assinado.
+	 *
+	 * A inversão acontece na hora de desenhar, no PDF — a imagem original
+	 * continua intacta no storage, então o mesmo PNG serve num modelo claro e
+	 * num escuro.
+	 */
+	tone: z.enum(["normal", "invert"]).default("normal"),
+	/**
 	 * Bloco de assinatura (`type: "signature"`).
 	 *
 	 * A imagem vem de `signatureId`; o resto é o que distingue uma assinatura

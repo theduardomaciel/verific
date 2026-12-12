@@ -502,6 +502,7 @@ function TemplateForm({
 			showSignerTitle: true,
 			showSignerTimestamp: type === "signature",
 			showSignerEvidence: type === "signature",
+			tone: "normal",
 		};
 		if (type === "verification") {
 			base.x = 0.7;
@@ -563,6 +564,7 @@ function TemplateForm({
 				showSignerName: true,
 				showSignerTitle: true,
 				showSignerTimestamp: true,
+				tone: "normal",
 				showSignerEvidence: true,
 			});
 		});
@@ -1624,7 +1626,7 @@ function ElementPanel({
 					</div>
 				) : null}
 				{element.type === "image" ? (
-					<label className="flex flex-col gap-2 text-sm sm:col-span-2">
+					<label className="flex flex-col gap-2 text-sm">
 						URL da imagem
 						<input
 							className="border-input bg-background h-9 rounded-md border px-3"
@@ -1634,6 +1636,35 @@ function ElementPanel({
 							}
 						/>
 					</label>
+				) : null}
+				{element.type === "image" || element.type === "signature" ? (
+					<div className="flex flex-col gap-2 text-sm">
+						<Label>Contraste sobre a arte</Label>
+						<Select
+							disabled={element.locked}
+							value={element.tone ?? "normal"}
+							onValueChange={(value) =>
+								onChange({ tone: value as "normal" | "invert" })
+							}
+						>
+							<SelectTrigger>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="normal">
+									Como está (traço escuro)
+								</SelectItem>
+								<SelectItem value="invert">
+									Inverter (traço claro)
+								</SelectItem>
+							</SelectContent>
+						</Select>
+						<p className="text-muted-foreground text-xs">
+							{element.type === "signature"
+								? "Arte escura? Inverta e a assinatura preta vira traço claro. A imagem da biblioteca não muda: o mesmo PNG serve nos dois modelos."
+								: "Use “Inverter” para logos brancos sobre arte escura, ou imagens pretas sobre arte clara."}
+						</p>
+					</div>
 				) : null}
 				{element.type === "verification_code" ? (
 					<p className="text-muted-foreground text-sm sm:col-span-2">

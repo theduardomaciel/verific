@@ -193,6 +193,14 @@ function elementContent(
 				width={box.w}
 				height={box.h}
 				preserveAspectRatio="none"
+				// Espelha o `tone` do PDF: o mesmo controle que inverte a arte
+				// no renderer precisa inverter aqui, senão o editor mostra um
+				// contraste que o certificado não tem.
+				style={
+					element.tone === "invert"
+						? { filter: "invert(1)" }
+						: undefined
+				}
 			/>
 		) : (
 			<ScaledSvgText

@@ -1,4 +1,5 @@
 import { PDF, measureText, rgb } from "@libpdf/core";
+import sharp from "sharp";
 
 import {
 	FontLoader,
@@ -548,6 +549,23 @@ function formatSignatureInstant(value: Date | string): string {
 }
 
 /**
+ * Inverte o traço de uma imagem preservando a transparência.
+ *
+ * `negate({ alpha: false })` troca a cor e mantém o canal alfa — exatamente o
+ * que uma assinatura preta em PNG transparente precisa para aparecer sobre
+ * fundo escuro. O resultado sai sempre em PNG: inverter um JPEG transformaria
+ * o branco do papel num retângulo preto sólido, e aqui o alvo é traço, não
+ * fotografia.
+ */
+export async function invertArtBytes(bytes: Uint8Array): Promise<Uint8Array> {
+	const inverted = await sharp(Buffer.from(bytes), { failOn: "error" })
+		.negate({ alpha: false })
+		.png()
+		.toBuffer();
+	return new Uint8Array(inverted);
+}
+
+/**
  * Baixa e desenha uma imagem numa caixa em pontos (origem no canto inferior
  * esquerdo, o do PDF). Falha em silêncio: imagem é opcional no layout, e um
  * objeto de storage fora do ar não pode impedir a emissão de um certificado.
@@ -557,6 +575,7 @@ async function drawImageAt(
 	page: ReturnType<ReturnType<typeof PDF.create>["addPage"]>,
 	url: string,
 	box: { x: number; y: number; width: number; height: number },
+	options?: { tone?: "normal" | "invert" },
 ) {
 	try {
 		const response = await fetch(url);
@@ -564,9 +583,11 @@ async function drawImageAt(
 		const bytes = new Uint8Array(await response.arrayBuffer());
 		const type = response.headers.get("content-type") ?? "";
 		const image =
-			type.includes("jpeg") || type.includes("jpg")
-				? pdf.embedJpeg(bytes)
-				: pdf.embedPng(bytes);
+			options?.tone === "invert"
+				? pdf.embedPng(await invertArtBytes(bytes))
+				: type.includes("jpeg") || type.includes("jpg")
+					? pdf.embedJpeg(bytes)
+					: pdf.embedPng(bytes);
 		page.drawImage(image, box);
 	} catch {
 		// Imagem opcional.
@@ -629,6 +650,7 @@ export async function renderCertificatePdf(input: {
 				page,
 				element.imageUrl,
 				linkRects(pageWidthPt, pageHeightPt, element),
+				{ tone: element.tone },
 			);
 			continue;
 		}
@@ -659,12 +681,18 @@ export async function renderCertificatePdf(input: {
 
 			const captionHeight = caption.length > 0 ? rect.height * 0.42 : 0;
 			const imageHeight = rect.height - captionHeight;
-			await drawImageAt(pdf, page, art.imageUrl, {
-				x: rect.x,
-				y: rect.y + captionHeight,
-				width: rect.width,
-				height: imageHeight,
-			});
+			await drawImageAt(
+				pdf,
+				page,
+				art.imageUrl,
+				{
+					x: rect.x,
+					y: rect.y + captionHeight,
+					width: rect.width,
+					height: imageHeight,
+				},
+				{ tone: element.tone },
+			);
 
 			if (caption.length > 0) {
 				await drawRichTextBlock(page, {
