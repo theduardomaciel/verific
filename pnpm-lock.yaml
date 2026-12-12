@@ -402,6 +402,9 @@ importers:
       server-only:
         specifier: ^0.0.1
         version: 0.0.1
+      signature_pad:
+        specifier: ^5.1.9
+        version: 5.1.9
       sonner:
         specifier: ^2.0.7
         version: 2.0.8(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -6405,6 +6408,9 @@ packages:
     peerDependenciesMeta:
       '@types/node':
         optional: true
+
+  signature_pad@5.1.9:
+    resolution: {integrity: sha512-APnSztiw0vu8QHIErCv6+8GcqZHImLaq4nnQSvPaUaN8KjevB78OqnQMI0qTpO61JwsDJiungHsSNEY5P+fI+w==}
 
   sisteransi@1.0.5:
     resolution: {integrity: sha512-bLGGlR1QxBcynn2d5YmDX4MGjlZvy2MRBDRNHLJ8VI6l6+9FUiyTFNJ0IveOSP0bcXgVDPRcfGqA0pjaqUpfVg==}
@@ -12417,6 +12423,8 @@ snapshots:
       '@img/sharp-win32-x64': 0.35.6
       '@types/node': 24.19.1
     optional: true
+
+  signature_pad@5.1.9: {}
 
   sisteransi@1.0.5: {}
 

@@ -128,6 +128,26 @@ const TYPE_META: Record<
 		label: "Backfill de recepção",
 		icon: Clock,
 	},
+	"certificate.signature_requested": {
+		label: "Convite de assinatura enviado",
+		icon: Send,
+	},
+	"certificate.signature_collected": {
+		label: "Assinatura coletada",
+		icon: Pencil,
+	},
+	"certificate.signature_declined": {
+		label: "Assinatura recusada",
+		icon: Ban,
+	},
+	"certificate.signature_revoked": {
+		label: "Convite de assinatura cancelado",
+		icon: Ban,
+	},
+	"certificate.pdf_sealed": {
+		label: "PDF selado digitalmente",
+		icon: FileBadge,
+	},
 };
 
 const FILTER_GROUPS: Array<{ label: string; types: EventLogType[] }> = [

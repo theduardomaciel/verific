@@ -3,11 +3,10 @@ import { type NextRequest } from "next/server";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { getSessionCookie } from "better-auth/cookies";
 
-import {
-	appRouter,
-	clientRequestMeta,
-	PUBLIC_CACHEABLE_QUERY_PATHS,
-} from "@verific/api";
+import { appRouter, PUBLIC_CACHEABLE_QUERY_PATHS } from "@verific/api";
+// Import profundo de propósito: este helper não precisa do router, e o mock de
+// `@verific/api` no teste da rota continua valendo para o resto.
+import { clientRequestMeta } from "@verific/api/lib/request-meta";
 
 import { getRefreshingSession } from "@/lib/session";
 // Boot da invalidação pública (registra `revalidateTag` em `@verific/api`).
