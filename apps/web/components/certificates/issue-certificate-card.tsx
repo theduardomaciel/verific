@@ -245,7 +245,7 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 									</span>
 									<Badge
 										variant="outline"
-										className="border-primary/40 text-primary ml-auto"
+										className="border-primary/40 text-primary ml-auto hidden md:block"
 									>
 										Cobre o evento inteiro
 									</Badge>
@@ -254,7 +254,6 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 									<OptionRow
 										key={optionKey(option)}
 										option={option}
-										overlapPolicy={overlapPolicy}
 										bordered={false}
 									/>
 								))}
@@ -293,7 +292,7 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 											<span>
 												Entendo que, ao emitir o total
 												do evento, não poderei emitir os
-												outros certificados deste
+												certificados avulsos deste
 												evento.
 											</span>
 										</label>
@@ -315,7 +314,6 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 									<OptionRow
 										key={optionKey(option)}
 										option={option}
-										overlapPolicy={overlapPolicy}
 									/>
 								))}
 								{activityGroups.map((group) => (
@@ -330,7 +328,6 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 											<OptionRow
 												key={optionKey(option)}
 												option={option}
-												overlapPolicy={overlapPolicy}
 											/>
 										))}
 									</div>
