@@ -1666,6 +1666,78 @@ function ElementPanel({
 						</p>
 					</div>
 				) : null}
+				{element.type === "signature" ? (
+					<div className="flex flex-col gap-2 text-sm sm:col-span-2">
+						<Label>Legenda abaixo da assinatura</Label>
+						<div className="grid gap-1.5 sm:grid-cols-2">
+							<label className="flex items-center gap-2">
+								<input
+									type="checkbox"
+									checked={element.showSignerName !== false}
+									disabled={element.locked}
+									onChange={(event) =>
+										onChange({
+											showSignerName:
+												event.target.checked,
+										})
+									}
+								/>
+								Nome
+							</label>
+							<label className="flex items-center gap-2">
+								<input
+									type="checkbox"
+									checked={element.showSignerTitle !== false}
+									disabled={element.locked}
+									onChange={(event) =>
+										onChange({
+											showSignerTitle:
+												event.target.checked,
+										})
+									}
+								/>
+								Cargo
+							</label>
+							<label className="flex items-center gap-2">
+								<input
+									type="checkbox"
+									checked={
+										element.showSignerTimestamp !== false
+									}
+									disabled={element.locked}
+									onChange={(event) =>
+										onChange({
+											showSignerTimestamp:
+												event.target.checked,
+										})
+									}
+								/>
+								Data e hora
+							</label>
+							<label className="flex items-center gap-2">
+								<input
+									type="checkbox"
+									checked={
+										element.showSignerEvidence !== false
+									}
+									disabled={element.locked}
+									onChange={(event) =>
+										onChange({
+											showSignerEvidence:
+												event.target.checked,
+										})
+									}
+								/>
+								Linha de autenticação
+							</label>
+						</div>
+						<p className="text-muted-foreground text-xs">
+							Desmarcar tudo deixa só a imagem, para quando a arte
+							já é o visual. A legenda ocupa 42% da altura do
+							bloco: sem ela, a assinatura usa o espaço inteiro.
+						</p>
+					</div>
+				) : null}
 				{element.type === "verification_code" ? (
 					<p className="text-muted-foreground text-sm sm:col-span-2">
 						Renderiza o código de verificação do certificado
