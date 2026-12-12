@@ -71,6 +71,8 @@ import { cn } from "@/lib/utils";
 import { CertificateCanvas } from "./canvas";
 import { SelectionActionsOverlay } from "./selection-actions-overlay";
 
+import type { CanvasSignaturePreview } from "./canvas-content";
+
 type Kind = "participant" | "monitor" | "speaker";
 
 function isKind(value: string): value is Kind {
@@ -287,6 +289,19 @@ function TemplateForm({
 		projectId,
 	});
 	const signatures = trpc.listSignatures.useQuery({ projectId });
+	// Nome, cargo e origem por id: a prévia do bloco `signature` no canvas
+	// precisa disso para desenhar a legenda que o PDF imprimiria.
+	const signaturePreviews = useMemo(() => {
+		const map = new Map<string, CanvasSignaturePreview>();
+		for (const row of signatures.data ?? []) {
+			map.set(row.id, {
+				name: row.name,
+				title: row.title,
+				remote: row.origin === "remote",
+			});
+		}
+		return map;
+	}, [signatures.data]);
 
 	const saveMutation = trpc.saveCertificateTemplate.useMutation();
 
@@ -1101,6 +1116,7 @@ function TemplateForm({
 							>
 								<CertificateCanvas
 									layout={layout}
+									signaturePreviews={signaturePreviews}
 									selectedIds={selectedIds}
 									onSelect={selection.select}
 									onSelectMany={selection.set}

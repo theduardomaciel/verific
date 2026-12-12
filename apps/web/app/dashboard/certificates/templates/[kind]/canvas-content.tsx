@@ -150,22 +150,76 @@ export const CanvasContent = memo(function CanvasContent({
 	measure,
 	editingId,
 	unit,
+	signaturePreviews,
 }: {
 	elements: readonly CertificateTemplateElement[];
 	measure: CertificateMeasure | null;
 	editingId?: string | null;
 	unit: number;
+	signaturePreviews?: Map<string, CanvasSignaturePreview>;
 }) {
 	return (
 		<g pointerEvents="none">
 			{elements.map((element, index) => (
 				<g key={element.id}>
-					{elementContent(element, index, measure, editingId, unit)}
+					{elementContent(
+						element,
+						index,
+						measure,
+						editingId,
+						unit,
+						signaturePreviews,
+					)}
 				</g>
 			))}
 		</g>
 	);
 });
+
+/**
+ * O que a prévia do bloco `signature` precisa saber além do elemento.
+ *
+ * Nome e cargo vêm da biblioteca, e `remote` separa a assinatura coletada por
+ * link do PNG que a organização subiu: só a primeira imprime método e instante,
+ * porque a segunda não foi assinada, foi colada.
+ */
+export interface CanvasSignaturePreview {
+	name: string;
+	title: string | null;
+	remote: boolean;
+}
+
+/** Instante de amostra: o real só existe no certificado emitido. */
+const SAMPLE_SIGNED_AT = "12/12/2026, 17:32";
+const SAMPLE_SIGNED_METHOD = "Token por e-mail";
+
+/**
+ * Legenda que o bloco imprimiria, na ordem em que o PDF a escreve. Os
+ * interruptores do painel valem aqui exatamente como valem no arquivo, senão a
+ * prévia mostra espaço que a arte não vai ocupar.
+ */
+function signatureCaptionPreview(
+	element: CertificateTemplateElement,
+	preview: CanvasSignaturePreview | undefined,
+): string {
+	const lines: string[] = [];
+	if (element.showSignerName !== false) {
+		lines.push(preview?.name ?? "Nome do signatário");
+	}
+	const title = preview?.title?.trim();
+	if (element.showSignerTitle !== false && title) lines.push(title);
+	if (preview?.remote) {
+		if (element.showSignerTimestamp !== false) {
+			lines.push(`Assinado eletronicamente em ${SAMPLE_SIGNED_AT}`);
+		}
+		if (element.showSignerEvidence !== false) {
+			lines.push(
+				`${SAMPLE_SIGNED_METHOD} · verificável em ${SAMPLE_URL}`,
+			);
+		}
+	}
+	return lines.join("\n");
+}
 
 function elementContent(
 	element: CertificateTemplateElement,
@@ -173,6 +227,7 @@ function elementContent(
 	measure: CertificateMeasure | null,
 	editingId: string | null | undefined,
 	unit: number,
+	signaturePreviews?: Map<string, CanvasSignaturePreview>,
 ) {
 	const box = {
 		x: element.x,
@@ -212,6 +267,70 @@ function elementContent(
 			>
 				Imagem
 			</ScaledSvgText>
+		);
+	}
+
+	if (element.type === "signature") {
+		const preview = signaturePreviews?.get(element.signatureId ?? "");
+		const caption = signatureCaptionPreview(element, preview);
+		// O PDF reserva 42% da altura quando há legenda (ver
+		// `packages/api/certificates/pdf.ts`); a prévia reserva o mesmo tanto,
+		// senão a assinatura parece maior aqui do que sai no arquivo.
+		const captionHeight = caption ? box.h * 0.42 : 0;
+		const imageHeight = box.h - captionHeight;
+		return (
+			<g clipPath={clip}>
+				{element.imageUrl ? (
+					<image
+						href={element.imageUrl}
+						x={box.x}
+						y={box.y + captionHeight}
+						width={box.w}
+						height={imageHeight}
+						preserveAspectRatio="none"
+						// Mesmo `tone` do PDF: a inversão que o renderer aplica
+						// precisa aparecer aqui, ou o editor mostra um contraste
+						// que o certificado não tem.
+						style={
+							element.tone === "invert"
+								? { filter: "invert(1)" }
+								: undefined
+						}
+					/>
+				) : (
+					<ScaledSvgText
+						x={box.x + box.w / 2}
+						y={box.y + captionHeight + imageHeight / 2}
+						textAnchor="middle"
+						fontSize={0.018}
+						fill="#475569"
+					>
+						Assinatura
+					</ScaledSvgText>
+				)}
+				{caption && measure ? (
+					<TextBlock
+						element={{
+							...element,
+							fontSizePt: Math.min(element.fontSizePt, 11),
+							minFontSizePt: 5,
+							lineHeight: 1.25,
+						}}
+						text={caption}
+						measure={measure}
+						box={{
+							x: box.x,
+							y: box.y + imageHeight,
+							w: box.w,
+							h: captionHeight,
+						}}
+						maxWidthPt={box.w * PAGE_WIDTH_PT}
+						maxHeightPt={captionHeight * PAGE_WIDTH_PT}
+						anchor="bottom"
+						pxUnit={unit}
+					/>
+				) : null}
+			</g>
 		);
 	}
 
