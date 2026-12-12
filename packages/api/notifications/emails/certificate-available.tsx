@@ -89,7 +89,7 @@ export const certificateAvailablePreviewProps: CertificateAvailableProps = {
 	accessUrl: "https://example.com/certificados",
 	certificates: [
 		{
-			label: "Participação",
+			label: "Total do evento",
 			workloadText: "40 horas",
 			code: "ABCD-EFGH-JKLM",
 		},

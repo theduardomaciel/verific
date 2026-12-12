@@ -29,7 +29,7 @@ const STEPS = [
 		icon: Settings2,
 		title: "1. Configure o evento",
 		description:
-			"Em Configurações → Certificados, defina instituição emissora, edição, modalidade, crédito de recepção e carga mínima.",
+			"Em Configurações → Certificados, defina instituição emissora, edição, modalidade, crédito de participação no evento e carga mínima.",
 	},
 	{
 		icon: FileBadge,
@@ -47,7 +47,7 @@ const STEPS = [
 		icon: Award,
 		title: "4. Emita",
 		description:
-			"Em Certificados, revise a carga calculada (com o detalhamento de atividades e recepção), ajuste exceções e selecione quem recebe. O snapshot é gravado na emissão.",
+			"Em Certificados, revise a carga calculada (com o detalhamento de atividades e participação no evento), ajuste exceções e selecione quem recebe. O snapshot é gravado na emissão.",
 	},
 	{
 		icon: Mail,
@@ -117,12 +117,12 @@ export function CertificateGuideDialog({
 							ler bem no papel.
 						</li>
 						<li>
-							O certificado geral é o total oficial; os
-							certificados por atividade são partes dele e não
-							devem ser somados. A exclusividade já vem ativada
-							por padrão em Configurações → Certificados; se for
-							desativada, a mesma pessoa pode acumular os dois
-							documentos e somá-los por conta própria.
+							O total do evento é o total oficial; os certificados
+							por atividade são partes dele e não devem ser
+							somados. A exclusividade já vem ativada por padrão
+							em Configurações → Certificados; se for desativada,
+							a mesma pessoa pode acumular os dois documentos e
+							somá-los por conta própria.
 						</li>
 					</ul>
 					{archived === false ? (

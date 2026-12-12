@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { CERTIFICATE_RECEPTION_TITLE } from "@verific/drizzle/certificate-template";
 import { zonedInstant } from "@verific/drizzle/time";
 
 import { buildHolderCertificateOffer } from "./holder-offer";
@@ -104,8 +105,8 @@ describe("buildHolderCertificateOffer", () => {
 		expect(result.enrolled).toBe(true);
 		expect(result.holderName).toBe("Ana Paula");
 		expect(result.options.map((option) => option.label)).toEqual([
-			"Participação",
-			"Recepção",
+			"Total do evento",
+			CERTIFICATE_RECEPTION_TITLE,
 			"Minicurso de Rust",
 		]);
 		// 120 min de atividade + 30 min de recepção do dia com check-in.
@@ -127,7 +128,7 @@ describe("buildHolderCertificateOffer", () => {
 		expect(reception).toMatchObject({
 			workloadMinutes: 0,
 			eligible: false,
-			reason: "Recepção só conta para quem participou de alguma atividade.",
+			reason: "As horas de participação só contam para quem assistiu a alguma atividade.",
 		});
 	});
 
