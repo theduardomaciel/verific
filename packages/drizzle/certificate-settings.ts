@@ -232,6 +232,24 @@ export const certificateSettingsSchema = z
 				allowParticipantEdit: z.boolean().default(false),
 			})
 			.default({ allowParticipantEdit: false }),
+		/**
+		 * Campos do formulário que o titular pode corrigir na conferência
+		 * antes de emitir o próprio certificado. As chaves são as do
+		 * formulário do evento (`form_field.key`).
+		 *
+		 * Fora do selo: liberar uma correção não muda o que o certificado
+		 * certifica — a carga vem da presença, das atividades e da recepção.
+		 * Pergunta ainda sem resposta continua preenchível mesmo fora da
+		 * lista: um campo obrigatório criado depois da inscrição travaria a
+		 * emissão de todo mundo.
+		 */
+		confirmation: z
+			.object({
+				editableFieldKeys: z
+					.array(z.string().trim().min(1))
+					.default([]),
+			})
+			.default({ editableFieldKeys: [] }),
 		roleMap: z
 			.preprocess(
 				(value) => ({
@@ -281,6 +299,7 @@ export const certificateSettingsSchema = z
 		holderScopes: { event: true, reception: true, activity: true },
 		overlapPolicy: "block",
 		nameEdit: { allowParticipantEdit: false },
+		confirmation: { editableFieldKeys: [] },
 		roleMap: DEFAULT_CERTIFICATE_ROLE_MAP,
 		notifications: {
 			sendAvailable: true,

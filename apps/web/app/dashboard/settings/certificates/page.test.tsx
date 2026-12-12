@@ -82,7 +82,17 @@ vi.mock("@/lib/trpc/react", () => ({
 			useQuery: () => ({ data: [], isPending: false, isError: false }),
 		},
 		getCertificateFieldOptions: {
-			useQuery: () => ({ data: [], isPending: false, isError: false }),
+			useQuery: () => ({
+				data: {
+					version: { id: "v1", version: 1 },
+					fields: [
+						{ key: "curso", label: "Curso", type: "text" },
+						{ key: "cpf", label: "CPF", type: "text" },
+					],
+				},
+				isPending: false,
+				isError: false,
+			}),
 		},
 	},
 }));
@@ -239,5 +249,35 @@ describe("CertificateSettingsPage documentos do titular", () => {
 		fireEvent.click(switches[1]!);
 
 		expect(isDisabled(switches[2]!)).toBe(true);
+	});
+});
+
+describe("CertificateSettingsPage campos da conferência", () => {
+	it("não marca nenhum campo por padrão", () => {
+		state.sealed = false;
+		render(<CertificateSettingsPage />);
+
+		const checkboxes = card("Campos da conferência").getAllByRole(
+			"checkbox",
+		);
+		expect(checkboxes).toHaveLength(2);
+		expect(
+			checkboxes.every(
+				(checkbox) => checkbox.getAttribute("aria-checked") === "false",
+			),
+		).toBe(true);
+	});
+
+	/** Escolher o que o titular corrige não mexe em regra selada. */
+	it("deixa liberar campos com a emissão selada", () => {
+		state.sealed = true;
+		render(<CertificateSettingsPage />);
+
+		const [, cpf] = card("Campos da conferência").getAllByRole("checkbox");
+		fireEvent.click(cpf!);
+
+		expect(
+			screen.getByText("Você tem alterações não salvas."),
+		).toBeTruthy();
 	});
 });
