@@ -160,6 +160,8 @@ interface KindSectionProps {
 	items: CertificateRow[];
 	/** Resumo do evento inteiro: a carga oficial e o que cada documento cobre. */
 	summary: WorkloadSummary;
+	/** Rótulo do tipo: só quando ele distingue seções entre si. */
+	showTitle: boolean;
 	downloading: string | null;
 	onDownload: (certificateId: string) => void;
 }
@@ -169,6 +171,7 @@ function KindSection({
 	kind,
 	items,
 	summary,
+	showTitle,
 	downloading,
 	onDownload,
 }: KindSectionProps) {
@@ -184,17 +187,21 @@ function KindSection({
 
 	return (
 		<section className="flex flex-col gap-2">
-			<div className="flex flex-wrap items-baseline justify-between gap-2">
-				<h3 className="text-sm font-semibold">
-					{KIND_LABELS[kind] ?? kind}
-				</h3>
-				{onlyActivities ? (
-					<p className="text-muted-foreground text-sm">
-						Carga total certificada:{" "}
-						{formatWorkloadMinutes(group?.officialMinutes ?? 0)}
-					</p>
-				) : null}
-			</div>
+			{showTitle || onlyActivities ? (
+				<div className="flex flex-wrap items-baseline justify-between gap-2">
+					{showTitle ? (
+						<h3 className="text-sm font-semibold">
+							{KIND_LABELS[kind] ?? kind}
+						</h3>
+					) : null}
+					{onlyActivities ? (
+						<p className="text-muted-foreground text-sm">
+							Carga total certificada:{" "}
+							{formatWorkloadMinutes(group?.officialMinutes ?? 0)}
+						</p>
+					) : null}
+				</div>
+			) : null}
 
 			<div className="divide-y overflow-hidden rounded-lg border">
 				{ordered.map((certificate) => (
@@ -401,6 +408,12 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 												kind={kind}
 												items={items}
 												summary={group.summary}
+												// Quem só participou não precisa saber
+												// que o tipo é "participação".
+												showTitle={
+													group.kinds.size > 1 ||
+													kind !== "participant"
+												}
 												downloading={downloading}
 												onDownload={downloadPdf}
 											/>
