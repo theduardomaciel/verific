@@ -639,8 +639,8 @@ The dashboard nav (`apps/web/app/dashboard/layout.tsx`) gets a “Certificados�
 - `/certificados` — dedicated page (outside `/account`, which is for organizers), listing
   certificates across events, grouped by event, event-wide first, per-activity nested. Download
   links and verification links.
-- Notification email links to `/certificados?evento=<projectId>`, which filters the list to that
-  event. The parameter also accepts the event URL slug.
+- Notification email links to `/certificados/<eventUrl>`, which resolves the event on the server
+  (slug → id) and opens it with the issuance tab. `/certificados` alone lists every event.
 
 ### 5.3 Public
 
