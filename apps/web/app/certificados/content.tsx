@@ -1,8 +1,6 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import type { CSSProperties } from "react";
 
 import { Award, FileBadge } from "lucide-react";
 
@@ -20,19 +18,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { IssueCertificateCard } from "@/components/certificates/issue-certificate-card";
 import { RequestReviewCard } from "@/components/certificates/request-review-card";
 
-import { isProjectId } from "@/lib/project-filter";
 import { trpc } from "@/lib/trpc/react";
 
 import { MyCertificatesSkeleton } from "./skeleton";
 
-import type { EventBranding } from "./branding";
-
 interface Props {
 	/** Filtro opcional vindo de `?evento=`: project id ou URL do evento. */
 	eventFilter?: string;
-	/** Evento do filtro: nome, logo e tema. Resolvida no servidor. */
-	branding?: EventBranding | null;
 }
+
+const PROJECT_ID_PATTERN =
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const KIND_LABELS: Record<string, string> = {
 	participant: "Participação",
@@ -47,7 +43,7 @@ interface KindGroup {
 	items: CertificateRow[];
 }
 
-export function MyCertificatesContent({ eventFilter, branding }: Props) {
+export function MyCertificatesContent({ eventFilter }: Props) {
 	const certificates = trpc.getMyCertificates.useQuery(undefined, {
 		refetchOnWindowFocus: false,
 	});
@@ -55,7 +51,9 @@ export function MyCertificatesContent({ eventFilter, branding }: Props) {
 	// `?evento=` aceita o id do evento ou a URL dele. Só o id serve para
 	// procurar o que ainda pode ser emitido: o convite leva o id.
 	const emitProjectId =
-		eventFilter && isProjectId(eventFilter) ? eventFilter : null;
+		eventFilter && PROJECT_ID_PATTERN.test(eventFilter)
+			? eventFilter
+			: null;
 	// Mesma query dos cartões de emissão — o React Query reaproveita o
 	// resultado. Serve ao título: traz o nome do evento mesmo sem documento
 	// emitido, quando nenhum certificado tem o nome para dar.
@@ -135,61 +133,29 @@ export function MyCertificatesContent({ eventFilter, branding }: Props) {
 	const hasNoCertificates = certificates.data.length === 0;
 	const hasNoMatches = !hasNoCertificates && visibleCertificates.length === 0;
 	// Com o filtro por evento o título é o nome dele; sem filtro a página é a
-	// lista de tudo, agrupada por evento. A marca vem do servidor quando o
-	// evento existe; a oferta e o próprio certificado cobrem o resto.
-	const eventName =
-		branding?.name ??
-		(eventFilter
-			? (offer.data?.event.name ??
-				visibleCertificates[0]?.project.name ??
-				null)
-			: null);
+	// lista de tudo, agrupada por evento.
+	const eventName = eventFilter
+		? (offer.data?.event.name ??
+			visibleCertificates[0]?.project.name ??
+			null)
+		: null;
 
 	return (
-		<main
-			className="container-p py-container-v flex flex-col gap-6"
-			style={branding?.cssVars as CSSProperties | undefined}
-		>
+		<main className="container-p py-container-v flex flex-col gap-6">
 			<Tabs
 				defaultValue={emitProjectId ? "emit" : "certificates"}
 				className="gap-6"
 			>
 				<div className="flex flex-wrap items-center justify-between gap-4">
-					<div className="flex items-center gap-4">
-						{branding?.logo ? (
-							<>
-								<Image
-									src={branding.logo.url}
-									width={branding.logo.width}
-									height={branding.logo.height}
-									alt=""
-									className={
-										branding.darkLogo
-											? "h-10 w-auto max-w-40 object-contain dark:hidden"
-											: "h-10 w-auto max-w-40 object-contain"
-									}
-								/>
-								{branding.darkLogo ? (
-									<Image
-										src={branding.darkLogo.url}
-										width={branding.darkLogo.width}
-										height={branding.darkLogo.height}
-										alt=""
-										className="hidden h-10 w-auto max-w-40 object-contain dark:block"
-									/>
-								) : null}
-							</>
-						) : null}
-						<div>
-							<h1 className="text-2xl font-semibold">
-								{eventName ?? "Meus certificados"}
-							</h1>
-							<p className="text-muted-foreground text-sm">
-								{eventName
-									? "Emita ou baixe seus certificados deste evento"
-									: "Certificados emitidos para você, agrupados por evento"}
-							</p>
-						</div>
+					<div>
+						<h1 className="text-2xl font-semibold">
+							{eventName ?? "Meus certificados"}
+						</h1>
+						<p className="text-muted-foreground text-sm">
+							{eventName
+								? "Emita ou baixe seus certificados deste evento"
+								: "Certificados emitidos para você, agrupados por evento"}
+						</p>
 					</div>
 					{emitProjectId ? (
 						<TabsList className="w-full sm:w-fit">
