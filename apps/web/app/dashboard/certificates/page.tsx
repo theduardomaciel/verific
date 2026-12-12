@@ -984,7 +984,11 @@ export default function CertificatesPage() {
 												}
 											/>
 											<span>
-												Para emitir, por favor confirme. Note que, após a emissão do total, o participante não poderá mais emitir certificados de atividades individuais.
+												Para emitir, por favor confirme.
+												Note que, após a emissão do
+												total, o participante não poderá
+												emitir certificados de
+												atividades individuais.
 											</span>
 										</label>
 									) : null}
