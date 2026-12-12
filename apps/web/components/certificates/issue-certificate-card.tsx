@@ -268,7 +268,7 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 
 				{options.length === 0 ? (
 					<p className="text-muted-foreground text-sm">
-						Nada para emitir neste evento ainda.
+						Nenhum documento disponível para você neste evento.
 					</p>
 				) : (
 					<RadioGroup

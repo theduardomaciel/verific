@@ -66,6 +66,13 @@ export async function issueMyCertificate(
 				"Este evento não permite que o participante emita o próprio certificado.",
 		});
 	}
+	if (!settings.holderScopes[input.scope]) {
+		throw new TRPCError({
+			code: "FORBIDDEN",
+			message:
+				"Este evento não deixa o participante emitir este documento.",
+		});
+	}
 	assertCertificateArchiveGate(projectRow);
 
 	const preview = await buildCertificateCandidates({
