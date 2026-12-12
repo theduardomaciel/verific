@@ -98,8 +98,12 @@ export function ThemeEditor({
 			await revalidateProjectTheme(projectUrl);
 			void utils.getProject.invalidate();
 			toast.success("Tema aplicado! As páginas já foram atualizadas.");
-		} catch {
-			toast.error("Erro ao salvar tema.");
+		} catch (error) {
+			// Mesmo motivo do formulário de marca: a mensagem do servidor diz
+			// o que fazer (desarquivar), o genérico não.
+			toast.error(
+				error instanceof Error ? error.message : "Erro ao salvar tema.",
+			);
 		}
 	}
 
