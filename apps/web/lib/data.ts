@@ -70,29 +70,6 @@ export async function getProject(projectUrl: string) {
 	}
 }
 
-/**
- * Mesma leitura de `getProject`, pela chave primária. Serve a quem chega com
- * o id em mãos — o convite de certificados leva o id, não a URL.
- */
-export async function getProjectById(projectId: string) {
-	"use cache";
-	cacheTag(projectCacheTag(projectId));
-
-	try {
-		const result = await publicClient.getProject({ id: projectId });
-		cacheLife("static");
-		logCacheMiss("getProjectById", projectId);
-		return result;
-	} catch (error) {
-		if (!isNotFoundError(error)) throw error;
-
-		// Projeto inexistente ou removido: vida curta, como no slug.
-		cacheLife({ stale: 300, revalidate: 14400, expire: 28800 });
-		logCacheMiss("getProjectById:null", projectId);
-		return null;
-	}
-}
-
 /** `TRPCError` com `code: "NOT_FOUND"`, sem depender do runtime do tRPC. */
 function isNotFoundError(error: unknown): boolean {
 	return (
