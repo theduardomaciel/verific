@@ -358,29 +358,47 @@ function resolveStylesAtNode(
 }
 
 /**
- * Elemento do trecho que começa numa posição da seleção.
+ * Trecho que a seleção cobre de verdade.
  *
- * O navegador ancora uma seleção que começa num limite de linha (logo depois de
- * um `<br>`, por exemplo) no elemento pai, com um deslocamento entre filhos, e
- * não no nó de texto. Ler os estilos desse pai devolveria o peso do bloco: era
- * por isso que a toolbar mostrava o peso padrão do parágrafo num trecho em
- * negrito. A posição vale pelo primeiro conteúdo que ela alcança.
+ * A âncora da seleção não diz onde o texto selecionado começa: o navegador pode
+ * ancorar no fim do nó anterior (o Firefox faz isso no duplo clique) ou num
+ * limite de linha, onde não há nenhum caractere selecionado. Ler a âncora
+ * devolvia o peso do bloco num trecho em negrito; o que vale é o primeiro
+ * caractere que a seleção pega.
  */
-function runElementAt(
+function runElementAt(range: Range, editor: HTMLElement): HTMLElement | null {
+	const walker = editor.ownerDocument.createTreeWalker(
+		editor,
+		NodeFilter.SHOW_TEXT,
+	);
+	while (walker.nextNode()) {
+		const node = walker.currentNode as Text;
+		if (!range.intersectsNode(node)) continue;
+		const length = (node.textContent ?? "").length;
+		const from = node === range.startContainer ? range.startOffset : 0;
+		const to = node === range.endContainer ? range.endOffset : length;
+		if (to > from) return node.parentElement;
+	}
+	return null;
+}
+
+/**
+ * Elemento do trecho numa posição sem texto selecionado (caret solto, ou
+ * seleção que começa e termina em limites).
+ *
+ * O navegador ancora no elemento pai com um deslocamento entre filhos; ler os
+ * estilos desse pai devolveria o peso do bloco. A posição vale pelo conteúdo
+ * anterior, que é o que continuaria a ser digitado.
+ */
+function runElementAtPosition(
 	container: Node,
 	offset: number,
-	collapsed: boolean,
 ): HTMLElement | null {
 	if (!(container instanceof HTMLElement)) {
 		return container.parentElement ?? null;
 	}
 	const children = Array.from(container.childNodes);
-	// Com o caret solto, o trecho em que se vai digitar é o de trás; com
-	// seleção, é o primeiro que ela cobre.
-	const candidates = collapsed
-		? [children[offset - 1], children[offset]]
-		: [children[offset], children[offset - 1]];
-	for (const candidate of candidates) {
+	for (const candidate of [children[offset - 1], children[offset]]) {
 		const element = deepestAt(candidate);
 		if (element) return element;
 	}
@@ -418,7 +436,8 @@ export function readRichTextStyleState(
 	const chips = selectedPlaceholderChips(editor);
 	const target =
 		chips[0] ??
-		runElementAt(range.startContainer, range.startOffset, range.collapsed);
+		runElementAt(range, editor) ??
+		runElementAtPosition(range.startContainer, range.startOffset);
 	if (!target || !editor.contains(target)) return EMPTY_RICH_TEXT_STYLE;
 	const styles = resolveStylesAtNode(editor, target);
 	return {
@@ -1105,7 +1124,13 @@ export function RichTextEditor({
 				onDoubleClick={(event) => {
 					if (readOnly) return;
 					const chip = chipFromNode(event.target as Node);
-					if (!chip) return;
+					if (!chip) {
+						// A seleção da palavra pode ser consolidada depois do
+						// `mouseup`; sem esta releitura a toolbar ficava com o
+						// estado do caret anterior.
+						window.setTimeout(syncStyleState, 0);
+						return;
+					}
 					event.preventDefault();
 					event.stopPropagation();
 					selectPlaceholderChip(chip);
