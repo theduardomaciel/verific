@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import {
 	Archive,
@@ -65,6 +66,12 @@ export function CertificateGuideDialog({
 	trigger?: React.ReactNode;
 	archived?: boolean;
 }) {
+	// O guia aparece em três telas; o rodapé não oferece o caminho de casa
+	// para quem já está nela.
+	const pathname = usePathname();
+	const atCertificates = pathname === "/dashboard/certificates";
+	const atPreferences = pathname === "/dashboard/settings/preferences";
+
 	return (
 		<Dialog>
 			<DialogTrigger asChild>
@@ -143,7 +150,7 @@ export function CertificateGuideDialog({
 					<DialogClose asChild>
 						<Button variant="ghost">Fechar</Button>
 					</DialogClose>
-					{archived === false ? (
+					{archived === false && !atPreferences ? (
 						<Button asChild variant="outline">
 							<Link href="/dashboard/settings/preferences">
 								<Archive className="mr-2 h-4 w-4" />
@@ -151,12 +158,14 @@ export function CertificateGuideDialog({
 							</Link>
 						</Button>
 					) : null}
-					<Button asChild>
-						<Link href="/dashboard/certificates">
-							Ir para certificados
-							<ArrowRight className="ml-2 h-4 w-4" />
-						</Link>
-					</Button>
+					{atCertificates ? null : (
+						<Button asChild>
+							<Link href="/dashboard/certificates">
+								Ir para certificados
+								<ArrowRight className="ml-2 h-4 w-4" />
+							</Link>
+						</Button>
+					)}
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
