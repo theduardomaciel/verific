@@ -233,16 +233,8 @@ export default function CertificatesPage() {
 	// Emissão sob demanda: a organização não emite, ela convida. Enquanto a
 	// configuração carrega, o fluxo de emissão continua sendo o padrão.
 	const onDemand = settings.data?.settings.issuance.mode === "on_demand";
-	// "Convite" só existe no modo sob demanda: se a configuração mudar por
-	// fora, a aba escolhida não pode ser uma que não está na tela.
-	const activeTab =
-		tab === null
-			? onDemand
-				? "invite"
-				: "issue"
-			: !onDemand && tab === "invite"
-				? "issue"
-				: tab;
+	// Só o padrão depende do modo: em `on_demand` a página abre no convite.
+	const activeTab = tab ?? (onDemand ? "invite" : "issue");
 	const preview = trpc.getCertificateIssuancePreview.useQuery(
 		{
 			projectId,
@@ -751,9 +743,7 @@ export default function CertificatesPage() {
 			<Tabs value={activeTab} onValueChange={setTab} className="gap-4">
 				<TabsList>
 					<TabsTrigger value="issue">Emissão</TabsTrigger>
-					{onDemand ? (
-						<TabsTrigger value="invite">Convite</TabsTrigger>
-					) : null}
+					<TabsTrigger value="invite">Convite</TabsTrigger>
 					<TabsTrigger value="requests">
 						Solicitações
 						{openRequests.data && openRequests.data.total > 0 ? (
@@ -775,11 +765,12 @@ export default function CertificatesPage() {
 					</TabsTrigger>
 				</TabsList>
 
-				{onDemand ? (
-					<TabsContent value="invite">
-						<SendInvitationsCard projectId={projectId} />
-					</TabsContent>
-				) : null}
+				<TabsContent value="invite">
+					<SendInvitationsCard
+						projectId={projectId}
+						issuanceMode={settings.data?.settings.issuance.mode}
+					/>
+				</TabsContent>
 
 				<TabsContent value="issue" className="flex flex-col gap-4">
 					{issuanceCard}
