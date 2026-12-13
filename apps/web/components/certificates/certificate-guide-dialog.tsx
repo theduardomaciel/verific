@@ -47,13 +47,13 @@ const STEPS = [
 		icon: Award,
 		title: "4. Emita",
 		description:
-			"Em Certificados, revise a carga calculada (com o detalhamento de atividades e participação no evento), ajuste exceções e selecione quem recebe. O snapshot é gravado na emissão.",
+			"Em Certificados, revise a carga calculada (com o detalhamento de atividades e participação no evento), ajuste exceções e selecione quem recebe. Os dados são congelados no momento da emissão.",
 	},
 	{
 		icon: Mail,
 		title: "5. Entregue e valide",
 		description:
-			"Cada pessoa recebe por e-mail o link da página /certificados. A página /validar confirma a autenticidade pelo código ou QR.",
+			"Cada pessoa recebe por e-mail o link da página de certificados, e a página de verificação confirma a autenticidade pelo código ou pelo QR.",
 	},
 ];
 

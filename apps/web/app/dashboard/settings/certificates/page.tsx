@@ -365,7 +365,7 @@ function CertificateSettingsForm({
 
 			<Section
 				title="Assinaturas"
-				description="Quem precisa assinar os certificados, e se a emissão espera por essas assinaturas. A coleta é feita por link pessoal, com confirmação por e-mail."
+				description="Quem precisa assinar os certificados e se a emissão aguarda essas assinaturas. A coleta é feita por link pessoal, com confirmação por e-mail."
 				sealed={sealed}
 			>
 				<Field
@@ -409,11 +409,11 @@ function CertificateSettingsForm({
 
 			<Section
 				title="Registro de assinaturas no PDF"
-				description="Uma segunda página no PDF do certificado, listando quem assinou, quando e como. Fica desligada a exposição de dados pessoais: o arquivo é encaminhado, e a trilha completa continua na página de verificação."
+				description="Uma segunda página no certificado, com quem assinou, quando e por qual método, pensada para quem recebe o arquivo. Os dados pessoais do signatário só constam se você marcar abaixo."
 			>
 				<Field
 					label="Anexar o registro ao certificado"
-					hint="Desligue para emitir só a página do certificado, mesmo com assinatura coletada."
+					hint="Desligue para emitir o certificado em uma página, mesmo com assinaturas coletadas."
 				>
 					<label className="flex items-center gap-2 text-sm">
 						<input
@@ -466,10 +466,10 @@ function CertificateSettingsForm({
 						))}
 					</div>
 					<p className="text-muted-foreground text-xs">
-						Nome, cargo, método e instantes entram sempre: são o que
-						a assinatura atesta. Marcar e-mail, CPF ou IP faz esse
-						dado viajar dentro do PDF — inclusive quando o titular
-						encaminha o arquivo.
+						Nome, cargo, método e datas constam sempre: são o que a
+						assinatura atesta. E-mail, CPF e IP passam a constar no
+						arquivo se marcados, e o PDF pode ser encaminhado a
+						terceiros.
 					</p>
 				</div>
 			</Section>

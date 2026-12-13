@@ -240,10 +240,10 @@ function InviteSummary({ data }: { data: ViewData }) {
 			<Alert>
 				<AlertTitle>Este link é pessoal e intransferível</AlertTitle>
 				<AlertDescription>
-					Ele vale só para o endereço acima. Para assinar, você vai
-					confirmar um código enviado para essa mesma caixa de e-mail
-					— por isso reencaminhar a mensagem não permite que outra
-					pessoa assine em seu nome.
+					Ele vale apenas para o endereço acima. Para assinar, você
+					confirmará um código enviado a essa mesma caixa de e-mail;
+					por isso, encaminhar a mensagem não permite que outra pessoa
+					assine em seu nome.
 				</AlertDescription>
 			</Alert>
 		</div>
@@ -354,7 +354,8 @@ function OtpForm({ token }: { token: string; emailMasked: string }) {
 				{verify.isPending ? "Conferindo…" : "Confirmar código"}
 			</Button>
 			<p className="text-muted-foreground text-xs">
-				O código vale por poucos minutos. Se expirar, peça outro.
+				O código é válido por poucos minutos. Se expirar, solicite
+				outro.
 			</p>
 		</form>
 	);
@@ -412,7 +413,7 @@ function CaptureStep({ token, data }: { token: string; data: ViewData }) {
 		setUploadDataUrl(null);
 		if (!file) return;
 		if (!/^image\/(png|jpeg)$/.test(file.type)) {
-			setError("Envie um PNG ou JPEG com o traço da assinatura.");
+			setError("Envie uma imagem PNG ou JPEG com a sua assinatura.");
 			return;
 		}
 		if (file.size > 4 * 1024 * 1024) {
@@ -480,10 +481,10 @@ function CaptureStep({ token, data }: { token: string; data: ViewData }) {
 				<label htmlFor={consentId} className="text-sm leading-relaxed">
 					Declaro que sou <strong>{data.signerName}</strong> e que
 					assino voluntariamente os certificados de{" "}
-					<strong>{data.eventName}</strong>. Entendo que esta é uma
-					assinatura eletrônica: ficam registrados a data e a hora, o
-					endereço IP e o navegador usados, além do código de
-					confirmação enviado por e-mail.
+					<strong>{data.eventName}</strong>. Tenho ciência de que se
+					trata de assinatura eletrônica e de que ficam registrados a
+					data, a hora, o endereço IP e o navegador utilizados, além
+					do código de confirmação enviado por e-mail.
 				</label>
 			</div>
 
@@ -536,9 +537,9 @@ function ContinueOnPhone({
 					Prefere assinar no celular?
 				</h2>
 				<p className="text-muted-foreground text-sm">
-					Aponte a câmera do celular para o código. Você continua
-					precisando do código enviado por e-mail: o QR só transfere a
-					sessão, não o direito de assinar.
+					Aponte a câmera do celular para o código. A confirmação
+					continua sendo feita no celular, com o código enviado por
+					e-mail: o QR code apenas leva o convite para lá.
 				</p>
 			</div>
 			{handoff ? (

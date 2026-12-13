@@ -69,11 +69,11 @@ export function SignatureForm({ projectId, onCreated }: SignatureFormProps) {
 
 	async function handleSave() {
 		if (!name.trim() || !file) {
-			toast.error("Informe o nome e selecione um PNG.");
+			toast.error("Informe o nome e selecione uma imagem.");
 			return;
 		}
 		if (file.type && file.type !== "image/png") {
-			setError("Envie um PNG com fundo transparente.");
+			setError("Envie uma imagem PNG com fundo transparente.");
 			return;
 		}
 		setError(null);
@@ -89,7 +89,7 @@ export function SignatureForm({ projectId, onCreated }: SignatureFormProps) {
 				}).finally(() => setPreparing(false));
 				if (!compressed) {
 					setError(
-						`Não foi possível reduzir o PNG para ${formatBytes(budget)}. Envie um arquivo menor.`,
+						`Não foi possível reduzir a imagem para ${formatBytes(budget)}. Envie um arquivo menor.`,
 					);
 					return;
 				}
@@ -130,7 +130,7 @@ export function SignatureForm({ projectId, onCreated }: SignatureFormProps) {
 			if (!result.url) {
 				setError(
 					result.tooLarge
-						? `O armazenamento recusou o PNG por tamanho (${formatBytes(blob.size)}). Reduza e tente novamente.`
+						? `O envio excedeu o limite de tamanho (${formatBytes(blob.size)}). Reduza o arquivo e tente novamente.`
 						: result.error,
 				);
 				return;
@@ -144,7 +144,7 @@ export function SignatureForm({ projectId, onCreated }: SignatureFormProps) {
 			await utils.listSignatures.invalidate();
 			toast.success(
 				optimizedFrom
-					? `Assinatura salva (${formatBytes(optimizedFrom)} → ${formatBytes(blob.size)}).`
+					? "Assinatura salva. A imagem foi otimizada antes do envio."
 					: "Assinatura salva na biblioteca.",
 			);
 			setName("");
@@ -207,8 +207,8 @@ export function SignatureForm({ projectId, onCreated }: SignatureFormProps) {
 				value={current}
 				accept={uploadAccept("signature-artwork")}
 				description={describeUpload("signature-artwork")}
-				note="Fundo transparente; ela entra como imagem no modelo."
-				emptyTitle="Envie o PNG da assinatura"
+				note="Use uma imagem com fundo transparente."
+				emptyTitle="Envie a imagem da assinatura"
 				disabled={busy}
 				busy={busy}
 				busyLabel={
@@ -223,7 +223,7 @@ export function SignatureForm({ projectId, onCreated }: SignatureFormProps) {
 				warning={warning}
 				variant="large"
 				aspectClassName="aspect-[3/1] max-h-40 bg-white"
-				replaceLabel="Trocar PNG"
+				replaceLabel="Trocar imagem"
 				removeLabel="Remover"
 				onFiles={(files) => {
 					const next = files[0] ?? null;
@@ -231,13 +231,13 @@ export function SignatureForm({ projectId, onCreated }: SignatureFormProps) {
 					if (next && maxBytes && next.size > maxBytes * 5) {
 						setWarning(null);
 						setError(
-							`PNG com ${formatBytes(next.size)} — muito acima do limite de ${formatBytes(maxBytes)}. Reduza antes de enviar.`,
+							`Imagem com ${formatBytes(next.size)} — acima do limite de ${formatBytes(maxBytes)}. Reduza antes de enviar.`,
 						);
 						return;
 					}
 					setWarning(
 						next && budget && next.size > budget
-							? `PNG com ${formatBytes(next.size)} — será otimizado para até ${formatBytes(maxBytes ?? budget)} ao salvar.`
+							? `Imagem com ${formatBytes(next.size)} — será otimizada para até ${formatBytes(maxBytes ?? budget)} ao salvar.`
 							: null,
 					);
 					selectFile(next);

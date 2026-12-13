@@ -126,7 +126,9 @@ describe("SigningContent", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Gerar QR code" }));
 
-		expect(await screen.findByText("Sessão transferida")).toBeVisible();
+		expect(
+			await screen.findByText("Convite transferido para o celular"),
+		).toBeVisible();
 		expect(
 			screen.queryByRole("button", { name: "Receber código por e-mail" }),
 		).toBeNull();

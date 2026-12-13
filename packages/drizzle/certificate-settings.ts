@@ -384,16 +384,16 @@ export const CERTIFICATE_ISSUANCE_MODE_LABELS = {
 /** Rótulos da política de assinatura do certificado. */
 export const CERTIFICATE_SIGNATURE_POLICY_LABELS = {
 	none: "Sem coleta de assinatura",
-	collect: "Coletar assinaturas, sem travar a emissão",
+	collect: "Coletar assinaturas, sem bloquear a emissão",
 	required: "Exigir todas as assinaturas para emitir",
 } as const;
 
 export const CERTIFICATE_SIGNATURE_POLICY_HINTS = {
-	none: "A biblioteca de assinaturas continua aceitando um PNG enviado pelo painel.",
+	none: "A biblioteca de assinaturas aceita imagens enviadas pelo painel.",
 	collect:
-		"Os convites são enviados normalmente, e a emissão não espera por eles. O certificado sai sem o bloco de assinatura enquanto ela não chega.",
+		"Os convites são enviados, e a emissão não aguarda por eles. O certificado sai sem o bloco de assinatura até que ela seja registrada.",
 	required:
-		"Emitir fica bloqueado até que todos os convites vivos estejam assinados. É o que impede publicar um certificado que promete assinaturas que ainda não existem.",
+		"A emissão fica bloqueada até que todos os convites pendentes sejam assinados. É o que impede publicar um certificado com assinaturas que ainda não existem.",
 } as const;
 
 /** Rótulos do card de configuração. */

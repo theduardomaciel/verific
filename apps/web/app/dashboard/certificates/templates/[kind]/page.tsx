@@ -1677,7 +1677,7 @@ function ElementPanel({
 						</Select>
 						<p className="text-muted-foreground text-xs">
 							{element.type === "signature"
-								? "Arte escura? Inverta e a assinatura preta vira traço claro. A imagem da biblioteca não muda: o mesmo PNG serve nos dois modelos."
+								? "Em arte escura, use “Inverter” para o traço ficar claro. A imagem da biblioteca não é alterada: a mesma serve em qualquer modelo."
 								: "Use “Inverter” para logos brancos sobre arte escura, ou imagens pretas sobre arte clara."}
 						</p>
 					</div>
@@ -1748,9 +1748,9 @@ function ElementPanel({
 							</label>
 						</div>
 						<p className="text-muted-foreground text-xs">
-							Desmarcar tudo deixa só a imagem, para quando a arte
-							já é o visual. A legenda ocupa 42% da altura do
-							bloco: sem ela, a assinatura usa o espaço inteiro.
+							Desmarcar tudo deixa apenas a imagem, para quando a
+							arte já basta. A legenda ocupa 42% da altura do
+							bloco; sem ela, a assinatura usa o espaço inteiro.
 						</p>
 					</div>
 				) : null}

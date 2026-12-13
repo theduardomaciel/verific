@@ -86,9 +86,7 @@ export function SignatureRequestsCard({ projectId }: { projectId: string }) {
 		});
 		const url = `${window.location.origin}/assinar/${result.token}`;
 		await navigator.clipboard.writeText(url);
-		toast.success(
-			"Link copiado. Vale o mesmo aviso: é pessoal e não se transfere.",
-		);
+		toast.success("Link copiado. Ele é pessoal e intransferível.");
 	}
 
 	const rows = list.data ?? [];
@@ -99,9 +97,9 @@ export function SignatureRequestsCard({ projectId }: { projectId: string }) {
 				<div>
 					<CardTitle>Assinaturas por link</CardTitle>
 					<p className="text-muted-foreground text-sm">
-						Convide quem precisa assinar os certificados. A pessoa
-						assina pelo próprio aparelho, com confirmação por
-						e-mail.
+						Convide quem precisa assinar os certificados. A
+						assinatura é feita no aparelho do signatário, com
+						confirmação por e-mail.
 					</p>
 				</div>
 				<Button type="button" onClick={() => setDialogOpen(true)}>

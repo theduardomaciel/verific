@@ -212,7 +212,7 @@ async function ValidateResultLoader({
 						<Alert className="border-warning/30 bg-warning/5 [&>svg]:text-warning">
 							<AlertTriangle />
 							<AlertTitle className="font-bold">
-								Não some as cargas horárias
+								Cargas que se sobrepõem
 							</AlertTitle>
 							<AlertDescription className="block">
 								Este documento comprova{" "}
@@ -259,7 +259,8 @@ async function ValidateResultLoader({
 								{formatWorkloadMinutes(
 									result.workload.officialMinutes,
 								)}
-								. Não some este documento ao total do evento.
+								. Este documento não deve ser somado ao total do
+								evento.
 							</AlertDescription>
 						</Alert>
 					) : null}
