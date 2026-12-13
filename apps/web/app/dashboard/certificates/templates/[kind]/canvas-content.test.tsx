@@ -181,3 +181,43 @@ describe("prévia do bloco de assinatura", () => {
 		expect(container.querySelector("image")).not.toBeNull();
 	});
 });
+
+describe("encaixe da arte", () => {
+	const aspect = (container: HTMLElement) =>
+		container.querySelector("image")?.getAttribute("preserveAspectRatio");
+
+	it("nasce inteira, sem deformar a proporção", () => {
+		expect(aspect(draw(remote))).toBe("xMidYMid meet");
+	});
+
+	it("preenche a caixa recortando o excedente", () => {
+		expect(aspect(draw(remote, { fit: "cover" }))).toBe("xMidYMid slice");
+	});
+
+	it("deforma só quando a organização escolhe", () => {
+		expect(aspect(draw(remote, { fit: "stretch" }))).toBe("none");
+	});
+
+	it("vale também para imagens", () => {
+		const { container } = render(
+			<svg>
+				<CanvasContent
+					elements={[
+						certificateTemplateElementSchema.parse({
+							id: "logo",
+							type: "image",
+							x: 0.1,
+							y: 0.1,
+							w: 0.2,
+							h: 0.1,
+							imageUrl: "https://storage.example/logo.png",
+						}),
+					]}
+					measure={measure}
+					unit={0.001}
+				/>
+			</svg>,
+		);
+		expect(aspect(container)).toBe("xMidYMid meet");
+	});
+});

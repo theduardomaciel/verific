@@ -122,6 +122,18 @@ export const certificateSnapshotSchema = z.object({
 
 export type CertificateSnapshot = z.infer<typeof certificateSnapshotSchema>;
 
+/**
+ * Como a arte (`image` e `signature`) ocupa a caixa do elemento.
+ *
+ * `contain` encaixa a arte inteira, sem corte nem distorção, e pode deixar
+ * espaço sobrando na caixa; `cover` amplia até cobrir a caixa e corta o
+ * excedente; `stretch` usa a caixa como molde e aceita a distorção. O canvas e
+ * o PDF usam a mesma regra, então o que o editor mostra é o que sai no arquivo.
+ */
+export const certificateArtFitSchema = z.enum(["contain", "cover", "stretch"]);
+
+export type CertificateArtFit = z.infer<typeof certificateArtFitSchema>;
+
 export const certificateTemplateElementSchema = z.object({
 	id: z.string().min(1),
 	type: z.enum([
@@ -183,6 +195,13 @@ export const certificateTemplateElementSchema = z.object({
 	 * num escuro.
 	 */
 	tone: z.enum(["normal", "invert"]).default("normal"),
+	/**
+	 * Encaixe da arte na caixa. `contain` é o padrão porque uma assinatura ou um
+	 * logo esticado lê como descuido: a proporção original vem antes de
+	 * preencher o bloco, e quem quiser o bloco preenchido escolhe `cover` ou
+	 * `stretch` no painel.
+	 */
+	fit: certificateArtFitSchema.default("contain"),
 	/**
 	 * Bloco de assinatura (`type: "signature"`).
 	 *

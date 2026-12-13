@@ -40,6 +40,7 @@ const base: CertificateTemplateElement = {
 	content: "",
 	qrCorner: "bottom-right",
 	tone: "normal",
+	fit: "contain",
 	showSignerName: true,
 	showSignerTitle: true,
 	showSignerTimestamp: true,

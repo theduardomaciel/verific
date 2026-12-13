@@ -24,6 +24,7 @@ import { alignRects, type AlignAxis } from "@verific/document-editor";
 import {
 	DEFAULT_VERIFICATION_MESSAGE,
 	parseCertificateTemplateLayout,
+	type CertificateArtFit,
 	type CertificateTemplateElement,
 	type CertificateTemplateLayout,
 } from "@verific/drizzle/certificate-template";
@@ -519,6 +520,7 @@ function TemplateForm({
 			showSignerTimestamp: false,
 			showSignerEvidence: false,
 			tone: "normal",
+			fit: "contain",
 		};
 		if (type === "verification") {
 			base.x = 0.7;
@@ -586,6 +588,7 @@ function TemplateForm({
 				showSignerTitle: false,
 				showSignerTimestamp: false,
 				tone: "normal",
+				fit: "contain",
 				showSignerEvidence: false,
 			});
 		});
@@ -1665,6 +1668,36 @@ function ElementPanel({
 							}
 						/>
 					</label>
+				) : null}
+				{element.type === "image" || element.type === "signature" ? (
+					<div className="flex flex-col gap-2 text-sm">
+						<span className="flex items-center gap-1">
+							<Label>Ajuste da arte</Label>
+							<InfoTip text="Caber inteira mantém a proporção e pode deixar espaço na caixa. Preencher amplia até cobrir a caixa e corta o excedente. Esticar deforma a arte para acompanhar a caixa." />
+						</span>
+						<Select
+							disabled={element.locked}
+							value={element.fit ?? "contain"}
+							onValueChange={(value) =>
+								onChange({ fit: value as CertificateArtFit })
+							}
+						>
+							<SelectTrigger>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="contain">
+									Caber inteira
+								</SelectItem>
+								<SelectItem value="cover">
+									Preencher a caixa
+								</SelectItem>
+								<SelectItem value="stretch">
+									Esticar até as bordas
+								</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
 				) : null}
 				{element.type === "image" || element.type === "signature" ? (
 					<div className="flex flex-col gap-2 text-sm">
