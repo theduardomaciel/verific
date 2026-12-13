@@ -10,6 +10,22 @@
  * organizador veria negrito ligado num trecho que imprime outro peso.
  */
 
+/**
+ * Range da seleção viva, se ela estiver dentro do editor.
+ *
+ * Os editores guardam um range para quando o foco sai (clique no painel), mas
+ * ele envelhece: seleção feita pelo teclado não passa por `mouseup`, e aplicar
+ * peso num range velho muda o seletor sem mudar o texto. A seleção viva é a
+ * fonte da verdade; o guardado é só a rede de segurança.
+ */
+export function liveRangeIn(editor: HTMLElement | null): Range | null {
+	const selection = window.getSelection();
+	if (!editor || !selection || selection.rangeCount === 0) return null;
+	const range = selection.getRangeAt(0);
+	if (!editor.contains(range.commonAncestorContainer)) return null;
+	return range;
+}
+
 /** Degrau de ênfase do bloco — a mesma conta do `resolveRunWeight` para `**`. */
 export function emphasisFor(baseWeight: number): number {
 	return Math.max(700, Math.min(900, baseWeight + 300));

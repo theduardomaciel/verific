@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -177,7 +177,6 @@ describe("ênfase e peso pelo mesmo caminho", () => {
 		editor.focus();
 		selectRange(editor, 0, 3);
 		await act(async () => {
-			fireEvent.mouseUp(editor);
 			document.dispatchEvent(new Event("selectionchange"));
 		});
 		const button = screen.getByRole("button", { name: "Negrito (Ctrl+B)" });
@@ -222,7 +221,6 @@ describe("ênfase e peso pelo mesmo caminho", () => {
 		selection?.removeAllRanges();
 		selection?.addRange(range);
 		await act(async () => {
-			fireEvent.mouseUp(editor);
 			document.dispatchEvent(new Event("selectionchange"));
 		});
 		await act(async () => {

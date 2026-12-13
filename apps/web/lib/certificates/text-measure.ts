@@ -8,6 +8,7 @@ import {
 	CERTIFICATE_FALLBACK_ASCENT,
 	CERTIFICATE_FALLBACK_DESCENT,
 	collectTextWeights,
+	resolveRunWeight,
 } from "@verific/api/certificates/text-layout";
 import { resolveFontWeight } from "@verific/document-editor";
 import { getFont as getCatalogFont } from "@verific/fonts/catalog";
@@ -310,9 +311,10 @@ export async function loadCertificateMeasure(
 /**
  * Pesos necessários para um conjunto de elementos de texto.
  *
- * Com o texto em mãos, só lista as faces que ele usa de fato (inclusive as dos
- * trechos com `{600}`); sem ele, mantém o par do bloco — o peso base e o degrau
- * de ênfase do `**`.
+ * Lista as faces que o texto usa (inclusive as dos trechos com `{600}`) e
+ * SEMPRE o degrau de ênfase do bloco: o editor aplica negrito antes de o texto
+ * salvo conter `**`, e sem essa face registrada o trecho muda no seletor e não
+ * muda no desenho — o navegador cai na face mais próxima.
  */
 export function fontRequirementsForWeights(
 	entries: readonly { family: string; weight: number; text?: string }[],
@@ -320,9 +322,11 @@ export function fontRequirementsForWeights(
 	const set = new Map<string, FontRequirement>();
 	for (const entry of entries) {
 		const family = entry.family?.trim() || "Poppins";
-		const weights = entry.text
-			? collectTextWeights(entry.text, entry.weight)
-			: [entry.weight, Math.max(700, Math.min(900, entry.weight + 300))];
+		const weights = new Set([
+			...(entry.text ? collectTextWeights(entry.text, entry.weight) : []),
+			entry.weight,
+			resolveRunWeight({ bold: true }, entry.weight),
+		]);
 		for (const weight of weights) {
 			const face = resolveCatalogWeight(family, weight);
 			set.set(keyOf(family, face), { family, weight: face });

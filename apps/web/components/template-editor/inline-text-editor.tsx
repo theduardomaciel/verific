@@ -7,7 +7,7 @@ import { Bold, Check, Italic, Strikethrough, Underline } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 import { editorStyleButtonClass } from "./editor-style-button";
-import { applyWeightToRange, emphasisFor } from "./editor-weight";
+import { applyWeightToRange, emphasisFor, liveRangeIn } from "./editor-weight";
 import {
 	chipFromNode,
 	createPlaceholderChip,
@@ -423,11 +423,10 @@ export function InlineTextEditor({
 		const editor = editorRef.current;
 		if (!editor) return;
 		editor.focus();
-		if (!restoreRange()) focusEditorEnd();
-		const selection = window.getSelection();
-		if (!selection || selection.rangeCount === 0) return;
-		const range = selection.getRangeAt(0);
-		if (range.collapsed) return;
+		const range =
+			liveRangeIn(editor) ??
+			(restoreRange() ? null : (focusEditorEnd(), liveRangeIn(editor)));
+		if (!range || range.collapsed) return;
 		const state = readRichTextStyleState(editor, fontWeight);
 		const weight = state.weight ?? fontWeight;
 		const emphasis = emphasisFor(fontWeight);
