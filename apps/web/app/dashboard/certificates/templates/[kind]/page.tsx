@@ -298,6 +298,7 @@ function TemplateForm({
 				name: row.name,
 				title: row.title,
 				remote: row.origin === "remote",
+				imageUrl: row.previewUrl,
 			});
 		}
 		return map;

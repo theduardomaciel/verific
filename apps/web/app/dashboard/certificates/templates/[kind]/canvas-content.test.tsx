@@ -58,24 +58,38 @@ function draw(
 	return container;
 }
 
+const signedUrl = "https://storage.example/assinatura.png?sig=abc";
+
 const remote = new Map([
 	[
 		signatureId,
-		{ name: "Ana Souza", title: "Coordenação geral", remote: true },
+		{
+			name: "Ana Souza",
+			title: "Coordenação geral",
+			remote: true,
+			imageUrl: signedUrl,
+		},
 	],
 ]);
 
 const organizer = new Map([
 	[
 		signatureId,
-		{ name: "Ana Souza", title: "Coordenação geral", remote: false },
+		{
+			name: "Ana Souza",
+			title: "Coordenação geral",
+			remote: false,
+			imageUrl: signedUrl,
+		},
 	],
 ]);
 
 describe("prévia do bloco de assinatura", () => {
-	it("não busca a arte: o bloco é texto, sem imagem", () => {
+	it("desenha a arte resolvida no servidor", () => {
 		const container = draw(remote);
-		expect(container.querySelector("image")).toBeNull();
+		expect(container.querySelector("image")?.getAttribute("href")).toBe(
+			signedUrl,
+		);
 		expect(container.textContent ?? "").toContain("Ana Souza");
 	});
 
@@ -94,10 +108,10 @@ describe("prévia do bloco de assinatura", () => {
 		expect(text).not.toContain("Token por e-mail");
 	});
 
-	it("mostra o espaço reservado quando o bloco ainda não tem assinatura", () => {
-		const text =
-			draw(new Map(), { signatureId: undefined }).textContent ?? "";
-		expect(text).toContain("Nome do signatário");
+	it("sem arte resolvida, a legenda preenche a caixa sozinha", () => {
+		const container = draw(new Map(), { signatureId: undefined });
+		expect(container.querySelector("image")).toBeNull();
+		expect(container.textContent ?? "").toContain("Nome do signatário");
 	});
 
 	it("respeita os interruptores de legenda do painel", () => {
@@ -112,21 +126,33 @@ describe("prévia do bloco de assinatura", () => {
 		expect(text).not.toContain("Coordenação geral");
 	});
 
-	it("usa a caixa inteira, sem reservar faixa para a imagem", () => {
-		const comLegenda = draw(remote).querySelector("text");
-		expect(comLegenda?.getAttribute("y")).toBe("0");
+	it("divide o bloco como o PDF: imagem em cima, legenda nos 42% de baixo", () => {
+		const container = draw(remote);
+		const comLegenda = Number(
+			container.querySelector("image")?.getAttribute("height"),
+		);
+		const semLegenda = Number(
+			draw(remote, {
+				showSignerName: false,
+				showSignerTitle: false,
+				showSignerTimestamp: false,
+				showSignerEvidence: false,
+			})
+				.querySelector("image")
+				?.getAttribute("height"),
+		);
+		expect(comLegenda / semLegenda).toBeCloseTo(0.58, 2);
 	});
 
-	it("sem legenda, marca onde a assinatura entra em vez de sumir", () => {
+	it("sem legenda, a arte ocupa o bloco inteiro", () => {
 		const container = draw(remote, {
 			showSignerName: false,
 			showSignerTitle: false,
 			showSignerTimestamp: false,
 			showSignerEvidence: false,
 		});
-		expect(container.textContent ?? "").toContain("Assinatura");
+		expect(container.querySelector("image")).not.toBeNull();
 		expect(container.textContent ?? "").not.toContain("Ana Souza");
-		expect(container.querySelector("rect")).not.toBeNull();
 	});
 
 	it("nasce com a legenda desligada", () => {
@@ -151,7 +177,7 @@ describe("prévia do bloco de assinatura", () => {
 			</svg>,
 		);
 		const text = container.textContent ?? "";
-		expect(text).toContain("Assinatura");
 		expect(text).not.toContain("Ana Souza");
+		expect(container.querySelector("image")).not.toBeNull();
 	});
 });
