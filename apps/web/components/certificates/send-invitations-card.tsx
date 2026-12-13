@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { Loader2, Mail } from "lucide-react";
@@ -73,11 +74,24 @@ function CountsList({ counts }: { counts: Counts }) {
 	);
 }
 
-export function SendInvitationsCard({ projectId }: { projectId: string }) {
+export function SendInvitationsCard({
+	projectId,
+	issuanceMode,
+}: {
+	projectId: string;
+	/** `undefined` enquanto a configuração do evento carrega. */
+	issuanceMode?: "organizer" | "on_demand";
+}) {
 	const utils = trpc.useUtils();
 	const preview = trpc.getCertificateInvitationPreview.useQuery(
 		{ projectId },
-		{ refetchOnWindowFocus: false, retry: false },
+		{
+			refetchOnWindowFocus: false,
+			retry: false,
+			// Fora do modo sob demanda a rodada não existe; pedir só renderia
+			// o erro de pré-condição no lugar da explicação.
+			enabled: issuanceMode === "on_demand",
+		},
 	);
 	const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -102,6 +116,36 @@ export function SendInvitationsCard({ projectId }: { projectId: string }) {
 		},
 	});
 
+	if (issuanceMode === undefined) {
+		return <Skeleton className="h-40 w-full" />;
+	}
+	// A aba é permanente; fora do modo sob demanda ela explica o motivo em vez
+	// de mostrar um erro de pré-condição da API.
+	if (issuanceMode !== "on_demand") {
+		return (
+			<Card>
+				<CardHeader>
+					<CardTitle className="flex items-center gap-2">
+						<Mail className="h-4 w-4" />
+						Convidar participantes
+					</CardTitle>
+					<CardDescription>
+						O envio de convites está disponível apenas para eventos
+						que emitem sob demanda. Para eventos que emitem por
+						rodada, a emissão é feita pela organização. Configure
+						quem emite na página de configurações do evento.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<Button asChild size="sm" variant="outline">
+						<Link href="/dashboard/settings/certificates">
+							Definir quem emite
+						</Link>
+					</Button>
+				</CardContent>
+			</Card>
+		);
+	}
 	if (preview.isPending) {
 		return <Skeleton className="h-40 w-full" />;
 	}
@@ -125,11 +169,10 @@ export function SendInvitationsCard({ projectId }: { projectId: string }) {
 					Convidar participantes
 				</CardTitle>
 				<CardDescription>
-					Neste evento, participantes podem emitir os próprios
-					certificados. O convite avisa aqueles que já podem emitir e
-					os direciona para a página de emissão. O envio respeita a
-					cota diária de e-mails do evento, portanto, o que passar do
-					limite fica na fila.
+					O convite avisa aqueles que já podem emitir e os direciona
+					para a página de emissão. O envio respeita a cota diária de
+					e-mails do evento, portanto, o que passar do limite fica na
+					fila.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
