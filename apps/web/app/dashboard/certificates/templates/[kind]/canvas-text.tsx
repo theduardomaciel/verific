@@ -32,7 +32,7 @@ const SAMPLE_VALUES: Record<string, string> = {
 	issue_date: "01 de novembro de 2026",
 	date_range: "dos dias 26 a 30 de outubro de 2026",
 	activity_title: "Mesa Redonda “A Cena”",
-	activity_type: "Mesa Redonda",
+	activity_type: "mesa redonda",
 	activity_date: "no dia 26 de outubro de 2026",
 	role: "integrante",
 	role_label: "integrante",
