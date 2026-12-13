@@ -140,4 +140,38 @@ describe("peso por trecho num navegador", () => {
 		await userEvent.keyboard("{Control>}b{/Control}");
 		expect(changes.at(-1)).toBe("**{{participant_name}}** Souza");
 	});
+
+	it("a toolbar acompanha a seleção ancorada no elemento", async () => {
+		const editor = await mount("Ana **Souza** Lima", {
+			baseWeight: 300,
+			weights: [300, 700],
+		});
+		const bold = editor.querySelector("b")!;
+		const parent = bold.parentElement!;
+		const range = document.createRange();
+		// Limite de linha: o navegador ancora no elemento pai, não no texto. Ler
+		// o pai mostrava o peso do bloco no lugar do peso do trecho.
+		range.setStart(
+			parent,
+			Array.prototype.indexOf.call(parent.childNodes, bold),
+		);
+		range.setEnd(bold.firstChild!, 5);
+		window.getSelection()?.removeAllRanges();
+		window.getSelection()?.addRange(range);
+		await expect
+			.poll(() => overlays().picker.textContent)
+			.toContain("700 · Bold");
+		expect(overlays().bold.getAttribute("aria-pressed")).toBe("true");
+	});
+
+	it("o duplo clique que arrasta o espaço seguinte pesa a palavra", async () => {
+		const editor = await mount("{600}Souza{/} Lima", {
+			weights: [400, 600, 700],
+		});
+		await userEvent.dblClick(editor.querySelector("span")!);
+		await userEvent.keyboard("{Control>}b{/Control}");
+		// O espaço fica fora do marcador e o peso novo vale para a palavra
+		// toda, sem o `{600}` de dentro sobrevivendo.
+		expect(changes.at(-1)).toBe("**Souza** Lima");
+	});
 });

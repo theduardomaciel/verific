@@ -199,6 +199,46 @@ describe("peso e negrito no mesmo eixo", () => {
 		root.remove();
 	});
 
+	it("lê o peso do trecho quando a seleção começa num limite do bloco", () => {
+		const root = mount("Ana <b>Souza</b> Lima");
+		const bold = root.querySelector("b")!;
+		const range = document.createRange();
+		// É assim que o navegador ancora uma seleção que começa num limite de
+		// linha (depois de um `<br>`): no elemento pai, com um deslocamento
+		// entre filhos. Ler o pai devolvia o peso do bloco — a toolbar mostrava
+		// o padrão do parágrafo num trecho em negrito.
+		range.setStart(
+			root,
+			Array.prototype.indexOf.call(root.childNodes, bold),
+		);
+		range.setEnd(bold.firstChild!, 5);
+		window.getSelection()?.removeAllRanges();
+		window.getSelection()?.addRange(range);
+		expect(readRichTextStyleState(root, 300)).toMatchObject({
+			bold: true,
+			weight: 700,
+		});
+		window.getSelection()?.removeAllRanges();
+		root.remove();
+	});
+
+	it("lê o peso do trecho anterior com o caret solto num limite do bloco", () => {
+		const root = mount("Ana <b>Souza</b> Lima");
+		const bold = root.querySelector("b")!;
+		const selection = window.getSelection()!;
+		const range = document.createRange();
+		range.setStart(
+			root,
+			Array.prototype.indexOf.call(root.childNodes, bold) + 1,
+		);
+		range.collapse(true);
+		selection.removeAllRanges();
+		selection.addRange(range);
+		expect(readRichTextStyleState(root, 300).weight).toBe(700);
+		selection.removeAllRanges();
+		root.remove();
+	});
+
 	it("aplica o peso no trecho e tira o `b` que estava dentro", () => {
 		const root = mount("a <b>Ana</b> b");
 		const range = document.createRange();
@@ -224,6 +264,29 @@ describe("peso e negrito no mesmo eixo", () => {
 		// Voltar ao peso do bloco não deixa invólucro nenhum.
 		expect(root.querySelectorAll("span")).toHaveLength(0);
 		expect(serializeEditor(root)).toBe("a Ana b");
+		root.remove();
+	});
+
+	it("não pesa só o espaço que o duplo clique arrasta junto", () => {
+		const root = mount("a Ana b");
+		const text = root.firstChild!;
+		const range = document.createRange();
+		// O duplo clique pega a palavra e o espaço seguinte.
+		range.setStart(text, 2);
+		range.setEnd(text, 6);
+		applyWeightToRange(range, 700, 400);
+		expect(serializeEditor(root)).toBe("a **Ana** b");
+		root.remove();
+	});
+
+	it("o peso novo vale para o trecho inteiro, sem herdar o de dentro", () => {
+		const root = mount('a <span style="font-weight: 600">Ana</span> b');
+		const range = document.createRange();
+		range.selectNodeContents(root);
+		applyWeightToRange(range, 700, 400);
+		// Dois pesos na mesma seleção fariam o seletor mostrar o de dentro.
+		expect(root.querySelectorAll("span")).toHaveLength(1);
+		expect(serializeEditor(root)).toBe("**a Ana b**");
 		root.remove();
 	});
 });
