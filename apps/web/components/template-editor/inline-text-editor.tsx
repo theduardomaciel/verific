@@ -101,7 +101,8 @@ export function InlineTextEditor({
 			current.bold === next.bold &&
 			current.italic === next.italic &&
 			current.underline === next.underline &&
-			current.strike === next.strike
+			current.strike === next.strike &&
+			current.weight === next.weight
 				? current
 				: next,
 		);
