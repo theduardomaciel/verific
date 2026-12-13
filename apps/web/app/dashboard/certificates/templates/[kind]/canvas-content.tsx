@@ -2,7 +2,10 @@
 
 import { memo, useMemo, type ReactNode } from "react";
 
-import type { CertificateTemplateElement } from "@verific/drizzle/certificate-template";
+import type {
+	CertificateArtFit,
+	CertificateTemplateElement,
+} from "@verific/drizzle/certificate-template";
 
 import {
 	CERT_ASPECT as ASPECT,
@@ -144,6 +147,19 @@ export const CanvasGrid = memo(function CanvasGrid({
 	return <g>{lines}</g>;
 });
 
+/**
+ * Encaixe da arte, na linguagem do SVG.
+ *
+ * `meet` encaixa a arte inteira e `slice` cobre a caixa recortando o excedente —
+ * as duas mantêm a proporção. É a mesma regra que o PDF aplica em `fitArtRect`,
+ * então a prévia e o arquivo não divergem.
+ */
+const ART_PRESERVE_ASPECT: Record<CertificateArtFit, string> = {
+	contain: "xMidYMid meet",
+	cover: "xMidYMid slice",
+	stretch: "none",
+};
+
 /** Conteúdo dos elementos: nunca intercepta ponteiro. */
 export const CanvasContent = memo(function CanvasContent({
 	elements,
@@ -249,7 +265,9 @@ function elementContent(
 				y={box.y}
 				width={box.w}
 				height={box.h}
-				preserveAspectRatio="none"
+				preserveAspectRatio={
+					ART_PRESERVE_ASPECT[element.fit ?? "contain"]
+				}
 				// Espelha o `tone` do PDF: o mesmo controle que inverte a arte
 				// no renderer precisa inverter aqui, senão o editor mostra um
 				// contraste que o certificado não tem.
@@ -293,7 +311,9 @@ function elementContent(
 						y={box.y + captionHeight}
 						width={box.w}
 						height={imageHeight}
-						preserveAspectRatio="none"
+						preserveAspectRatio={
+							ART_PRESERVE_ASPECT[element.fit ?? "contain"]
+						}
 						// Mesmo `tone` do PDF: o traço que o renderer inverte
 						// precisa aparecer invertido aqui também.
 						style={

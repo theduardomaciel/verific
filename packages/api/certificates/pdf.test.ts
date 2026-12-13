@@ -6,7 +6,7 @@ import {
 	type CertificateSnapshot,
 } from "@verific/drizzle/certificate-template";
 
-import { resolveCertificatePlaceholders } from "./pdf";
+import { fitArtRect, resolveCertificatePlaceholders } from "./pdf";
 
 const snapshot: CertificateSnapshot = {
 	holderName: "Ana Paula de Souza",
@@ -191,5 +191,39 @@ describe("resolveCertificatePlaceholders", () => {
 				},
 			),
 		).toBe("no reception — Participação no evento — 2 horas");
+	});
+});
+
+describe("fitArtRect", () => {
+	const box = { x: 100, y: 200, width: 200, height: 100 };
+
+	it("contain usa o eixo mais apertado e centraliza", () => {
+		expect(fitArtRect(box, { width: 500, height: 500 }, "contain")).toEqual(
+			{
+				x: 150,
+				y: 200,
+				width: 100,
+				height: 100,
+			},
+		);
+	});
+
+	it("cover amplia até cobrir e deixa o excedente fora da caixa", () => {
+		expect(fitArtRect(box, { width: 500, height: 500 }, "cover")).toEqual({
+			x: 100,
+			y: 150,
+			width: 200,
+			height: 200,
+		});
+	});
+
+	it("stretch devolve a caixa como molde", () => {
+		expect(fitArtRect(box, { width: 500, height: 500 }, "stretch")).toEqual(
+			box,
+		);
+	});
+
+	it("arte sem dimensão não divide por zero", () => {
+		expect(fitArtRect(box, { width: 0, height: 0 }, "cover")).toEqual(box);
 	});
 });

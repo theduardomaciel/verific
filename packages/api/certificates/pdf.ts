@@ -1,4 +1,4 @@
-import { PDF, measureText, rgb } from "@libpdf/core";
+import { PDF, measureText, ops, rgb } from "@libpdf/core";
 import sharp from "sharp";
 
 import {
@@ -12,6 +12,7 @@ import { DEFAULT_CERTIFICATE_ROLE_MAP } from "@verific/drizzle/certificate-setti
 import {
 	DEFAULT_VERIFICATION_MESSAGE,
 	parseCertificateTemplateLayout,
+	type CertificateArtFit,
 	type CertificateSnapshot,
 	type CertificateTemplateLayout,
 } from "@verific/drizzle/certificate-template";
@@ -567,6 +568,36 @@ export async function invertArtBytes(bytes: Uint8Array): Promise<Uint8Array> {
 }
 
 /**
+ * Caixa em que a arte é desenhada dentro do bloco.
+ *
+ * `contain` reduz até caber inteira, `cover` amplia até cobrir (quem desenha
+ * recorta no bloco) e `stretch` devolve o bloco intacto. O encaixe é sempre
+ * centralizado, que é o mesmo que o canvas faz com `preserveAspectRatio`.
+ * Puro e exportado para teste: é a parte que decide a proporção impressa.
+ */
+export function fitArtRect(
+	box: { x: number; y: number; width: number; height: number },
+	natural: { width: number; height: number },
+	fit: CertificateArtFit,
+): { x: number; y: number; width: number; height: number } {
+	if (fit === "stretch" || natural.width <= 0 || natural.height <= 0) {
+		return box;
+	}
+	const scaleX = box.width / natural.width;
+	const scaleY = box.height / natural.height;
+	const scale =
+		fit === "cover" ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY);
+	const width = natural.width * scale;
+	const height = natural.height * scale;
+	return {
+		x: box.x + (box.width - width) / 2,
+		y: box.y + (box.height - height) / 2,
+		width,
+		height,
+	};
+}
+
+/**
  * Baixa e desenha uma imagem numa caixa em pontos (origem no canto inferior
  * esquerdo, o do PDF). Falha em silêncio: imagem é opcional no layout, e um
  * objeto de storage fora do ar não pode impedir a emissão de um certificado.
@@ -576,8 +607,10 @@ async function drawImageAt(
 	page: ReturnType<ReturnType<typeof PDF.create>["addPage"]>,
 	url: string,
 	box: { x: number; y: number; width: number; height: number },
-	options?: { tone?: "normal" | "invert" },
+	options?: { tone?: "normal" | "invert"; fit?: CertificateArtFit },
 ) {
+	const fit = options?.fit ?? "contain";
+	let clipped = false;
 	try {
 		const response = await fetch(url);
 		if (!response.ok) return;
@@ -589,9 +622,23 @@ async function drawImageAt(
 				: type.includes("jpeg") || type.includes("jpg")
 					? pdf.embedJpeg(bytes)
 					: pdf.embedPng(bytes);
-		page.drawImage(image, box);
+		if (fit === "cover") {
+			// A arte passa do bloco de propósito; o recorte é o que a mantém
+			// dentro dele. Mesmo efeito do `preserveAspectRatio="… slice"` no
+			// canvas.
+			page.drawOperators([
+				ops.pushGraphicsState(),
+				ops.rectangle(box.x, box.y, box.width, box.height),
+				ops.clip(),
+				ops.endPath(),
+			]);
+			clipped = true;
+		}
+		page.drawImage(image, fitArtRect(box, image, fit));
 	} catch {
 		// Imagem opcional.
+	} finally {
+		if (clipped) page.drawOperators([ops.popGraphicsState()]);
 	}
 }
 
@@ -1019,7 +1066,7 @@ export async function renderCertificatePdf(input: {
 				page,
 				element.imageUrl,
 				linkRects(pageWidthPt, pageHeightPt, element),
-				{ tone: element.tone },
+				{ tone: element.tone, fit: element.fit },
 			);
 			continue;
 		}
@@ -1060,7 +1107,7 @@ export async function renderCertificatePdf(input: {
 					width: rect.width,
 					height: imageHeight,
 				},
-				{ tone: element.tone },
+				{ tone: element.tone, fit: element.fit },
 			);
 
 			if (caption.length > 0) {
