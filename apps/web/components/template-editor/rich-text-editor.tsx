@@ -20,6 +20,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 
+import { weightLabel } from "@/lib/fonts/weight-labels";
 import { cn } from "@/lib/utils";
 
 import { editorStyleButtonClass } from "./editor-style-button";
@@ -1111,7 +1112,7 @@ export function RichTextEditor({
 						}
 					>
 						<SelectTrigger
-							className="h-8 w-[8.5rem] text-xs"
+							className="h-8 w-[10.5rem] text-xs"
 							aria-label="Peso da fonte"
 							disabled={readOnly}
 						>
@@ -1121,7 +1122,7 @@ export function RichTextEditor({
 							<SelectItem value="bloco">Peso do bloco</SelectItem>
 							{weightOptions.map((weight) => (
 								<SelectItem key={weight} value={String(weight)}>
-									{weight}
+									{weightLabel(weight)}
 								</SelectItem>
 							))}
 						</SelectContent>
