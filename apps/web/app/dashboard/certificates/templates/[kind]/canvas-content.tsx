@@ -187,6 +187,8 @@ export interface CanvasSignaturePreview {
 	name: string;
 	title: string | null;
 	remote: boolean;
+	/** URL assinada da arte, resolvida no servidor a cada leitura. */
+	imageUrl: string | null;
 }
 
 /** Instante de amostra: o real só existe no certificado emitido. */
@@ -274,57 +276,82 @@ function elementContent(
 		const preview = signaturePreviews?.get(element.signatureId ?? "");
 		const caption = signatureCaptionPreview(element, preview);
 		if (!measure) return null;
-		// A arte não entra na prévia: o PNG da biblioteca mora em balde
-		// privado e só existe como URL assinada, que expira — buscá-la aqui
-		// custaria uma requisição por bloco e um link morto no modelo salvo.
-		// Sem legenda, a caixa fica com a marca de onde a assinatura entra.
-		if (!caption) {
-			return (
-				<g clipPath={clip}>
-					<rect
-						x={box.x}
-						y={box.y}
-						width={box.w}
-						height={box.h}
-						fill="none"
-						stroke="#94a3b8"
-						strokeWidth={1.25 * unit}
-						strokeDasharray={`${4 * unit} ${3 * unit}`}
-					/>
-					<ScaledSvgText
-						x={box.x + box.w / 2}
-						y={box.y + box.h / 2}
-						textAnchor="middle"
-						fontSize={0.02}
-						fill="#64748b"
-					>
-						Assinatura
-					</ScaledSvgText>
-				</g>
-			);
-		}
+		const art = preview?.imageUrl ?? null;
+		// Com a arte resolvida, a prévia repete a divisão do PDF: 58% para a
+		// imagem, 42% para a legenda. Sem ela, a caixa fica com o texto
+		// inteiro (bloco recém-inserido, arte indisponível) e a marca de onde
+		// a imagem entra.
+		const captionHeight = art && caption ? box.h * 0.42 : 0;
+		const imageHeight = box.h - captionHeight;
+
 		return (
 			<g clipPath={clip}>
-				<TextBlock
-					element={{
-						...element,
-						fontSizePt: Math.min(element.fontSizePt, 11),
-						minFontSizePt: 5,
-						lineHeight: 1.25,
-						// O PDF reduz a legenda até caber em vez de cortar;
-						// com reticências aqui, a prévia mostra um corte que o
-						// certificado não tem.
-						overflow: "shrink",
-						maxLines: null,
-					}}
-					text={caption}
-					measure={measure}
-					box={box}
-					maxWidthPt={box.w * PAGE_WIDTH_PT}
-					maxHeightPt={box.h * PAGE_WIDTH_PT}
-					anchor="top"
-					pxUnit={unit}
-				/>
+				{art ? (
+					<image
+						href={art}
+						x={box.x}
+						y={box.y + captionHeight}
+						width={box.w}
+						height={imageHeight}
+						preserveAspectRatio="none"
+						// Mesmo `tone` do PDF: o traço que o renderer inverte
+						// precisa aparecer invertido aqui também.
+						style={
+							element.tone === "invert"
+								? { filter: "invert(1)" }
+								: undefined
+						}
+					/>
+				) : caption ? null : (
+					<>
+						<rect
+							x={box.x}
+							y={box.y}
+							width={box.w}
+							height={box.h}
+							fill="none"
+							stroke="#94a3b8"
+							strokeWidth={1.25 * unit}
+							strokeDasharray={`${4 * unit} ${3 * unit}`}
+						/>
+						<ScaledSvgText
+							x={box.x + box.w / 2}
+							y={box.y + box.h / 2}
+							textAnchor="middle"
+							fontSize={0.02}
+							fill="#64748b"
+						>
+							Assinatura
+						</ScaledSvgText>
+					</>
+				)}
+				{caption ? (
+					<TextBlock
+						element={{
+							...element,
+							fontSizePt: Math.min(element.fontSizePt, 11),
+							minFontSizePt: 5,
+							lineHeight: 1.25,
+							// O PDF reduz a legenda até caber em vez de cortar.
+							overflow: "shrink",
+							maxLines: null,
+						}}
+						text={caption}
+						measure={measure}
+						box={{
+							x: box.x,
+							y: box.y + imageHeight,
+							w: box.w,
+							h: art ? captionHeight : box.h,
+						}}
+						maxWidthPt={box.w * PAGE_WIDTH_PT}
+						maxHeightPt={
+							(art ? captionHeight : box.h) * PAGE_WIDTH_PT
+						}
+						anchor={art ? "bottom" : "top"}
+						pxUnit={unit}
+					/>
+				) : null}
 			</g>
 		);
 	}
