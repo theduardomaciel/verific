@@ -155,9 +155,7 @@ function NotifyBadge({
 	state?: { status: string; sentAt: string | null };
 }) {
 	if (!state) {
-		return (
-			<span className="text-muted-foreground text-xs">Não avisado</span>
-		);
+		return <span className="text-sm">Não avisado</span>;
 	}
 	const sent = state.status === "sent";
 	return (
@@ -165,7 +163,7 @@ function NotifyBadge({
 			className={
 				sent
 					? "text-xs text-emerald-600 dark:text-emerald-400"
-					: "text-muted-foreground text-xs"
+					: "text-sm"
 			}
 			title={
 				state.sentAt
@@ -204,7 +202,6 @@ function PreviewTableSkeleton() {
 				<Skeleton className="h-4 w-40" />
 				<Skeleton className="h-4 w-20" />
 				<Skeleton className="h-4 w-24" />
-				<Skeleton className="h-4 w-24" />
 			</div>
 			{Array.from({ length: 5 }).map((_, row) => (
 				<div
@@ -214,7 +211,6 @@ function PreviewTableSkeleton() {
 					<Skeleton className="h-4 w-4" />
 					<Skeleton className="h-4 w-40" />
 					<Skeleton className="h-4 w-20" />
-					<Skeleton className="h-4 w-24" />
 					<Skeleton className="h-4 w-24" />
 				</div>
 			))}
@@ -228,9 +224,9 @@ function IssuedTableSkeleton() {
 			<TableHeader className="bg-muted/50">
 				<TableRow>
 					<TableHead>Nome</TableHead>
-					<TableHead>Tipo</TableHead>
 					<TableHead>Carga</TableHead>
 					<TableHead>Código</TableHead>
+					<TableHead>Aviso</TableHead>
 					<TableHead className="text-right">Ações</TableHead>
 				</TableRow>
 			</TableHeader>
@@ -239,9 +235,6 @@ function IssuedTableSkeleton() {
 					<TableRow key={row}>
 						<TableCell>
 							<Skeleton className="h-5 w-40" />
-						</TableCell>
-						<TableCell>
-							<Skeleton className="h-5 w-24" />
 						</TableCell>
 						<TableCell>
 							<Skeleton className="h-5 w-20" />
@@ -1148,9 +1141,6 @@ export default function CertificatesPage() {
 														Carga
 													</th>
 													<th className="p-3">
-														Função
-													</th>
-													<th className="p-3">
 														Situação
 													</th>
 												</tr>
@@ -1213,6 +1203,19 @@ export default function CertificatesPage() {
 																		{
 																			candidate.activityTitle
 																		}
+																	</p>
+																) : null}
+																{/*
+																    Participante e monitor têm função fixa: ela só
+																    varia no palestrante (por categoria) ou quando
+																    alguém corrige a linha.
+																*/}
+																{kind ===
+																	"speaker" ||
+																override.roleLabel ? (
+																	<p className="text-muted-foreground text-xs">
+																		{override.roleLabel ||
+																			candidate.roleLabel}
 																	</p>
 																) : null}
 																<details className="mt-1">
@@ -1464,10 +1467,6 @@ export default function CertificatesPage() {
 																) : null}
 															</td>
 															<td className="p-3">
-																{override.roleLabel ||
-																	candidate.roleLabel}
-															</td>
-															<td className="p-3">
 																{candidate.eligible
 																	? "Elegível"
 																	: (candidate.reason ??
@@ -1479,7 +1478,7 @@ export default function CertificatesPage() {
 												{totalCandidates === 0 ? (
 													<tr>
 														<td
-															colSpan={5}
+															colSpan={4}
 															className="text-muted-foreground p-4 text-center"
 														>
 															Nenhuma pessoa com
@@ -1543,7 +1542,6 @@ export default function CertificatesPage() {
 										<TableHeader className="bg-muted/50">
 											<TableRow>
 												<TableHead>Nome</TableHead>
-												<TableHead>Tipo</TableHead>
 												<TableHead>Carga</TableHead>
 												<TableHead>Código</TableHead>
 												<TableHead>Aviso</TableHead>
@@ -1572,6 +1570,15 @@ export default function CertificatesPage() {
 																	.holderName
 															}
 														</span>
+														{certificate.activity ? (
+															<span className="text-muted-foreground line-clamp-2 max-w-56 text-xs font-normal">
+																{
+																	certificate
+																		.activity
+																		.name
+																}
+															</span>
+														) : null}
 														{certificate.origin ===
 														"self" ? (
 															<span className="text-muted-foreground block text-xs font-normal">
@@ -1579,21 +1586,6 @@ export default function CertificatesPage() {
 																titular
 															</span>
 														) : null}
-													</TableCell>
-													<TableCell className="max-w-64">
-														<span
-															className="line-clamp-3 max-w-64 break-words whitespace-normal"
-															title={`${certificate.kind}${
-																certificate.activity
-																	? ` · ${certificate.activity.name}`
-																	: ""
-															}`}
-														>
-															{certificate.kind}
-															{certificate.activity
-																? ` · ${certificate.activity.name}`
-																: ""}
-														</span>
 													</TableCell>
 													<TableCell>
 														<div className="flex items-center justify-between gap-3">
@@ -1709,7 +1701,7 @@ export default function CertificatesPage() {
 											issuedTotal === 0 ? (
 												<TableRow>
 													<TableCell
-														colSpan={6}
+														colSpan={5}
 														className="text-muted-foreground py-8 text-center"
 													>
 														Nenhum certificado
