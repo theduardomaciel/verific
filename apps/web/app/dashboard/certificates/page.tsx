@@ -105,10 +105,24 @@ type CandidateSort = NonNullable<
 	RouterInputs["getCertificateIssuancePreview"]["sort"]
 >;
 
+/** Situação filtrável de uma linha: o mesmo estado que a coluna exibe. */
+type CandidateEligibility = NonNullable<
+	RouterInputs["getCertificateIssuancePreview"]["eligibility"]
+>;
+
 const CANDIDATE_SORT_LABELS: Record<CandidateSort, string> = {
 	name_asc: "Nome (A–Z)",
 	workload_desc: "Carga horária (maior primeiro)",
 	workload_asc: "Carga horária (menor primeiro)",
+};
+
+const CANDIDATE_ELIGIBILITY_LABELS: Record<CandidateEligibility, string> = {
+	all: "Todas as situações",
+	eligible: "Elegível",
+	no_workload: "Sem carga horária",
+	below_minimum: "Abaixo da carga mínima",
+	already_issued: "Já possui o certificado",
+	overlap_blocked: "Bloqueado por sobreposição",
 };
 
 /**
@@ -253,6 +267,8 @@ export default function CertificatesPage() {
 	const [overrides, setOverrides] = useState<Record<string, RowOverride>>({});
 	const [candidateSort, setCandidateSort] =
 		useState<CandidateSort>("name_asc");
+	const [candidateEligibility, setCandidateEligibility] =
+		useState<CandidateEligibility>("all");
 	const [candidatePage, setCandidatePage] = useState(1);
 	const [issuedPage, setIssuedPage] = useState(1);
 	const [selectingAll, setSelectingAll] = useState(false);
@@ -277,12 +293,18 @@ export default function CertificatesPage() {
 	const [paginationKey, setPaginationKey] = useState({
 		search: debouncedSearch,
 		sort: candidateSort,
+		eligibility: candidateEligibility,
 	});
 	if (
 		paginationKey.search !== debouncedSearch ||
-		paginationKey.sort !== candidateSort
+		paginationKey.sort !== candidateSort ||
+		paginationKey.eligibility !== candidateEligibility
 	) {
-		setPaginationKey({ search: debouncedSearch, sort: candidateSort });
+		setPaginationKey({
+			search: debouncedSearch,
+			sort: candidateSort,
+			eligibility: candidateEligibility,
+		});
 		setCandidatePage(1);
 	}
 	const isSearching = search !== debouncedSearch;
@@ -309,6 +331,7 @@ export default function CertificatesPage() {
 			page: candidatePage,
 			pageSize: CANDIDATES_PAGE_SIZE,
 			sort: candidateSort,
+			eligibility: candidateEligibility,
 		},
 		{
 			// `on_demand` também emite daqui: a organização escolhe pessoas e
@@ -881,17 +904,6 @@ export default function CertificatesPage() {
 			<Tabs value={activeTab} onValueChange={setTab} className="gap-4">
 				<TabsList>
 					<TabsTrigger value="issue">Emissão</TabsTrigger>
-					<TabsTrigger value="notifications">
-						Notificações
-					</TabsTrigger>
-					<TabsTrigger value="requests">
-						Solicitações
-						{openRequests.data && openRequests.data.total > 0 ? (
-							<span className="text-muted-foreground text-xs tabular-nums">
-								({openRequests.data.total})
-							</span>
-						) : null}
-					</TabsTrigger>
 					<TabsTrigger value="issued">
 						Emitidos
 						{issued.data ? (
@@ -903,20 +915,18 @@ export default function CertificatesPage() {
 							<Loader2 className="animate-spin" />
 						) : null}
 					</TabsTrigger>
+					<TabsTrigger value="notifications">
+						Notificações
+					</TabsTrigger>
+					<TabsTrigger value="requests">
+						Solicitações
+						{openRequests.data && openRequests.data.total > 0 ? (
+							<span className="text-muted-foreground text-xs tabular-nums">
+								({openRequests.data.total})
+							</span>
+						) : null}
+					</TabsTrigger>
 				</TabsList>
-
-				<TabsContent
-					value="notifications"
-					className="flex flex-col gap-4"
-				>
-					{onDemand ? (
-						<SendInvitationsCard projectId={projectId} />
-					) : null}
-					<NotifyIssuedCard
-						projectId={projectId}
-						filter={notifyFilter}
-					/>
-				</TabsContent>
 
 				<TabsContent value="issue" className="flex flex-col gap-4">
 					{issuanceCard}
@@ -968,15 +978,38 @@ export default function CertificatesPage() {
 										</SelectContent>
 									</Select>
 								</div>
-								{isSearching ||
-								(preview.isFetching && !preview.isPending) ? (
-									<span className="text-muted-foreground inline-flex items-center gap-1 pb-2 text-xs">
-										<Loader2 className="size-3 animate-spin" />
-										{isSearching
-											? "Filtrando…"
-											: "Atualizando…"}
-									</span>
-								) : null}
+								<div className="flex w-full flex-col gap-1.5 text-sm sm:w-64">
+									<Label htmlFor="certificate-eligibility">
+										Situação
+									</Label>
+									<Select
+										value={candidateEligibility}
+										onValueChange={(value) =>
+											setCandidateEligibility(
+												value as CandidateEligibility,
+											)
+										}
+									>
+										<SelectTrigger
+											id="certificate-eligibility"
+											className="w-full"
+										>
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											{Object.entries(
+												CANDIDATE_ELIGIBILITY_LABELS,
+											).map(([value, label]) => (
+												<SelectItem
+													key={value}
+													value={value}
+												>
+													{label}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</div>
 							</div>
 
 							{scope === "activity" && !activityId ? (
@@ -1056,6 +1089,16 @@ export default function CertificatesPage() {
 												? "Emitindo…"
 												: `Emitir ${selectedEligible}`}
 										</Button>
+										{isSearching ||
+										(preview.isFetching &&
+											!preview.isPending) ? (
+											<span className="text-muted-foreground ml-auto inline-flex items-center gap-1 text-xs">
+												<Loader2 className="size-3 animate-spin" />
+												{isSearching
+													? "Filtrando…"
+													: "Atualizando…"}
+											</span>
+										) : null}
 									</div>
 
 									<div className="overflow-x-auto">
@@ -1404,9 +1447,8 @@ export default function CertificatesPage() {
 															colSpan={6}
 															className="text-muted-foreground p-4 text-center"
 														>
-															Nenhuma pessoa
-															elegível com os
-															filtros atuais.
+															Nenhuma pessoa com
+															os filtros atuais.
 														</td>
 													</tr>
 												) : null}
@@ -1437,10 +1479,6 @@ export default function CertificatesPage() {
 							)}
 						</CardContent>
 					</Card>
-				</TabsContent>
-
-				<TabsContent value="requests">
-					<CertificateRequestsList projectId={projectId} />
 				</TabsContent>
 
 				<TabsContent value="issued" className="flex flex-col gap-4">
@@ -1669,6 +1707,23 @@ export default function CertificatesPage() {
 							)}
 						</CardContent>
 					</Card>
+				</TabsContent>
+
+				<TabsContent
+					value="notifications"
+					className="flex flex-col gap-4"
+				>
+					{onDemand ? (
+						<SendInvitationsCard projectId={projectId} />
+					) : null}
+					<NotifyIssuedCard
+						projectId={projectId}
+						filter={notifyFilter}
+					/>
+				</TabsContent>
+
+				<TabsContent value="requests">
+					<CertificateRequestsList projectId={projectId} />
 				</TabsContent>
 			</Tabs>
 

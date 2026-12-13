@@ -54,6 +54,7 @@ import {
 	normalizeCertificateCode,
 	groupCertificateCode,
 } from "../certificates/codes";
+import { certificateCandidateEligibilityFilterOptions } from "../certificates/eligibility";
 import {
 	exportCertificatesCsv,
 	getCertificateExport,
@@ -525,6 +526,10 @@ export const certificatesRouter = createTRPCRouter({
 				sort: z
 					.enum(certificateCandidateSortOptions)
 					.default("name_asc"),
+				/** Recorte por situação: a tabela pagina no servidor. */
+				eligibility: z
+					.enum(certificateCandidateEligibilityFilterOptions)
+					.default("all"),
 			}),
 		)
 		.query(async ({ input, ctx }) => {
@@ -627,11 +632,12 @@ export const certificatesRouter = createTRPCRouter({
 			};
 
 			const query = input.query?.trim().toLowerCase() ?? "";
-			const matched = query
-				? preview.candidates.filter((candidate) =>
-						matchesCertificateSearch(candidate, query),
-					)
-				: preview.candidates;
+			const matched = preview.candidates.filter(
+				(candidate) =>
+					(input.eligibility === "all" ||
+						candidate.eligibility === input.eligibility) &&
+					(!query || matchesCertificateSearch(candidate, query)),
+			);
 			const eligibleTotal = matched.reduce(
 				(total, candidate) => total + (candidate.eligible ? 1 : 0),
 				0,
