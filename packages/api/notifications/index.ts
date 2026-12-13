@@ -42,6 +42,7 @@ export type {
 export {
 	createBuildContext,
 	DEFERRED_NOTIFICATION_TYPES,
+	certificateAvailableKeyBase,
 	getNotificationDefinition,
 	hashProps,
 	InvalidEntityRefsError,

@@ -48,6 +48,9 @@ const ARCHIVE_FREEZE_ALLOWED_PATHS = new Set([
 	// congelamento fecha a porta que o gate de arquivo exige aberta.
 	"issueMyCertificate",
 	"sendCertificateInvitations",
+	// Avisar quem já tem certificado não altera dados do evento, e a emissão
+	// que ele avisa só acontece depois do arquivamento.
+	"notifyIssuedCertificates",
 	"requestCertificateReview",
 	"resolveCertificateRequest",
 	// Reabrir o selo é o caminho de volta justamente para evento arquivado.

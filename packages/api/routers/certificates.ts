@@ -67,6 +67,11 @@ import {
 	reissueCertificate as reissueCertificateImpl,
 	revokeCertificate as revokeCertificateImpl,
 } from "../certificates/issue";
+import {
+	certificateNotificationTargets,
+	certificateTargetId,
+	loadCertificateNotificationState,
+} from "../certificates/notification-state";
 import { renderCertificatePdf } from "../certificates/pdf";
 import { maskCertificateName } from "../certificates/public";
 import { checkSelfIssueRateLimit } from "../certificates/rate-limit";
@@ -114,6 +119,36 @@ function matchesCertificateSearch(
 		candidate.holderName.toLowerCase().includes(query) ||
 		(candidate.activityTitle ?? "").toLowerCase().includes(query) ||
 		candidate.roleLabel.toLowerCase().includes(query)
+	);
+}
+
+/**
+ * Filtro da aba Emitidos, usado pela listagem e pelos avisos.
+ *
+ * Revogados (inclui os substituídos na reemissão e no certificado geral) não
+ * são mais válidos: não aparecem como emitidos nem recebem aviso.
+ */
+function issuedCertificatesFilter(input: {
+	projectId: string;
+	kind?: z.infer<typeof certificateKindSchema>;
+	scope?: z.infer<typeof certificateIssueScopeSchema>;
+	activityId?: string;
+	query?: string;
+}) {
+	return and(
+		eq(eventCertificate.projectId, input.projectId),
+		isNull(eventCertificate.revokedAt),
+		input.kind ? eq(eventCertificate.kind, input.kind) : undefined,
+		input.scope ? eq(eventCertificate.scope, input.scope) : undefined,
+		input.activityId
+			? eq(eventCertificate.activityId, input.activityId)
+			: undefined,
+		input.query
+			? ilike(
+					sql`${eventCertificate.snapshot}->>'holderName'`,
+					containsPattern(input.query),
+				)
+			: undefined,
 	);
 }
 
@@ -658,6 +693,11 @@ export const certificatesRouter = createTRPCRouter({
 				kind: certificateKindSchema,
 				scope: certificateIssueScopeSchema,
 				activityId: z.uuid().optional().nullable(),
+				/**
+				 * `false` emite sem disparar o aviso por e-mail: a organização
+				 * confere o PDF e avisa depois, pela aba Emitidos.
+				 */
+				notify: z.boolean().default(true),
 				rows: z
 					.array(
 						z.object({
@@ -710,7 +750,11 @@ export const certificatesRouter = createTRPCRouter({
 				projectRow?.certificateSettings,
 			);
 			const userIds = [...new Set(result.issuedUserIds)];
-			if (settings.notifications.sendAvailable && userIds.length > 0) {
+			if (
+				input.notify &&
+				settings.notifications.sendAvailable &&
+				userIds.length > 0
+			) {
 				const recipients = await db.query.user.findMany({
 					where: inArray(user.id, userIds),
 					columns: { id: true, email: true },
@@ -799,26 +843,7 @@ export const certificatesRouter = createTRPCRouter({
 				ctx.session.user.id,
 				"certificates.manage",
 			);
-			const where = and(
-				eq(eventCertificate.projectId, input.projectId),
-				// Revogados (inclui os substituídos na reemissão e no
-				// certificado geral) não são mais válidos: não devem
-				// aparecer como emitidos nem oferecer download.
-				isNull(eventCertificate.revokedAt),
-				input.kind ? eq(eventCertificate.kind, input.kind) : undefined,
-				input.scope
-					? eq(eventCertificate.scope, input.scope)
-					: undefined,
-				input.activityId
-					? eq(eventCertificate.activityId, input.activityId)
-					: undefined,
-				input.query
-					? ilike(
-							sql`${eventCertificate.snapshot}->>'holderName'`,
-							containsPattern(input.query),
-						)
-					: undefined,
-			);
+			const where = issuedCertificatesFilter(input);
 
 			const totalRows = await db
 				.select({ amount: count() })
@@ -839,7 +864,222 @@ export const certificatesRouter = createTRPCRouter({
 				offset: (page - 1) * input.pageSize,
 			});
 
-			return { certificates, total, page, pageCount };
+			// O aviso por e-mail é por pessoa + lote de emissão: a tabela mostra
+			// o estado de cada linha para a organização saber o que já saiu.
+			const state = await loadCertificateNotificationState(
+				input.projectId,
+				certificateNotificationTargets(certificates),
+			);
+
+			return {
+				certificates,
+				total,
+				page,
+				pageCount,
+				notified: Object.fromEntries(
+					[...state].map(([id, row]) => [
+						id,
+						{
+							status: row.status,
+							sentAt: row.sentAt?.toISOString() ?? null,
+						},
+					]),
+				),
+			};
+		}),
+
+	/**
+	 * Quantos avisos de "certificados disponíveis" faltam sair no filtro atual.
+	 *
+	 * Conta pares pessoa + lote sem nenhuma linha na fila — o que a aba Emitidos
+	 * mostra como "não avisado". Quem emitiu sem avisar confere o PDF e manda o
+	 * e-mail depois, sem precisar reemitir.
+	 */
+	countPendingCertificateNotifications: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				kind: certificateKindSchema.optional(),
+				scope: certificateIssueScopeSchema.optional(),
+				activityId: z.uuid().optional(),
+				query: z.string().trim().max(200).optional(),
+			}),
+		)
+		.query(async ({ input, ctx }) => {
+			await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			const rows = await db
+				.select({
+					userId: eventCertificate.userId,
+					issuanceBatchId: eventCertificate.issuanceBatchId,
+				})
+				.from(eventCertificate)
+				.where(issuedCertificatesFilter(input))
+				.groupBy(
+					eventCertificate.userId,
+					eventCertificate.issuanceBatchId,
+				);
+			const targets = certificateNotificationTargets(rows);
+			const state = await loadCertificateNotificationState(
+				input.projectId,
+				targets,
+			);
+			const pending = targets.filter(
+				(target) => !state.has(certificateTargetId(target)),
+			);
+			return { pending: pending.length, total: targets.length };
+		}),
+
+	/**
+	 * Envia o aviso de certificados disponíveis que ficou para depois.
+	 *
+	 * Sem `resend`, quem já tem linha na fila fica de fora: a emissão sem aviso
+	 * e o aviso posterior nunca duplicam e-mail, e a mesma rodada pode ser
+	 * repetida à vontade. Com `resend`, a chave ganha um id novo — é o "avisar
+	 * de novo" de quem perdeu a mensagem, o único caminho que reenvia para quem
+	 * já recebeu.
+	 */
+	notifyIssuedCertificates: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				/** Filtro da aba Emitidos; ignorado quando `targets` vem. */
+				kind: certificateKindSchema.optional(),
+				scope: certificateIssueScopeSchema.optional(),
+				activityId: z.uuid().optional(),
+				query: z.string().trim().max(200).optional(),
+				targets: z
+					.array(
+						z.object({
+							userId: z.uuid(),
+							issuanceBatchId: z.uuid(),
+						}),
+					)
+					.min(1)
+					.max(2000)
+					.optional(),
+				resend: z.boolean().default(false),
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			const row = await requireProjectPermission(
+				input.projectId,
+				ctx.session.user.id,
+				"certificates.manage",
+			);
+			const settings = parseCertificateSettings(row.certificateSettings);
+			if (!settings.notifications.sendAvailable) {
+				throw new TRPCError({
+					code: "PRECONDITION_FAILED",
+					message:
+						"Os avisos de certificados estão desligados neste evento.",
+				});
+			}
+
+			const requested = input.targets
+				? certificateNotificationTargets(input.targets)
+				: null;
+			const issued = await db
+				.select({
+					userId: eventCertificate.userId,
+					issuanceBatchId: eventCertificate.issuanceBatchId,
+				})
+				.from(eventCertificate)
+				.where(
+					requested
+						? and(
+								issuedCertificatesFilter({
+									projectId: input.projectId,
+								}),
+								inArray(eventCertificate.userId, [
+									...new Set(
+										requested.map(
+											(target) => target.userId,
+										),
+									),
+								]),
+							)
+						: issuedCertificatesFilter(input),
+				)
+				.groupBy(
+					eventCertificate.userId,
+					eventCertificate.issuanceBatchId,
+				);
+			const available = certificateNotificationTargets(issued);
+			// Pedido explícito só vale para quem realmente tem certificado
+			// válido neste evento; o resto é ruído do cliente.
+			const allowed = new Set(available.map(certificateTargetId));
+			const targets = requested
+				? requested.filter((target) =>
+						allowed.has(certificateTargetId(target)),
+					)
+				: available;
+
+			const state = input.resend
+				? new Map<string, never>()
+				: await loadCertificateNotificationState(
+						input.projectId,
+						targets,
+					);
+			const sending = targets.filter(
+				(target) => !state.has(certificateTargetId(target)),
+			);
+			const skipped = targets.length - sending.length;
+			if (sending.length === 0) {
+				return { notified: 0, withoutEmail: 0, skipped };
+			}
+
+			const recipients = await db.query.user.findMany({
+				where: inArray(user.id, [
+					...new Set(sending.map((target) => target.userId)),
+				]),
+				columns: { id: true, email: true },
+			});
+			const emails = new Map(
+				recipients.flatMap((recipient) => {
+					const email = recipient.email?.trim();
+					return email ? [[recipient.id, email] as const] : [];
+				}),
+			);
+
+			const resendId = input.resend ? randomUUID() : undefined;
+			let notified = 0;
+			let withoutEmail = 0;
+			for (const target of sending) {
+				const to = emails.get(target.userId);
+				if (!to) {
+					withoutEmail += 1;
+					continue;
+				}
+				await notifyCertificatesAvailable({
+					eventId: input.projectId,
+					userId: target.userId,
+					issuanceBatchId: target.issuanceBatchId,
+					to,
+					resendId,
+				});
+				notified += 1;
+			}
+
+			await db.transaction((tx) =>
+				recordEvent(tx, {
+					projectId: input.projectId,
+					actorUserId: ctx.session.user.id,
+					type: "certificate.notifications_sent",
+					metadata: {
+						notified,
+						withoutEmail,
+						skipped,
+						resend: input.resend,
+						resendId: resendId ?? null,
+					},
+				}),
+			);
+
+			return { notified, withoutEmail, skipped };
 		}),
 
 	startCertificateExport: protectedProcedure
