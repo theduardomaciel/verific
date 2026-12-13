@@ -50,6 +50,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
+import { SignatureArt } from "@/components/certificates/signature-art";
 import { SignatureForm } from "@/components/certificates/signature-form";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
 import { FontFamilyPicker } from "@/components/fonts/font-family-picker";
@@ -1239,11 +1240,10 @@ function TemplateForm({
 										key={signature.id}
 										className="flex items-center gap-2 rounded-md border p-2"
 									>
-										{/* oxlint-disable-next-line next/no-img-element -- assinatura hospedada fora do next/image */}
-										<img
+										<SignatureArt
 											src={signature.previewUrl}
 											alt={signature.name}
-											className="h-10 w-24 bg-white object-contain"
+											className="h-10 w-24"
 										/>
 										<div className="min-w-0 flex-1">
 											<p className="truncate text-sm font-medium">

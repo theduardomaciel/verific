@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
+import { SignatureArt } from "@/components/certificates/signature-art";
 import { SignatureForm } from "@/components/certificates/signature-form";
 import { SignatureRequestsCard } from "@/components/certificates/signature-requests-card";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
@@ -74,11 +75,10 @@ export default function SignaturesPage() {
 							key={signature.id}
 							className="flex items-center gap-3 rounded-md border p-3"
 						>
-							{/* oxlint-disable-next-line next/no-img-element -- assinatura hospedada fora do next/image */}
-							<img
+							<SignatureArt
 								src={signature.imageUrl}
 								alt={signature.name}
-								className="h-12 w-32 bg-white object-contain"
+								className="h-12 w-32"
 							/>
 							<div className="min-w-0 flex-1">
 								<p className="truncate text-sm font-medium">

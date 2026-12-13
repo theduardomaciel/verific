@@ -351,3 +351,22 @@ testar o fluxo inteiro fica em [`signatures-setup.md`](./signatures-setup.md).
   de um código de uso único exigiria guardá-lo em claro.
 - **Relógio.** Carimbo do tempo depende de TSA externa; sem ela, a data que o PDF declara é
   a nossa, e a verificação diz que o selo é `B-B`.
+
+## 18. A arte da assinatura no tema escuro
+
+A assinatura sempre foi traço escuro sobre fundo transparente — é isso que o renderer
+compõe sobre a arte do certificado, sem caixa branca em volta. O tema escuro quebrou a
+premissa em dois lugares, e a correção é a mesma nos dois: **inverter só a exibição**.
+
+- **Pad de coleta** (`/assinar/[token]`): o canvas recebe `dark:invert`. O filtro é de
+  composição, então o PNG continua com a tinta escura. Trocar a cor do traço no
+  `SignaturePad` teria produzido uma assinatura branca — invisível no PDF, que é impresso
+  no branco.
+- **Biblioteca de assinaturas** (página e painel do editor): a chapa branca sob a arte vem
+  do componente `SignatureArt`, que inverte o par no escuro (traço claro sobre chapa
+  escura). O arquivo guardado não muda.
+
+A **prévia do documento** no editor fica de fora, de propósito: ela mostra o que vai ser
+impresso, e inverter por tema de navegador faria o editor mentir sobre o PDF. Para modelo
+de arte escura existe o controle `tone: "invert"` do próprio bloco, que vale igual no
+editor e no arquivo.

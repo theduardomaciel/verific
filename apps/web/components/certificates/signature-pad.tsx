@@ -113,7 +113,11 @@ export function SignaturePadInput({
 					aria-labelledby={labelId}
 					aria-describedby={hintId}
 					role="img"
-					className="h-40 w-full touch-none"
+					// No tema escuro o traço é invertido só na tela: o canvas
+					// continua com tinta escura sobre transparente, que é o PNG
+					// que o certificado compõe sobre a arte. Mexer na cor do
+					// traço aqui produziria uma assinatura invisível no PDF.
+					className="h-40 w-full touch-none dark:invert"
 					style={{ touchAction: "none" }}
 				/>
 				{!hasStroke ? (

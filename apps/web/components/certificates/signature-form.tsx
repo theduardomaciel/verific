@@ -9,6 +9,8 @@ import { FileUpload } from "@/components/ui/file-upload";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+import { SignatureArt } from "@/components/certificates/signature-art";
+
 import { compressImageToBudget } from "@/lib/images/optimization";
 import { trpc } from "@/lib/trpc/react";
 import {
@@ -169,11 +171,10 @@ export function SignatureForm({ projectId, onCreated }: SignatureFormProps) {
 				meta: `PNG · ${formatBytes(file.size)}`,
 				href: previewUrl ?? undefined,
 				preview: previewUrl ? (
-					// oxlint-disable-next-line next/no-img-element -- prévia local (blob:)
-					<img
+					<SignatureArt
 						src={previewUrl}
 						alt="Prévia da assinatura"
-						className="h-full w-full bg-white object-contain p-2"
+						className="h-full w-full p-2"
 					/>
 				) : null,
 			}
@@ -222,7 +223,7 @@ export function SignatureForm({ projectId, onCreated }: SignatureFormProps) {
 				error={error}
 				warning={warning}
 				variant="large"
-				aspectClassName="aspect-[3/1] max-h-40 bg-white"
+				aspectClassName="aspect-[3/1] max-h-40 bg-white dark:bg-white/5"
 				replaceLabel="Trocar imagem"
 				removeLabel="Remover"
 				onFiles={(files) => {
