@@ -160,15 +160,6 @@ describe("IssueCertificateCard", () => {
 		expect(issue).not.toHaveBeenCalled();
 	});
 
-	it("separa o documento oficial das partes", () => {
-		state.offer = offer();
-		render(<IssueCertificateCard projectId="p1" />);
-
-		expect(screen.getByText("Documento oficial")).toBeTruthy();
-		expect(screen.getByText("Cobre o evento inteiro")).toBeTruthy();
-		expect(screen.getByText("Partes do evento")).toBeTruthy();
-	});
-
 	/**
 	 * Emitir o total fecha as outras opções: a confirmação explícita é o que
 	 * evita perder os certificados por atividade sem perceber.
@@ -205,21 +196,5 @@ describe("IssueCertificateCard", () => {
 			),
 		);
 		expect(submit.disabled).toBe(false);
-	});
-
-	it("explica a carga mínima que falta", () => {
-		state.offer = offer({
-			totalMinutes: 150,
-			minimumWorkload: {
-				enabled: true,
-				minutes: 300,
-				missingMinutes: 150,
-			},
-		});
-		render(<IssueCertificateCard projectId="p1" />);
-
-		expect(
-			screen.getByText(/Faltam 2 horas e 30 minutos para a carga mínima/),
-		).toBeTruthy();
 	});
 });

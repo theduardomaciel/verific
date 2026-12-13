@@ -26,14 +26,16 @@ vi.mock("@/lib/trpc/react", () => ({
 	},
 }));
 
-const FUTURE = {
-	startsAt: new Date("2026-11-10T14:00:00-03:00"),
-	endsAt: new Date("2026-11-10T16:00:00-03:00"),
-};
-const OVERLAPPING = {
-	startsAt: new Date("2026-11-10T15:00:00-03:00"),
-	endsAt: new Date("2026-11-10T17:00:00-03:00"),
-};
+// Relativo ao relógio: a máquina compara as sessões com agora, e datas
+// fixas viram "encerrada" assim que o dia passa.
+const SESSION_DAY = Date.now() + 7 * 24 * 60 * 60 * 1000;
+const at = (hour: number, durationHours: number) => ({
+	startsAt: new Date(SESSION_DAY + hour * 60 * 60 * 1000),
+	endsAt: new Date(SESSION_DAY + (hour + durationHours) * 60 * 60 * 1000),
+});
+
+const FUTURE = at(14, 2);
+const OVERLAPPING = at(15, 2);
 
 // Fixture parcial: a máquina lê `id`, `projectId`, flags, `sessions`.
 const activity = {
