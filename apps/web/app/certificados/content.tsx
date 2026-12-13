@@ -225,6 +225,17 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 	const certificates = trpc.getMyCertificates.useQuery(undefined, {
 		refetchOnWindowFocus: false,
 	});
+	// Mesma query do cartão de emissão: aqui ela serve para saber se a aba
+	// "Emitir" tem o que mostrar. Com a organização emitindo, não tem.
+	const offer = trpc.getMyCertificateOffer.useQuery(
+		{ projectId: projectId ?? "" },
+		{
+			enabled: Boolean(projectId),
+			refetchOnWindowFocus: false,
+			retry: false,
+		},
+	);
+	const [tab, setTab] = useState<string | null>(null);
 	// Um download por vez: o PDF é gerado no primeiro acesso e pode demorar.
 	const [downloading, setDownloading] = useState<string | null>(null);
 
@@ -294,15 +305,21 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 		});
 	}
 
+	// Sem resposta (carregando ou falhou) a aba fica: o cartão de emissão tem
+	// o próprio estado de erro, e sumir com a aba por uma falha de rede seria
+	// pior do que mostrar o cartão vazio.
+	const issuanceMode = offer.data?.event.issuanceMode;
+	const canEmit =
+		Boolean(projectId) &&
+		(issuanceMode === undefined || issuanceMode === "on_demand");
+	const activeTab = canEmit ? (tab ?? "emit") : "certificates";
+
 	const hasNoCertificates = certificates.data.length === 0;
 	const hasNoMatches = !hasNoCertificates && visibleCertificates.length === 0;
 
 	return (
 		<main className="container-p py-container-v flex flex-col gap-6">
-			<Tabs
-				defaultValue={projectId ? "emit" : "certificates"}
-				className="gap-6"
-			>
+			<Tabs value={activeTab} onValueChange={setTab} className="gap-6">
 				<div className="flex flex-wrap items-center justify-between gap-4">
 					<div>
 						<h1 className="text-2xl font-semibold">
@@ -310,11 +327,13 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 						</h1>
 						<p className="text-muted-foreground text-sm">
 							{eventName
-								? "Emita ou baixe seus certificados deste evento"
+								? canEmit
+									? "Emita ou baixe seus certificados deste evento"
+									: "Os certificados deste evento aparecem aqui assim que a organização emitir"
 								: "Certificados emitidos para você, agrupados por evento"}
 						</p>
 					</div>
-					{projectId ? (
+					{canEmit ? (
 						<TabsList className="w-full sm:w-fit">
 							<TabsTrigger value="emit">
 								<FileBadge />
@@ -342,7 +361,7 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 					</div>
 				) : null}
 
-				{projectId ? (
+				{projectId && canEmit ? (
 					<TabsContent value="emit" className="flex flex-col gap-6">
 						<IssueCertificateCard projectId={projectId} />
 						<RequestReviewCard projectId={projectId} />
@@ -354,7 +373,7 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 					className="flex flex-col gap-6"
 				>
 					{groups.size === 0 ? (
-						<Card>
+						<Card className="rounded-lg">
 							<CardContent className="text-muted-foreground flex flex-col gap-3 px-6 text-sm">
 								{hasNoMatches ? (
 									<>
@@ -424,6 +443,11 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 							</Card>
 						))
 					)}
+					{/* Sem a aba de emissão, o pedido de revisão vive aqui, abaixo
+					    da lista: ele não depende de quem emite o documento. */}
+					{projectId && !canEmit && groups.size === 0 ? (
+						<RequestReviewCard projectId={projectId} />
+					) : null}
 				</TabsContent>
 			</Tabs>
 		</main>
