@@ -97,9 +97,11 @@ export function InlineTextEditor({
 	const emphasisWeight = emphasisFor(fontWeight);
 	const canEmphasize = emphasisWeight > fontWeight;
 	const effectiveWeight = activeStyles.weight ?? fontWeight;
+	// Só o degrau de ênfase conta como negrito: um `{600}` é "mais pesado que
+	// o bloco", mas não é o botão de negrito — se fosse, o botão nasceria ativo
+	// e o clique seguinte não teria o que desligar.
 	const emphasized =
-		effectiveWeight > fontWeight ||
-		(activeStyles.bold && effectiveWeight >= emphasisWeight);
+		effectiveWeight === emphasisWeight && emphasisWeight > fontWeight;
 
 	const syncStyleState = useCallback(() => {
 		const editor = editorRef.current;
@@ -430,10 +432,15 @@ export function InlineTextEditor({
 		const state = readRichTextStyleState(editor, fontWeight);
 		const weight = state.weight ?? fontWeight;
 		const emphasis = emphasisFor(fontWeight);
-		const isEmphasized = weight > fontWeight || state.bold;
-		if (!isEmphasized && emphasis <= fontWeight) return;
+		const canEmphasize = emphasis > fontWeight;
+		const isEmphasized = weight === emphasis && canEmphasize;
+		if (!isEmphasized && !canEmphasize) return;
 		try {
-			applyWeightToRange(range, isEmphasized ? fontWeight : emphasis);
+			applyWeightToRange(
+				range,
+				isEmphasized ? fontWeight : emphasis,
+				fontWeight,
+			);
 		} catch {
 			return;
 		}

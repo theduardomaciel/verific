@@ -205,7 +205,7 @@ describe("peso e negrito no mesmo eixo", () => {
 		const bold = root.querySelector("b")!;
 		range.setStartBefore(bold);
 		range.setEndAfter(bold);
-		applyWeightToRange(range, 600);
+		applyWeightToRange(range, 600, 400);
 		expect(root.querySelector("b")).toBeNull();
 		expect(root.querySelector("span")?.style.fontWeight).toBe("600");
 		expect(serializeEditor(root)).toBe("a {600}Ana{/} b");
@@ -218,10 +218,11 @@ describe("peso e negrito no mesmo eixo", () => {
 		const first = document.createRange();
 		first.setStart(text, 2);
 		first.setEnd(text, 5);
-		applyWeightToRange(first, 600);
+		applyWeightToRange(first, 600, 400);
 		const second = window.getSelection()!.getRangeAt(0);
-		applyWeightToRange(second, 400);
-		expect(root.querySelectorAll("span")).toHaveLength(1);
+		applyWeightToRange(second, 400, 400);
+		// Voltar ao peso do bloco não deixa invólucro nenhum.
+		expect(root.querySelectorAll("span")).toHaveLength(0);
 		expect(serializeEditor(root)).toBe("a Ana b");
 		root.remove();
 	});
