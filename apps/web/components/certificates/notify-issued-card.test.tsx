@@ -37,13 +37,23 @@ describe("NotifyIssuedCard", () => {
 		expect(text).toContain("10 pessoas");
 	});
 
-	it("envia a rodada com o filtro da aba", () => {
+	/**
+	 * O e-mail sai para o titular e não volta atrás: a rodada só acontece
+	 * depois da confirmação, com o número de pessoas na frente de quem
+	 * confirma.
+	 */
+	it("só envia a rodada depois de confirmar", () => {
 		state.pending = 3;
 		state.total = 10;
 		notify.mockClear();
 		render(<NotifyIssuedCard projectId="p1" filter={{ scope: "event" }} />);
 
 		fireEvent.click(screen.getByRole("button", { name: "Avisar 3" }));
+
+		expect(screen.getByText("Enviar avisos")).toBeTruthy();
+		expect(notify).not.toHaveBeenCalled();
+
+		fireEvent.click(screen.getByRole("button", { name: "Enviar agora" }));
 
 		// Os alvos são resolvidos no servidor a partir do filtro: repetir a
 		// rodada não duplica e-mail.

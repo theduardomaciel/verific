@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { Loader2, Mail } from "lucide-react";
 import { toast } from "sonner";
 
@@ -11,6 +13,14 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
 
 import { pluralize } from "@/lib/i18n";
 import { trpc } from "@/lib/trpc/react";
@@ -20,11 +30,12 @@ import { trpc } from "@/lib/trpc/react";
  *
  * Emitir sem avisar é uma escolha: a organização confere o PDF e só então manda
  * o e-mail. Este cartão fecha o ciclo — mostra quantas pessoas ainda não foram
- * avisadas no filtro atual e envia em uma rodada.
+ * avisadas no documento selecionado e envia em uma rodada, depois da
+ * confirmação.
  *
  * O envio é idempotente por pessoa + lote de emissão, então repetir a rodada não
  * duplica e-mail: quem já recebeu fica de fora. Reenviar para quem já foi
- * avisado é o "avisar de novo" de cada linha da tabela, que usa uma chave nova.
+ * avisado é o "avisar de novo" de cada linha da tabela.
  */
 export function NotifyIssuedCard({
 	projectId,
@@ -35,10 +46,10 @@ export function NotifyIssuedCard({
 		kind?: "participant" | "monitor" | "speaker";
 		scope?: "event" | "activity" | "reception";
 		activityId?: string;
-		query?: string;
 	};
 }) {
 	const utils = trpc.useUtils();
+	const [confirmOpen, setConfirmOpen] = useState(false);
 	const pending = trpc.countPendingCertificateNotifications.useQuery(
 		{ projectId, ...filter },
 		{ refetchOnWindowFocus: false, placeholderData: (data) => data },
@@ -46,6 +57,7 @@ export function NotifyIssuedCard({
 
 	const notify = trpc.notifyIssuedCertificates.useMutation({
 		onSuccess: async (result) => {
+			setConfirmOpen(false);
 			await Promise.all([
 				utils.listCertificates.invalidate(),
 				utils.countPendingCertificateNotifications.invalidate(),
@@ -76,8 +88,8 @@ export function NotifyIssuedCard({
 				</CardTitle>
 				<CardDescription>
 					O aviso de certificados disponíveis sai no momento da
-					emissão, a não ser que você o desmarque para conferir antes.
-					O que ficou para depois aparece aqui.
+					emissão, a não ser que ele seja desmarcado para conferir o
+					PDF antes. O que ficou para depois aparece aqui.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-wrap items-end justify-between gap-4">
@@ -103,12 +115,7 @@ export function NotifyIssuedCard({
 				</dl>
 				<Button
 					disabled={counts.pending === 0 || notify.isPending}
-					onClick={() =>
-						notify.mutate({
-							projectId,
-							...filter,
-						})
-					}
+					onClick={() => setConfirmOpen(true)}
 				>
 					{notify.isPending ? (
 						<Loader2 className="animate-spin" />
@@ -118,6 +125,43 @@ export function NotifyIssuedCard({
 						: `Avisar ${counts.pending}`}
 				</Button>
 			</CardContent>
+
+			<Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+				<DialogContent className="sm:max-w-[480px]">
+					<DialogHeader hasCloseButton>
+						<DialogTitle>Enviar avisos</DialogTitle>
+						<DialogDescription>
+							{counts.pending}{" "}
+							{pluralize(counts.pending, "pessoa", "pessoas")} que
+							ainda não foi avisada. Quem já recebeu o aviso deste
+							lote fica de fora: repetir a rodada não duplica
+							e-mail.
+						</DialogDescription>
+					</DialogHeader>
+					<DialogFooter>
+						<Button
+							type="button"
+							variant="outline"
+							disabled={notify.isPending}
+							onClick={() => setConfirmOpen(false)}
+						>
+							Cancelar
+						</Button>
+						<Button
+							type="button"
+							disabled={notify.isPending}
+							onClick={() =>
+								notify.mutate({ projectId, ...filter })
+							}
+						>
+							{notify.isPending ? (
+								<Loader2 className="animate-spin" />
+							) : null}
+							Enviar agora
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 		</Card>
 	);
 }

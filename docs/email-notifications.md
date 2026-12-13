@@ -169,11 +169,14 @@ avisar não tinha caminho — ou avisava junto, ou reemitia depois.
 Agora são dois passos:
 
 - `issueCertificates` aceita `notify: false`. O certificado é emitido e o e-mail
-  fica pendente; o padrão continua avisando na hora.
-- `notifyIssuedCertificates` manda a rodada que faltou, calculada pelo filtro da
-  aba Emitidos (`countPendingCertificateNotifications` mostra o número antes).
-  Sem `resend`, quem já tem linha na fila fica de fora — repetir a rodada nunca
-  duplica e-mail.
+  fica pendente; o padrão continua avisando na hora. A escolha fica na
+  confirmação da emissão, junto do aviso de que emitir o total fecha as outras
+  opções para quem recebe.
+- `notifyIssuedCertificates` manda a rodada que faltou, calculada pelo filtro do
+  documento aberto (`countPendingCertificateNotifications` mostra o número
+  antes). A rodada mora na aba Notificações, ao lado dos convites. Sem `resend`,
+  quem já tem linha na fila fica de fora — repetir a rodada nunca duplica
+  e-mail.
 - `resend: true` reenvia para quem já recebeu. A chave de idempotência ganha o
   sufixo `:{resendId}` (`resendId` é um ref opcional declarado no registro); sem
   ele, o `onConflictDoNothing` engoliria o segundo envio. O conteúdo continua
@@ -183,7 +186,8 @@ O estado aparece por pessoa + lote de emissão na aba Emitidos: sem linha na fil
 é "Não avisado"; `sent` é "Avisado"; `pending`/`sending`, `failed`,
 `blocked_quota` e `skipped` aparecem com o próprio nome, porque cada um pede uma
 decisão diferente (esperar, reenviar à mão, conferir a cota). Falha retentável é
-retentada pela fila; o reenvio manual é para quem perdeu a mensagem.
+retentada pela fila; o reenvio manual é para quem perdeu a mensagem — pelo botão
+da linha ou pelo "avisar de novo", os dois pedem confirmação.
 
 Tudo isso grava `certificate.notifications_sent` no log do evento, com quantos
 saíram, quantos ficaram sem e-mail e se foi reenvio.

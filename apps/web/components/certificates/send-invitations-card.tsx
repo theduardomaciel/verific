@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 
 import { Loader2, Mail } from "lucide-react";
@@ -74,24 +73,11 @@ function CountsList({ counts }: { counts: Counts }) {
 	);
 }
 
-export function SendInvitationsCard({
-	projectId,
-	issuanceMode,
-}: {
-	projectId: string;
-	/** `undefined` enquanto a configuração do evento carrega. */
-	issuanceMode?: "organizer" | "on_demand";
-}) {
+export function SendInvitationsCard({ projectId }: { projectId: string }) {
 	const utils = trpc.useUtils();
 	const preview = trpc.getCertificateInvitationPreview.useQuery(
 		{ projectId },
-		{
-			refetchOnWindowFocus: false,
-			retry: false,
-			// Fora do modo sob demanda a rodada não existe; pedir só renderia
-			// o erro de pré-condição no lugar da explicação.
-			enabled: issuanceMode === "on_demand",
-		},
+		{ refetchOnWindowFocus: false, retry: false },
 	);
 	const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -116,36 +102,6 @@ export function SendInvitationsCard({
 		},
 	});
 
-	if (issuanceMode === undefined) {
-		return <Skeleton className="h-40 w-full" />;
-	}
-	// A aba é permanente; fora do modo sob demanda ela explica o motivo em vez
-	// de mostrar um erro de pré-condição da API.
-	if (issuanceMode !== "on_demand") {
-		return (
-			<Card>
-				<CardHeader>
-					<CardTitle className="flex items-center gap-2">
-						<Mail className="h-4 w-4" />
-						Convidar participantes
-					</CardTitle>
-					<CardDescription>
-						O envio de convites está disponível apenas para eventos
-						que emitem sob demanda. Para eventos que emitem por
-						rodada, a emissão é feita pela organização. Configure
-						quem emite na página de configurações do evento.
-					</CardDescription>
-				</CardHeader>
-				<CardContent>
-					<Button asChild size="sm" variant="outline">
-						<Link href="/dashboard/settings/certificates">
-							Definir quem emite
-						</Link>
-					</Button>
-				</CardContent>
-			</Card>
-		);
-	}
 	if (preview.isPending) {
 		return <Skeleton className="h-40 w-full" />;
 	}
