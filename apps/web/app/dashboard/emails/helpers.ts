@@ -55,9 +55,9 @@ export function reprocessDisabledReason(item: {
 	stuck: boolean;
 }): string {
 	if (item.status === "sent") {
-		return "Já enviada: este e-mail não é reenviado.";
+		return "Já enviada. Este e-mail não é reenviado.";
 	}
-	return "Já está sendo enviada agora: aguarde o resultado.";
+	return "Já está sendo enviada agora. Aguarde o resultado.";
 }
 
 /** Ajuda de uma frase para o status da linha (travada tem a própria). */

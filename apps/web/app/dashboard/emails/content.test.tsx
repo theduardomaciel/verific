@@ -334,7 +334,7 @@ describe("EmailsContent bulk selection", () => {
 		renderInEventTimeZone(<EmailsContent />);
 
 		expect(
-			screen.getByLabelText(/Não selecionável: Já enviada/),
+			screen.getByLabelText(/Não selecionável\. Já enviada/),
 		).toBeDisabled();
 	});
 });

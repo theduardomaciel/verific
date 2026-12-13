@@ -80,11 +80,11 @@ const SCOPE_LABELS = {
 
 /** O que cada escopo cobre; vai no tooltip do rótulo "Escopo". */
 const SCOPE_DESCRIPTIONS = {
-	event: "Um documento por pessoa com tudo o que ela fez: as atividades assistidas mais as horas de participação no evento. É definitivo: emitir o total impede a pessoa de receber depois os documentos por atividade e o de participação no evento, e quem já tem um desses não pode mais emitir o total.",
+	event: "Um documento por pessoa, com as atividades assistidas e as horas de participação no evento. Emitir o total é definitivo e impede a pessoa de receber depois os documentos por atividade e o de participação; quem já tem um desses não pode mais emitir o total.",
 	activity:
 		"Um documento por atividade, com a carga dela. Só entram as atividades liberadas em Configurações → Certificados (e, em monitoria/palestra, quem tem o vínculo).",
 	reception:
-		"Só as horas de presença no evento (credenciamento), sem as atividades. É uma parte do total: não some os dois documentos.",
+		"Só as horas de presença no evento (credenciamento), sem as atividades. É uma parte do total e não deve ser somada a ele.",
 } as const;
 
 type CandidateSort = NonNullable<
@@ -660,7 +660,7 @@ export default function CertificatesPage() {
 				{scopeHiddenFromHolder ? (
 					<p className="text-muted-foreground flex items-start gap-1.5 text-xs">
 						<TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-						Este escopo não aparece para o titular: ele só pode ser
+						Este escopo não aparece para o titular e só pode ser
 						emitido aqui, pela organização.
 					</p>
 				) : null}
@@ -740,9 +740,9 @@ export default function CertificatesPage() {
 					<TriangleAlert />
 					<AlertTitle>Sobreposição liberada neste evento</AlertTitle>
 					<AlertDescription>
-						O total do evento e as partes podem coexistir: a mesma
+						O total do evento e as partes podem coexistir. A mesma
 						pessoa consegue baixar os dois documentos e somar as
-						cargas por conta própria. Só mantenha assim se a
+						cargas por conta própria. Somente mantenha assim se a
 						instituição aceita documentos sobrepostos.
 					</AlertDescription>
 				</Alert>
