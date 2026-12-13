@@ -66,6 +66,7 @@ import { useEditorSelection } from "@/components/template-editor/use-editor-sele
 import { useEditorShortcuts } from "@/components/template-editor/use-editor-shortcuts";
 import { useHistoryDraft } from "@/components/template-editor/use-history-draft";
 
+import { weightLabel } from "@/lib/fonts/weight-labels";
 import { trpc } from "@/lib/trpc/react";
 import { cn } from "@/lib/utils";
 
@@ -86,18 +87,6 @@ const KIND_LABEL: Record<Kind, string> = {
 	participant: "Participação",
 	monitor: "Monitoria",
 	speaker: "Palestra",
-};
-
-const WEIGHT_LABELS: Record<number, string> = {
-	100: "Thin",
-	200: "ExtraLight",
-	300: "Light",
-	400: "Regular",
-	500: "Medium",
-	600: "SemiBold",
-	700: "Bold",
-	800: "ExtraBold",
-	900: "Black",
 };
 
 const FONT_SIZE_SUGGESTIONS = [
@@ -1958,9 +1947,7 @@ function ElementPanel({
 											key={weight}
 											value={String(weight)}
 										>
-											{WEIGHT_LABELS[weight]
-												? `${weight} · ${WEIGHT_LABELS[weight]}`
-												: String(weight)}
+											{weightLabel(weight)}
 										</SelectItem>
 									))}
 								</SelectContent>
