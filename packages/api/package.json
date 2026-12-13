@@ -21,6 +21,7 @@
 		"./signatures/signing-identity": "./signatures/signing-identity.ts",
 		"./certificates/format": "./certificates/format.ts",
 		"./certificates/summary": "./certificates/summary.ts",
+		"./certificates/activity-load": "./certificates/activity-load.ts",
 		"./certificates/breakdown": "./certificates/breakdown.ts",
 		"./certificates/certificate-pdf": "./certificates/certificate-pdf.ts",
 		"./certificates/rate-limit": "./certificates/rate-limit.ts",

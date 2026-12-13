@@ -43,17 +43,24 @@ export const SPEAKER_OPTION = {
  * Os documentos por atividade. Quais atividades entram depende do vínculo da
  * pessoa (monitoria e palestra), por isso os ids chegam de fora — vêm dos
  * candidatos agregados, que já sabem onde cada um está inscrito.
+ *
+ * Na participação vale a mesma regra da emissão: lista vazia = todas, então
+ * os ids vêm de fora também nesse caso.
  */
 export function partOptionSpecs(
 	settings: CertificateSettings,
 	activities: {
+		participantActivityIds?: readonly string[];
 		monitorActivityIds?: readonly string[];
 		speakerActivityIds?: readonly string[];
 	} = {},
 ): CertificateOptionSpec[] {
 	const specs: CertificateOptionSpec[] = [];
-	// Participação por atividade: só as atividades liberadas pelo evento.
-	for (const activityId of settings.perActivityParticipantActivityIds) {
+	const participantIds =
+		settings.perActivityParticipantActivityIds.length > 0
+			? settings.perActivityParticipantActivityIds
+			: (activities.participantActivityIds ?? []);
+	for (const activityId of participantIds) {
 		specs.push({ kind: "participant", scope: "activity", activityId });
 	}
 	if (settings.monitorMode === "per_activity") {

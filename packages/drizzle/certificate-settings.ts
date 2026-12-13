@@ -256,6 +256,13 @@ export const certificateSettingsSchema = z
 			}),
 		speakerMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
 		monitorMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
+		/**
+		 * Atividades que emitem o documento por atividade do participante.
+		 *
+		 * Lista vazia = todas: o evento só materializa a lista quando a
+		 * organização desmarca alguma atividade, e atividades criadas depois
+		 * continuam valendo.
+		 */
 		perActivityParticipantActivityIds: z.array(z.uuid()).default([]),
 		/**
 		 * block (padrão) = a mesma pessoa não pode ter o total e as partes
@@ -357,6 +364,20 @@ export const certificateSettingsSchema = z
 	});
 
 export type CertificateSettings = z.infer<typeof certificateSettingsSchema>;
+
+/**
+ * A atividade está liberada para o documento por atividade do participante.
+ *
+ * Lista vazia significa "todas" (ver o comentário do campo no schema), então
+ * esta é a única regra que decide — tela e emissão precisam concordar.
+ */
+export function allowsPerActivityParticipant(
+	settings: CertificateSettings,
+	activityId: string,
+): boolean {
+	const allowed = settings.perActivityParticipantActivityIds;
+	return allowed.length === 0 || allowed.includes(activityId);
+}
 
 export function parseCertificateSettings(input: unknown): CertificateSettings {
 	const parsed = certificateSettingsSchema.safeParse(input ?? {});

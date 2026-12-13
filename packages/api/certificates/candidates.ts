@@ -1,5 +1,6 @@
 import { db } from "@verific/drizzle";
 import {
+	allowsPerActivityParticipant,
 	parseCertificateSettings,
 	type CertificateSettings,
 } from "@verific/drizzle/certificate-settings";
@@ -26,6 +27,7 @@ import {
 } from "@verific/drizzle/schema";
 import { eventTimeZone } from "@verific/drizzle/time";
 
+import { activityMinutes } from "./activity-load";
 import { excludeMonitorAttendance } from "./attendance";
 import {
 	sortCertificateCandidates,
@@ -148,16 +150,6 @@ type ActivityRow = {
 	workload: number | null;
 	sessions: Array<{ id: string; startsAt: Date; endsAt: Date }>;
 };
-
-function activityMinutes(row: ActivityRow): number {
-	if (row.workload !== null && row.workload > 0) {
-		return Math.round(row.workload * 60);
-	}
-	return row.sessions.reduce((total, session) => {
-		const ms = session.endsAt.getTime() - session.startsAt.getTime();
-		return total + (ms > 0 ? Math.round(ms / 60_000) : 0);
-	}, 0);
-}
 
 function candidateActivity(row: ActivityRow): CandidateActivity {
 	const sessions = [...row.sessions].sort(
@@ -663,10 +655,10 @@ export async function buildCertificateCandidates(
 
 	if (input.kind === "participant") {
 		if (input.scope === "activity") {
+			// Lista vazia = todas as atividades; sem carga não há documento.
 			if (
-				!settings.perActivityParticipantActivityIds.includes(
-					selectedActivity!.id,
-				)
+				!allowsPerActivityParticipant(settings, selectedActivity!.id) ||
+				activityMinutes(selectedActivity!) === 0
 			) {
 				return { project: projectRow, settings, candidates: [] };
 			}

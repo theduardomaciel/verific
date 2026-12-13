@@ -15,6 +15,21 @@ Before writing a new UI control, search the existing shadcn/ui primitives under 
 
 Avoid native widgets such as `datalist` for app UI. Prefer the project's Popover/Command patterns so suggestions, filters, and menus look and behave like the rest of the app.
 
+## Field help copy
+
+A control's title carries the field's explanation, not a paragraph under the control. Use
+`LabelWithTip` (`apps/web/components/ui/label-with-tip.tsx`) so the sentence opens in an
+`InfoTip` beside the label: the form stays short, the label stays scannable, and the text
+is still reachable by keyboard and on mobile (the tip opens as a dialog there).
+
+- Put the "why/what it covers" in the tip, keep the label short: `LabelWithTip tip=...`.
+- Use a visible paragraph only when the text must be read before acting: warnings,
+  destructive consequences, or something that changes what the organizer should do next.
+- Write for the organizer, never for the machine. Drop copy that only reports an internal
+  default or implementation detail ("Desativado por padrão", "Nenhum por padrão", "O
+  backend...", stack or field names). If a default matters, say what it does to the event,
+  not that it is the default.
+
 ## Tests
 
 Write tests for the parts of the app that are complex and prone to break — where a silent

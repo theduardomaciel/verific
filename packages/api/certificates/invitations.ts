@@ -99,7 +99,9 @@ export async function buildCertificateInvitationPlan(
 	const speakerCandidates = settings.holderScopes.event
 		? await collect(SPEAKER_OPTION)
 		: [];
-	if (settings.holderScopes.event) await collect(EVENT_OPTION);
+	const eventCandidates = settings.holderScopes.event
+		? await collect(EVENT_OPTION)
+		: [];
 	if (settings.holderScopes.reception) await collect(RECEPTION_OPTION);
 
 	// Os vínculos de monitoria/palestra moram no participante, não na
@@ -113,6 +115,7 @@ export async function buildCertificateInvitationPlan(
 	];
 	const parts = settings.holderScopes.activity
 		? partOptionSpecs(settings, {
+				participantActivityIds: activityIdsOf(eventCandidates),
 				monitorActivityIds: activityIdsOf(monitorCandidates),
 				speakerActivityIds: activityIdsOf(speakerCandidates),
 			})

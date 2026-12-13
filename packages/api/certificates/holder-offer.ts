@@ -213,6 +213,9 @@ export async function buildHolderCertificateOffer(
 	// As partes por atividade: participação só nas atividades liberadas pelo
 	// evento, monitoria/palestra nas que a pessoa tem vínculo.
 	for (const spec of partOptionSpecs(settings, {
+		participantActivityIds: eventCandidate?.activities.map(
+			(activity) => activity.id,
+		),
 		monitorActivityIds: monitorCandidate?.activities.map(
 			(activity) => activity.id,
 		),

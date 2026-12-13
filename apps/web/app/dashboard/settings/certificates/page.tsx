@@ -6,7 +6,9 @@ import { Lock, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import type { RouterOutput } from "@verific/api";
+import { activityMinutes } from "@verific/api/certificates/activity-load";
 import {
+	allowsPerActivityParticipant,
 	CERTIFICATE_ISSUANCE_MODE_LABELS,
 	CERTIFICATE_SIGNATURE_POLICY_HINTS,
 	CERTIFICATE_SIGNATURE_POLICY_LABELS,
@@ -33,8 +35,10 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LabelWithTip } from "@/components/ui/label-with-tip";
 import {
 	Select,
 	SelectContent,
@@ -198,6 +202,48 @@ function CertificateSettingsForm({
 		key: K,
 		value: CertificateSettings[K],
 	) => setSettings((current) => ({ ...current, [key]: value }));
+
+	const [activityFilter, setActivityFilter] = useState("");
+	// `issuable` é a mesma conta da emissão: carga declarada ou a soma das
+	// sessões. Sem nenhuma das duas não há horas para certificar.
+	const activityChoices = useMemo(() => {
+		const term = activityFilter.trim().toLowerCase();
+		return (activities.data ?? [])
+			.map((activity) => ({
+				id: activity.id,
+				name: activity.name,
+				issuable: activityMinutes(activity) > 0,
+			}))
+			.filter(
+				(activity) =>
+					!term || activity.name.toLowerCase().includes(term),
+			);
+	}, [activities.data, activityFilter]);
+
+	// Lista vazia = todas as atividades, o padrão do evento.
+	const participatingIds = settings.perActivityParticipantActivityIds;
+	const participates = (activityId: string) =>
+		allowsPerActivityParticipant(settings, activityId);
+
+	/**
+	 * Desmarcar a primeira atividade materializa a lista inteira, menos ela: a
+	 * partir daí o evento tem uma lista explícita e atividades criadas depois
+	 * não entram sozinhas.
+	 */
+	function toggleParticipating(activityId: string, checked: boolean) {
+		const base =
+			participatingIds.length > 0
+				? participatingIds
+				: activityChoices
+						.filter((activity) => activity.issuable)
+						.map((activity) => activity.id);
+		update(
+			"perActivityParticipantActivityIds",
+			checked
+				? [...new Set([...base, activityId])]
+				: base.filter((id) => id !== activityId),
+		);
+	}
 
 	const updateIssuer = <K extends keyof CertificateSettings["issuer"]>(
 		key: K,
@@ -821,14 +867,9 @@ function CertificateSettingsForm({
 							updateMinimum("enabled", checked)
 						}
 					/>
-					<div>
-						<p className="text-sm font-medium">
-							Exigir carga mínima para emitir
-						</p>
-						<p className="text-muted-foreground text-xs">
-							Desativado por padrão.
-						</p>
-					</div>
+					<p className="text-sm font-medium">
+						Exigir carga mínima para emitir
+					</p>
 				</div>
 				{settings.minimumWorkload.enabled ? (
 					<>
@@ -894,8 +935,8 @@ function CertificateSettingsForm({
 				<div className="flex flex-col gap-2">
 					<Label>Campos do formulário exibidos</Label>
 					<p className="text-muted-foreground text-xs">
-						Nenhum por padrão. Campos sensíveis (CPF, telefone,
-						e-mail, nascimento) devem ficar ocultos.
+						Campos sensíveis (CPF, telefone, e-mail, nascimento)
+						devem ficar ocultos.
 					</p>
 					<div className="grid gap-2 sm:grid-cols-2">
 						{(fields.data?.fields ?? []).map((field) => {
@@ -1015,45 +1056,60 @@ function CertificateSettingsForm({
 				</div>
 
 				<div className="flex flex-col gap-2">
-					<Label>
+					<LabelWithTip
+						tip="As horas da atividade também entram no total do evento; por isso os dois documentos não devem ser somados — a verificação pública mostra a relação entre eles. Atividades sem carga horária e sem horário definido ficam de fora."
+						tipLabel="O que este documento cobre"
+					>
 						Atividades que emitem certificado de participação
-					</Label>
-					<p className="text-muted-foreground text-xs">
-						Nenhuma por padrão. As horas da atividade também entram
-						no total do evento; por isso os dois documentos não
-						devem ser somados. A verificação pública mostra a
-						relação entre eles.
-					</p>
-					<div className="grid gap-2 sm:grid-cols-2">
-						{(activities.data ?? []).map((activity) => (
-							<label
-								key={activity.id}
-								className="flex items-center gap-2 text-sm"
-							>
-								<input
-									type="checkbox"
-									checked={settings.perActivityParticipantActivityIds.includes(
-										activity.id,
-									)}
-									onChange={(event) =>
-										update(
-											"perActivityParticipantActivityIds",
-											event.target.checked
-												? [
-														...settings.perActivityParticipantActivityIds,
-														activity.id,
-													]
-												: settings.perActivityParticipantActivityIds.filter(
-														(id) =>
-															id !== activity.id,
-													),
-										)
-									}
-								/>
-								{activity.name}
-							</label>
-						))}
-					</div>
+					</LabelWithTip>
+					<Input
+						value={activityFilter}
+						onChange={(event) =>
+							setActivityFilter(event.target.value)
+						}
+						placeholder="Filtrar atividades…"
+						className="text-sm"
+					/>
+					{activityChoices.length === 0 ? (
+						<p className="text-muted-foreground text-sm">
+							{activities.data?.length
+								? "Nenhuma atividade com esse nome."
+								: "O evento ainda não tem atividades."}
+						</p>
+					) : (
+						<div className="grid max-h-64 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+							{activityChoices.map((activity) => (
+								<label
+									key={activity.id}
+									className="flex items-center gap-2 text-sm"
+								>
+									<input
+										type="checkbox"
+										checked={
+											activity.issuable &&
+											participates(activity.id)
+										}
+										disabled={!activity.issuable}
+										onChange={(event) =>
+											toggleParticipating(
+												activity.id,
+												event.target.checked,
+											)
+										}
+									/>
+									<span className="flex items-center gap-1.5">
+										{activity.name}
+										{activity.issuable ? null : (
+											<InfoTip
+												text="Sem carga horária e sem horário de sessão: não há horas para o documento."
+												label="Por que esta atividade não emite"
+											/>
+										)}
+									</span>
+								</label>
+							))}
+						</div>
+					)}
 				</div>
 
 				<div className="flex flex-col gap-3 rounded-md border p-3">
@@ -1106,7 +1162,7 @@ function CertificateSettingsForm({
 
 			<Section
 				title="Nome por evento"
-				description="Participantes podem corrigir o nome do certificado antes do arquivamento. Desativado por padrão."
+				description="Participantes podem corrigir o nome do certificado antes do arquivamento."
 			>
 				<div className="flex items-center gap-3">
 					<Switch
@@ -1134,10 +1190,10 @@ function CertificateSettingsForm({
 			>
 				<div className="flex flex-col gap-2">
 					<p className="text-muted-foreground text-xs">
-						Nenhum por padrão. Perguntas ainda sem resposta
-						continuam preenchíveis mesmo fora da lista: é o caso do
-						campo obrigatório criado depois da inscrição, que
-						bloquearia a emissão se não pudesse ser respondido.
+						Perguntas ainda sem resposta continuam preenchíveis
+						mesmo fora da lista: é o caso do campo obrigatório
+						criado depois da inscrição, que bloquearia a emissão se
+						não pudesse ser respondido.
 					</p>
 					{(fields.data?.fields ?? []).length === 0 ? (
 						<p className="text-muted-foreground text-sm">
