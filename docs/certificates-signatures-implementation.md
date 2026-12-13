@@ -362,9 +362,13 @@ premissa em dois lugares, e a correção é a mesma nos dois: **inverter só a e
   composição, então o PNG continua com a tinta escura. Trocar a cor do traço no
   `SignaturePad` teria produzido uma assinatura branca — invisível no PDF, que é impresso
   no branco.
-- **Biblioteca de assinaturas** (página e painel do editor): a chapa branca sob a arte vem
-  do componente `SignatureArt`, que inverte o par no escuro (traço claro sobre chapa
-  escura). O arquivo guardado não muda.
+- **Biblioteca de assinaturas** (página e painel do editor): a chapa e o traço são
+  pintados em elementos diferentes, no componente `SignatureArt`. A chapa fica no
+  invólucro — branca no claro, `bg-card` no escuro — e só a imagem é invertida. Inverter
+  o par no mesmo elemento deixava um retângulo preto no tema escuro, e é o que o
+  organizador via. A mistura (`multiply` no claro, `screen` no escuro) resolve o que veio
+  no arquivo: fundo branco opaco some nos dois temas, em vez de virar caixa preta ou
+  branca. O arquivo guardado não muda.
 
 A **prévia do documento** no editor fica de fora, de propósito: ela mostra o que vai ser
 impresso, e inverter por tema de navegador faria o editor mentir sobre o PDF. Para modelo
