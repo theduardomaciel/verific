@@ -7,7 +7,10 @@ import { PDF } from "@libpdf/core";
 import {
 	CERTIFICATE_FALLBACK_ASCENT,
 	CERTIFICATE_FALLBACK_DESCENT,
+	collectTextWeights,
 } from "@verific/api/certificates/text-layout";
+import { resolveFontWeight } from "@verific/document-editor";
+import { getFont as getCatalogFont } from "@verific/fonts/catalog";
 
 import { getBadgeFontLoader } from "@/lib/badges/client";
 
@@ -29,6 +32,19 @@ export type CertificateMeasure = {
 	 */
 	metrics(family: string, weight: number): FontVerticalMetrics;
 };
+
+/**
+ * Peso que a família realmente embarca, pela regra do CSS Fonts 4 — a mesma
+ * escolha que o PDF faz do outro lado. Pedir 500 a uma família que só tem 400
+ * e 700 baixaria um arquivo inexistente; aqui a prévia passaria a mentir.
+ */
+export function resolveCatalogWeight(
+	family: string,
+	requested: number,
+): number {
+	const entry = getCatalogFont(family);
+	return resolveFontWeight(requested, entry?.weights ?? [400, 700]);
+}
 
 export interface FontVerticalMetrics {
 	ascent: number;
@@ -274,7 +290,7 @@ export async function loadCertificateMeasure(
 		throw new Error("Nenhuma fonte pôde ser carregada para a prévia.");
 	}
 	const fontFor = (family: string, weight: number) =>
-		embedded.get(keyOf(family, weight)) ??
+		embedded.get(keyOf(family, resolveCatalogWeight(family, weight))) ??
 		embedded.get(keyOf(family, 400)) ??
 		embedded.get(keyOf("Poppins", 400));
 	return withMetrics(
@@ -291,19 +307,25 @@ export async function loadCertificateMeasure(
 	);
 }
 
-/** Pesos necessários para um conjunto de elementos de texto. */
+/**
+ * Pesos necessários para um conjunto de elementos de texto.
+ *
+ * Com o texto em mãos, só lista as faces que ele usa de fato (inclusive as dos
+ * trechos com `{600}`); sem ele, mantém o par do bloco — o peso base e o degrau
+ * de ênfase do `**`.
+ */
 export function fontRequirementsForWeights(
-	entries: readonly { family: string; weight: number }[],
+	entries: readonly { family: string; weight: number; text?: string }[],
 ): FontRequirement[] {
 	const set = new Map<string, FontRequirement>();
 	for (const entry of entries) {
 		const family = entry.family?.trim() || "Poppins";
-		const weights = new Set([
-			entry.weight,
-			Math.max(700, Math.min(900, entry.weight + 300)),
-		]);
+		const weights = entry.text
+			? collectTextWeights(entry.text, entry.weight)
+			: [entry.weight, Math.max(700, Math.min(900, entry.weight + 300))];
 		for (const weight of weights) {
-			set.set(keyOf(family, weight), { family, weight });
+			const face = resolveCatalogWeight(family, weight);
+			set.set(keyOf(family, face), { family, weight: face });
 		}
 	}
 	return [...set.values()];

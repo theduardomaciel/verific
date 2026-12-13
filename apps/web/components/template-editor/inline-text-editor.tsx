@@ -262,7 +262,7 @@ export function InlineTextEditor({
 		if (!editor) return;
 		lastChipCountRef.current =
 			editor.querySelectorAll("[data-placeholder]").length;
-		const next = serializeEditor(editor);
+		const next = serializeEditor(editor, { baseWeight: fontWeight });
 		if (next === lastValueRef.current) return;
 		lastValueRef.current = next;
 		onChange(next, { historyBoundary });

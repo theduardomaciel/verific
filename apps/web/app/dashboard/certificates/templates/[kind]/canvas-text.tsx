@@ -4,6 +4,7 @@ import { memo, useMemo, type SVGProps } from "react";
 
 import {
 	CERTIFICATE_WIDTH_SAFETY_PT,
+	collectTextWeights,
 	layoutCertificateText,
 } from "@verific/api/certificates/text-layout";
 import { encodeQrModules } from "@verific/document-editor";
@@ -12,6 +13,7 @@ import type { CertificateTemplateElement } from "@verific/drizzle/certificate-te
 import { CERT_PAGE_WIDTH_PT as PAGE_WIDTH_PT } from "@/lib/certificates/canvas-geometry";
 import {
 	measureRenderedText,
+	resolveCatalogWeight,
 	type CertificateMeasure,
 } from "@/lib/certificates/text-measure";
 
@@ -116,7 +118,8 @@ interface TextLayoutInput {
 	measure: CertificateMeasure;
 	family: string;
 	weight: number;
-	boldWeight: number;
+	/** Faces que o texto usa, já encaixadas no que a família embarca. */
+	weights: number[];
 	size: number;
 	minSize: number;
 	maxLines: number | null;
@@ -136,7 +139,7 @@ function computeTextLayout({
 	measure,
 	family,
 	weight,
-	boldWeight,
+	weights,
 	size,
 	minSize,
 	maxLines,
@@ -145,17 +148,22 @@ function computeTextLayout({
 	maxWidthPt,
 	maxHeightPt,
 }: TextLayoutInput) {
-	const fontMetricsRaw = measure.metrics(family, weight);
-	const boldMetrics = measure.metrics(family, boldWeight);
-	// Runs em negrito podem ter tinta mais alta/baixa; usa o envelope das
-	// duas variantes para que nenhuma linha seja cortada.
-	const fontMetrics = {
-		ascent: Math.max(fontMetricsRaw.ascent, boldMetrics.ascent),
-		descent: Math.max(fontMetricsRaw.descent, boldMetrics.descent),
-	};
+	// Cada peso usado pode ter tinta mais alta/baixa; usa o envelope de todas
+	// as faces para que nenhuma linha seja cortada.
+	const fontMetrics = weights.reduce(
+		(envelope, faceWeight) => {
+			const metrics = measure.metrics(family, faceWeight);
+			return {
+				ascent: Math.max(envelope.ascent, metrics.ascent),
+				descent: Math.max(envelope.descent, metrics.descent),
+			};
+		},
+		{ ascent: 0, descent: 0 },
+	);
 	const layoutAt = (availableWidthPt: number) =>
 		layoutCertificateText({
 			text,
+			weight,
 			size,
 			minSize,
 			maxWidth: availableWidthPt,
@@ -165,8 +173,13 @@ function computeTextLayout({
 			ascent: fontMetrics.ascent,
 			descent: fontMetrics.descent,
 			overflow,
-			measure: (value, bold, valueSize) =>
-				measure(value, family, bold ? boldWeight : weight, valueSize),
+			measure: (value, runWeight, valueSize) =>
+				measure(
+					value,
+					family,
+					resolveCatalogWeight(family, runWeight),
+					valueSize,
+				),
 		});
 	let fitted = layoutAt(maxWidthPt);
 	// O canvas 2D pode resolver uma fonte diferente da que o SVG pinta
@@ -186,7 +199,7 @@ function computeTextLayout({
 						measureRenderedText(
 							run.text,
 							family,
-							run.bold ? boldWeight : weight,
+							run.weight,
 							fitted.size,
 						),
 					0,
@@ -224,8 +237,16 @@ export const TextBlock = memo(function TextBlock({
 	pxUnit: number;
 }) {
 	const weight = element.weight;
-	const boldWeight = Math.max(700, Math.min(900, weight + 300));
 	const family = element.family.trim() || "Poppins";
+	// Pesos que este texto realmente usa, já encaixados nas faces da família:
+	// é o que mede, o que decide a tinta e o que o SVG pinta.
+	const weights = useMemo(
+		() =>
+			collectTextWeights(text, weight).map((value) =>
+				resolveCatalogWeight(family, value),
+			),
+		[text, weight, family],
+	);
 	const scaleMode = element.boxMode === "scale";
 	const layoutSize = scaleMode
 		? element.fontSizePt
@@ -244,7 +265,7 @@ export const TextBlock = memo(function TextBlock({
 				measure,
 				family,
 				weight,
-				boldWeight,
+				weights,
 				size: layoutSize,
 				minSize: layoutMinSize,
 				maxLines: layoutMaxLines,
@@ -258,7 +279,7 @@ export const TextBlock = memo(function TextBlock({
 			measure,
 			family,
 			weight,
-			boldWeight,
+			weights,
 			layoutSize,
 			layoutMinSize,
 			layoutMaxLines,
@@ -293,7 +314,7 @@ export const TextBlock = memo(function TextBlock({
 						measureRenderedText(
 							run.text,
 							family,
-							run.bold ? boldWeight : weight,
+							resolveCatalogWeight(family, run.weight),
 							fitted.size,
 						),
 					0,
@@ -339,9 +360,10 @@ export const TextBlock = memo(function TextBlock({
 								return (
 									<tspan
 										key={runIndex}
-										fontWeight={
-											run.bold ? boldWeight : weight
-										}
+										fontWeight={resolveCatalogWeight(
+											family,
+											run.weight,
+										)}
 										fontStyle={
 											run.italic ? "italic" : undefined
 										}

@@ -2,7 +2,11 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { RichTextEditor } from "./rich-text-editor";
+import {
+	RichTextEditor,
+	serializeEditor,
+	valueToHtml,
+} from "./rich-text-editor";
 
 afterEach(() => {
 	window.getSelection()?.removeAllRanges();
@@ -42,5 +46,56 @@ describe("RichTextEditor toolbar", () => {
 		expect(
 			screen.getByRole("button", { name: "Negrito (Ctrl+B)" }),
 		).toHaveAttribute("aria-pressed", "true");
+	});
+});
+
+describe("peso explícito no texto", () => {
+	it("só oferece o controle quando a família tem mais de uma face", () => {
+		const { rerender } = render(
+			<RichTextEditor
+				value=""
+				onChange={() => {}}
+				placeholders={[]}
+				previewMode="none"
+				weights={[400]}
+			/>,
+		);
+		expect(screen.queryByLabelText("Peso da fonte")).toBeNull();
+		rerender(
+			<RichTextEditor
+				value=""
+				onChange={() => {}}
+				placeholders={[]}
+				previewMode="none"
+				weights={[300, 400, 700]}
+			/>,
+		);
+		expect(screen.getByLabelText("Peso da fonte")).toBeTruthy();
+	});
+
+	it("grava o trecho como token e o lê de volta", () => {
+		expect(valueToHtml("{600}Ana{/}", new Map())).toContain(
+			"font-weight:600",
+		);
+		const host = document.createElement("div");
+		host.innerHTML = '<span style="font-weight: 600;">Ana</span>';
+		expect(serializeEditor(host)).toBe("{600}Ana{/}");
+	});
+
+	it("no bloco 700, o degrau de ênfase é 900", () => {
+		const emphasized = document.createElement("div");
+		emphasized.innerHTML = '<span style="font-weight: 900;">forte</span>';
+		expect(serializeEditor(emphasized, { baseWeight: 700 })).toBe(
+			"**forte**",
+		);
+		const same = document.createElement("div");
+		same.innerHTML = '<span style="font-weight: 700;">igual</span>';
+		expect(serializeEditor(same, { baseWeight: 700 })).toBe("igual");
+	});
+
+	it("peso normal não vira token", () => {
+		const host = document.createElement("div");
+		host.innerHTML = 'Olá <span style="font-weight: normal;">Ana</span>';
+		expect(serializeEditor(host)).toBe("Olá Ana");
 	});
 });
