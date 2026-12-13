@@ -134,7 +134,7 @@ export async function resolveSignatureArt(
 		}));
 
 	for (const signature of signatures) {
-		const url = await readableUrl(signature.imageUrl);
+		const url = await readableSignatureUrl(signature.imageUrl);
 		if (!url) continue;
 		const provenanceRow = bySignatureId.get(signature.id);
 		out.set(signature.id, {
@@ -151,18 +151,23 @@ export async function resolveSignatureArt(
 }
 
 /**
- * URL que o `fetch` do renderer consegue abrir. Objeto privado (assinatura
- * coletada por link) precisa de URL assinada de curta duração; o resto é
- * público e vai direto.
+ * URL que o navegador e o `fetch` do renderer conseguem abrir.
+ *
+ * A coluna `image_url` guarda a chave do objeto, não um endereço: para a
+ * assinatura coletada por link o balde é privado, e o endereço só existe
+ * assinado. O renderer precisa de poucos minutos; a tela do editor, de uma
+ * sessão inteira.
  */
-async function readableUrl(imageUrl: string): Promise<string | null> {
+export async function readableSignatureUrl(
+	imageUrl: string,
+	ttlSeconds = 300,
+): Promise<string | null> {
 	const key = storage.extractKey(imageUrl);
 	if (!key) return null;
 	const purpose = key.split("/")[0] as ImagePurpose;
 	try {
 		if (isPrivatePurpose(purpose)) {
-			// Cinco minutos: o renderer baixa na mesma requisição.
-			return await storage.createPresignedGet(key, 300);
+			return await storage.createPresignedGet(key, ttlSeconds);
 		}
 		return storage.getPublicUrl(key);
 	} catch {

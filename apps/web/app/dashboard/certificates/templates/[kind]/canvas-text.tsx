@@ -356,6 +356,8 @@ export const TextBlock = memo(function TextBlock({
 				);
 			})}
 			{fitted.truncated ? (
+				/* Marca de corte: o texto não coube no bloco. Tem rótulo porque
+				   um ponto colorido sem explicação não diz nada a quem olha. */
 				<circle
 					cx={box.x + box.w - 8 * pxUnit}
 					cy={box.y + 8 * pxUnit}
@@ -364,8 +366,10 @@ export const TextBlock = memo(function TextBlock({
 					stroke="#ffffff"
 					strokeWidth={1.5 * pxUnit}
 					pointerEvents="none"
+					role="img"
+					aria-label="Texto não coube neste bloco"
 				>
-					<title>Texto truncado neste bloco</title>
+					<title>Texto não coube neste bloco</title>
 				</circle>
 			) : null}
 		</>

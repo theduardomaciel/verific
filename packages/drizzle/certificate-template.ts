@@ -189,11 +189,15 @@ export const certificateTemplateElementSchema = z.object({
 	 * A imagem vem de `signatureId`; o resto é o que distingue uma assinatura
 	 * coletada por link de um PNG que a organização subiu. Só a coletada imprime
 	 * a linha "assinado eletronicamente": a outra não foi assinada, foi colada.
+	 *
+	 * A legenda sai desligada: em certificado com arte, o traço e a arte bastam,
+	 * e texto impresso sobre o desenho da instituição é o organizador quem
+	 * decide acrescentar.
 	 */
-	showSignerName: z.boolean().default(true),
-	showSignerTitle: z.boolean().default(true),
-	showSignerTimestamp: z.boolean().default(true),
-	showSignerEvidence: z.boolean().default(true),
+	showSignerName: z.boolean().default(false),
+	showSignerTitle: z.boolean().default(false),
+	showSignerTimestamp: z.boolean().default(false),
+	showSignerEvidence: z.boolean().default(false),
 	message: z.string().max(1000).optional(),
 	showQr: z.boolean().optional(),
 	showCode: z.boolean().optional(),
