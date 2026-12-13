@@ -7,6 +7,7 @@ import { Bold, Check, Italic, Strikethrough, Underline } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 import { editorStyleButtonClass } from "./editor-style-button";
+import { applyWeightToRange, emphasisFor } from "./editor-weight";
 import {
 	chipFromNode,
 	createPlaceholderChip,
@@ -93,10 +94,17 @@ export function InlineTextEditor({
 	);
 	const [activeStyles, setActiveStyles] = useState(EMPTY_RICH_TEXT_STYLE);
 
+	const emphasisWeight = emphasisFor(fontWeight);
+	const canEmphasize = emphasisWeight > fontWeight;
+	const effectiveWeight = activeStyles.weight ?? fontWeight;
+	const emphasized =
+		effectiveWeight > fontWeight ||
+		(activeStyles.bold && effectiveWeight >= emphasisWeight);
+
 	const syncStyleState = useCallback(() => {
 		const editor = editorRef.current;
 		if (!editor) return;
-		const next = readRichTextStyleState(editor);
+		const next = readRichTextStyleState(editor, fontWeight);
 		setActiveStyles((current) =>
 			current.bold === next.bold &&
 			current.italic === next.italic &&
@@ -386,9 +394,7 @@ export function InlineTextEditor({
 		return true;
 	};
 
-	const toggleStyle = (
-		command: "bold" | "italic" | "underline" | "strikeThrough",
-	) => {
+	const toggleStyle = (command: "italic" | "underline" | "strikeThrough") => {
 		const editor = editorRef.current;
 		if (!editor) return;
 		editor.focus();
@@ -408,7 +414,34 @@ export function InlineTextEditor({
 		syncStyleState();
 	};
 
-	const toggleBold = () => toggleStyle("bold");
+	/**
+	 * Mesmo eixo de peso do editor do painel: o botão grava o degrau de ênfase
+	 * do bloco (ou devolve o trecho ao peso base), então ele nunca fica
+	 * "ligado" sem ter o que desligar.
+	 */
+	const toggleBold = () => {
+		const editor = editorRef.current;
+		if (!editor) return;
+		editor.focus();
+		if (!restoreRange()) focusEditorEnd();
+		const selection = window.getSelection();
+		if (!selection || selection.rangeCount === 0) return;
+		const range = selection.getRangeAt(0);
+		if (range.collapsed) return;
+		const state = readRichTextStyleState(editor, fontWeight);
+		const weight = state.weight ?? fontWeight;
+		const emphasis = emphasisFor(fontWeight);
+		const isEmphasized = weight > fontWeight || state.bold;
+		if (!isEmphasized && emphasis <= fontWeight) return;
+		try {
+			applyWeightToRange(range, isEmphasized ? fontWeight : emphasis);
+		} catch {
+			return;
+		}
+		emitChange(true);
+		saveRange();
+		syncStyleState();
+	};
 	const toggleItalic = () => toggleStyle("italic");
 	const toggleUnderline = () => toggleStyle("underline");
 	const toggleStrike = () => toggleStyle("strikeThrough");
@@ -578,12 +611,13 @@ export function InlineTextEditor({
 					size="sm"
 					variant="ghost"
 					className={editorStyleButtonClass(
-						activeStyles.bold,
+						emphasized,
 						"h-6 w-6 p-0",
 					)}
-					aria-pressed={activeStyles.bold}
+					aria-pressed={emphasized}
 					aria-label="Negrito"
 					title="Negrito (Ctrl+B)"
+					disabled={!canEmphasize}
 					onPointerDown={(event) => {
 						event.preventDefault();
 						event.stopPropagation();
