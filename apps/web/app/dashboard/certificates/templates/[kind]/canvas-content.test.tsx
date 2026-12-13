@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { certificateTemplateElementSchema } from "@verific/drizzle/certificate-template";
 
-import { CanvasContent } from "./canvas-content";
+import { CanvasContent, type CanvasSignaturePreview } from "./canvas-content";
 
 import type { CertificateMeasure } from "@/lib/certificates/text-measure";
 
@@ -28,15 +28,16 @@ const element = certificateTemplateElementSchema.parse({
 	y: 0.6,
 	w: 0.3,
 	h: 0.12,
-	imageUrl: "https://storage.example/assinatura.png",
+	imageUrl: "",
 	signatureId,
+	showSignerName: true,
+	showSignerTitle: true,
+	showSignerTimestamp: true,
+	showSignerEvidence: true,
 });
 
 function draw(
-	previews: Map<
-		string,
-		{ name: string; title: string | null; remote: boolean }
-	>,
+	previews: Map<string, CanvasSignaturePreview>,
 	overrides: Record<string, unknown> = {},
 ) {
 	const { container } = render(
@@ -72,32 +73,14 @@ const organizer = new Map([
 ]);
 
 describe("prévia do bloco de assinatura", () => {
-	it("desenha a imagem da biblioteca dentro do bloco", () => {
+	it("não busca a arte: o bloco é texto, sem imagem", () => {
 		const container = draw(remote);
-		const image = container.querySelector("image");
-		expect(image?.getAttribute("href")).toBe(
-			"https://storage.example/assinatura.png",
-		);
+		expect(container.querySelector("image")).toBeNull();
+		expect(container.textContent ?? "").toContain("Ana Souza");
 	});
 
-	it("reserva 42% da altura para a legenda e imprime nome, cargo, instante e método", () => {
-		const container = draw(remote);
-		const image = container.querySelector("image");
-		const withCaption = Number(image?.getAttribute("height"));
-		const full = Number(
-			draw(remote, {
-				showSignerName: false,
-				showSignerTitle: false,
-				showSignerTimestamp: false,
-				showSignerEvidence: false,
-			})
-				.querySelector("image")
-				?.getAttribute("height"),
-		);
-		// Mesma proporção que o renderer aplica no PDF (58% imagem, 42% legenda).
-		expect(withCaption / full).toBeCloseTo(0.58, 2);
-
-		const text = container.textContent ?? "";
+	it("imprime nome, cargo, instante e método da assinatura coletada por link", () => {
+		const text = draw(remote).textContent ?? "";
 		expect(text).toContain("Ana Souza");
 		expect(text).toContain("Coordenação geral");
 		expect(text).toContain("Assinado eletronicamente em");
@@ -105,34 +88,70 @@ describe("prévia do bloco de assinatura", () => {
 	});
 
 	it("não promete linha de assinatura para PNG colado no painel", () => {
-		const container = draw(organizer);
-		const text = container.textContent ?? "";
+		const text = draw(organizer).textContent ?? "";
 		expect(text).toContain("Ana Souza");
 		expect(text).not.toContain("Assinado eletronicamente");
 		expect(text).not.toContain("Token por e-mail");
 	});
 
-	it("sem legenda, a assinatura usa a altura inteira do bloco", () => {
+	it("mostra o espaço reservado quando o bloco ainda não tem assinatura", () => {
+		const text =
+			draw(new Map(), { signatureId: undefined }).textContent ?? "";
+		expect(text).toContain("Nome do signatário");
+	});
+
+	it("respeita os interruptores de legenda do painel", () => {
+		const text =
+			draw(remote, {
+				showSignerName: false,
+				showSignerTitle: false,
+				showSignerTimestamp: false,
+				showSignerEvidence: false,
+			}).textContent ?? "";
+		expect(text).not.toContain("Ana Souza");
+		expect(text).not.toContain("Coordenação geral");
+	});
+
+	it("usa a caixa inteira, sem reservar faixa para a imagem", () => {
+		const comLegenda = draw(remote).querySelector("text");
+		expect(comLegenda?.getAttribute("y")).toBe("0");
+	});
+
+	it("sem legenda, marca onde a assinatura entra em vez de sumir", () => {
 		const container = draw(remote, {
 			showSignerName: false,
 			showSignerTitle: false,
 			showSignerTimestamp: false,
 			showSignerEvidence: false,
 		});
-		const image = container.querySelector("image");
-		const withCaption = Number(
-			draw(remote).querySelector("image")?.getAttribute("height"),
-		);
-		expect(Number(image?.getAttribute("height"))).toBeGreaterThan(
-			withCaption,
-		);
+		expect(container.textContent ?? "").toContain("Assinatura");
 		expect(container.textContent ?? "").not.toContain("Ana Souza");
+		expect(container.querySelector("rect")).not.toBeNull();
 	});
 
-	it("inverte a arte quando o contraste está em invert", () => {
-		const container = draw(remote, { tone: "invert" });
-		expect(
-			container.querySelector("image")?.getAttribute("style"),
-		).toContain("invert");
+	it("nasce com a legenda desligada", () => {
+		const { container } = render(
+			<svg>
+				<CanvasContent
+					elements={[
+						certificateTemplateElementSchema.parse({
+							id: "nova",
+							type: "signature",
+							x: 0.1,
+							y: 0.6,
+							w: 0.25,
+							h: 0.12,
+							signatureId,
+						}),
+					]}
+					measure={measure}
+					unit={0.001}
+					signaturePreviews={remote}
+				/>
+			</svg>,
+		);
+		const text = container.textContent ?? "";
+		expect(text).toContain("Assinatura");
+		expect(text).not.toContain("Ana Souza");
 	});
 });

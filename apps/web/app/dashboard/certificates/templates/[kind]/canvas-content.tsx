@@ -273,63 +273,58 @@ function elementContent(
 	if (element.type === "signature") {
 		const preview = signaturePreviews?.get(element.signatureId ?? "");
 		const caption = signatureCaptionPreview(element, preview);
-		// O PDF reserva 42% da altura quando há legenda (ver
-		// `packages/api/certificates/pdf.ts`); a prévia reserva o mesmo tanto,
-		// senão a assinatura parece maior aqui do que sai no arquivo.
-		const captionHeight = caption ? box.h * 0.42 : 0;
-		const imageHeight = box.h - captionHeight;
-		return (
-			<g clipPath={clip}>
-				{element.imageUrl ? (
-					<image
-						href={element.imageUrl}
+		if (!measure) return null;
+		// A arte não entra na prévia: o PNG da biblioteca mora em balde
+		// privado e só existe como URL assinada, que expira — buscá-la aqui
+		// custaria uma requisição por bloco e um link morto no modelo salvo.
+		// Sem legenda, a caixa fica com a marca de onde a assinatura entra.
+		if (!caption) {
+			return (
+				<g clipPath={clip}>
+					<rect
 						x={box.x}
-						y={box.y + captionHeight}
+						y={box.y}
 						width={box.w}
-						height={imageHeight}
-						preserveAspectRatio="none"
-						// Mesmo `tone` do PDF: a inversão que o renderer aplica
-						// precisa aparecer aqui, ou o editor mostra um contraste
-						// que o certificado não tem.
-						style={
-							element.tone === "invert"
-								? { filter: "invert(1)" }
-								: undefined
-						}
+						height={box.h}
+						fill="none"
+						stroke="#94a3b8"
+						strokeWidth={1.25 * unit}
+						strokeDasharray={`${4 * unit} ${3 * unit}`}
 					/>
-				) : (
 					<ScaledSvgText
 						x={box.x + box.w / 2}
-						y={box.y + captionHeight + imageHeight / 2}
+						y={box.y + box.h / 2}
 						textAnchor="middle"
-						fontSize={0.018}
-						fill="#475569"
+						fontSize={0.02}
+						fill="#64748b"
 					>
 						Assinatura
 					</ScaledSvgText>
-				)}
-				{caption && measure ? (
-					<TextBlock
-						element={{
-							...element,
-							fontSizePt: Math.min(element.fontSizePt, 11),
-							minFontSizePt: 5,
-							lineHeight: 1.25,
-						}}
-						text={caption}
-						measure={measure}
-						box={{
-							x: box.x,
-							y: box.y + imageHeight,
-							w: box.w,
-							h: captionHeight,
-						}}
-						maxWidthPt={box.w * PAGE_WIDTH_PT}
-						maxHeightPt={captionHeight * PAGE_WIDTH_PT}
-						anchor="bottom"
-						pxUnit={unit}
-					/>
-				) : null}
+				</g>
+			);
+		}
+		return (
+			<g clipPath={clip}>
+				<TextBlock
+					element={{
+						...element,
+						fontSizePt: Math.min(element.fontSizePt, 11),
+						minFontSizePt: 5,
+						lineHeight: 1.25,
+						// O PDF reduz a legenda até caber em vez de cortar;
+						// com reticências aqui, a prévia mostra um corte que o
+						// certificado não tem.
+						overflow: "shrink",
+						maxLines: null,
+					}}
+					text={caption}
+					measure={measure}
+					box={box}
+					maxWidthPt={box.w * PAGE_WIDTH_PT}
+					maxHeightPt={box.h * PAGE_WIDTH_PT}
+					anchor="top"
+					pxUnit={unit}
+				/>
 			</g>
 		);
 	}

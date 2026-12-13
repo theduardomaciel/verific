@@ -513,10 +513,10 @@ function TemplateForm({
 			qrCorner: "bottom-right",
 			// Só o bloco `signature` imprime a linha de autenticação; nos outros
 			// tipos os campos existem porque o elemento é um objeto só.
-			showSignerName: true,
-			showSignerTitle: true,
-			showSignerTimestamp: type === "signature",
-			showSignerEvidence: type === "signature",
+			showSignerName: false,
+			showSignerTitle: false,
+			showSignerTimestamp: false,
+			showSignerEvidence: false,
 			tone: "normal",
 		};
 		if (type === "verification") {
@@ -545,6 +545,7 @@ function TemplateForm({
 	const addSignatureElement = (signature: {
 		id: string;
 		imageUrl: string;
+		previewUrl: string;
 		name: string;
 	}) => {
 		const id = crypto.randomUUID();
@@ -567,20 +568,24 @@ function TemplateForm({
 				fontSizePt: 12,
 				minFontSizePt: 8,
 				weight: 400,
-				color: "#111111",
+				color: preferredTextColor,
 				maxLines: 1,
 				lineHeight: 1.3,
 				overflow: "ellipsis",
 				boxMode: "fit",
 				content: "",
-				imageUrl: signature.imageUrl,
+				// O bloco guarda o vínculo, não o endereço: a URL da assinatura
+				// coletada por link é assinada e expira, e um modelo salvo com
+				// ela nasceria apontando para um link morto. Quem resolve a
+				// arte é o renderer do PDF, por `signatureId`.
+				imageUrl: "",
 				signatureId: signature.id,
 				qrCorner: "bottom-right",
-				showSignerName: true,
-				showSignerTitle: true,
-				showSignerTimestamp: true,
+				showSignerName: false,
+				showSignerTitle: false,
+				showSignerTimestamp: false,
 				tone: "normal",
-				showSignerEvidence: true,
+				showSignerEvidence: false,
 			});
 		});
 		selection.set([id]);
@@ -1225,6 +1230,13 @@ function TemplateForm({
 								<span className="text-muted-foreground self-center text-xs">
 									Clique duplo edita o texto no próprio layout
 								</span>
+								<span className="text-muted-foreground flex items-center gap-1.5 self-center text-xs">
+									<span
+										className="size-2.5 shrink-0 rounded-full bg-[#dc2626] ring-1 ring-white"
+										aria-hidden
+									/>
+									Ponto vermelho: o texto não coube no bloco
+								</span>
 							</div>
 						</CardContent>
 					</Card>
@@ -1243,7 +1255,7 @@ function TemplateForm({
 									>
 										{/* oxlint-disable-next-line next/no-img-element -- assinatura hospedada fora do next/image */}
 										<img
-											src={signature.imageUrl}
+											src={signature.previewUrl}
 											alt={signature.name}
 											className="h-10 w-24 bg-white object-contain"
 										/>
@@ -1684,7 +1696,10 @@ function ElementPanel({
 				) : null}
 				{element.type === "signature" ? (
 					<div className="flex flex-col gap-2 text-sm sm:col-span-2">
-						<Label>Legenda abaixo da assinatura</Label>
+						<span className="flex items-center gap-1">
+							<Label>Legenda abaixo da assinatura</Label>
+							<InfoTip text="Texto impresso sob a arte da assinatura. A legenda ocupa 42% da altura do bloco; sem ela, a imagem usa o espaço inteiro." />
+						</span>
 						<div className="grid gap-1.5 sm:grid-cols-2">
 							<label className="flex items-center gap-2">
 								<input
@@ -1747,11 +1762,6 @@ function ElementPanel({
 								Linha de autenticação
 							</label>
 						</div>
-						<p className="text-muted-foreground text-xs">
-							Desmarcar tudo deixa apenas a imagem, para quando a
-							arte já basta. A legenda ocupa 42% da altura do
-							bloco; sem ela, a assinatura usa o espaço inteiro.
-						</p>
 					</div>
 				) : null}
 				{element.type === "verification_code" ? (
