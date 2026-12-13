@@ -357,6 +357,53 @@ function resolveStylesAtNode(
 	return styles;
 }
 
+/**
+ * Elemento do trecho que começa numa posição da seleção.
+ *
+ * O navegador ancora uma seleção que começa num limite de linha (logo depois de
+ * um `<br>`, por exemplo) no elemento pai, com um deslocamento entre filhos, e
+ * não no nó de texto. Ler os estilos desse pai devolveria o peso do bloco: era
+ * por isso que a toolbar mostrava o peso padrão do parágrafo num trecho em
+ * negrito. A posição vale pelo primeiro conteúdo que ela alcança.
+ */
+function runElementAt(
+	container: Node,
+	offset: number,
+	collapsed: boolean,
+): HTMLElement | null {
+	if (!(container instanceof HTMLElement)) {
+		return container.parentElement ?? null;
+	}
+	const children = Array.from(container.childNodes);
+	// Com o caret solto, o trecho em que se vai digitar é o de trás; com
+	// seleção, é o primeiro que ela cobre.
+	const candidates = collapsed
+		? [children[offset - 1], children[offset]]
+		: [children[offset], children[offset - 1]];
+	for (const candidate of candidates) {
+		const element = deepestAt(candidate);
+		if (element) return element;
+	}
+	return container;
+}
+
+/** Desce até o elemento dono do primeiro texto, ignorando quebras de linha. */
+function deepestAt(node: Node | undefined): HTMLElement | null {
+	let current = node ?? null;
+	while (current) {
+		if (current.nodeType === Node.TEXT_NODE) {
+			return current.parentElement;
+		}
+		if (current.nodeName === "BR") return null;
+		const child: Node | null = current.firstChild;
+		if (!child) {
+			return current instanceof HTMLElement ? current : null;
+		}
+		current = child;
+	}
+	return null;
+}
+
 /** Estilos ativos na seleção atual (chip ou texto), para a toolbar. */
 export function readRichTextStyleState(
 	editor: HTMLElement,
@@ -371,9 +418,7 @@ export function readRichTextStyleState(
 	const chips = selectedPlaceholderChips(editor);
 	const target =
 		chips[0] ??
-		(range.startContainer instanceof HTMLElement
-			? range.startContainer
-			: (range.startContainer.parentElement ?? null));
+		runElementAt(range.startContainer, range.startOffset, range.collapsed);
 	if (!target || !editor.contains(target)) return EMPTY_RICH_TEXT_STYLE;
 	const styles = resolveStylesAtNode(editor, target);
 	return {
