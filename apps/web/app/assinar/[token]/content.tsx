@@ -2,6 +2,7 @@
 
 import { useCallback, useId, useRef, useState } from "react";
 
+import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -238,12 +239,12 @@ function InviteSummary({ data }: { data: ViewData }) {
 				) : null}
 			</dl>
 			<Alert>
+				<ShieldCheck />
 				<AlertTitle>Este link é pessoal e intransferível</AlertTitle>
 				<AlertDescription>
-					Ele vale apenas para o endereço acima. Para assinar, você
-					confirmará um código enviado a essa mesma caixa de e-mail;
-					por isso, encaminhar a mensagem não permite que outra pessoa
-					assine em seu nome.
+					Não compartilhe este convite com ninguém. Ele é válido
+					apenas para o proprietário do e-mail ao qual foi enviado, e
+					a assinatura será registrada com o seu nome.
 				</AlertDescription>
 			</Alert>
 		</div>
