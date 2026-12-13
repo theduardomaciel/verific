@@ -99,3 +99,53 @@ describe("peso explícito no texto", () => {
 		expect(serializeEditor(host)).toBe("Olá Ana");
 	});
 });
+
+describe("seletor de peso do trecho", () => {
+	it("acompanha o peso do trecho sob o caret, mesmo quando só o peso muda", async () => {
+		render(
+			<RichTextEditor
+				value="{600}Ana{/} Souza"
+				onChange={() => {}}
+				placeholders={[]}
+				previewMode="none"
+				weights={[300, 400, 600, 800]}
+				family="Inter"
+			/>,
+		);
+		const editor = screen.getByRole("textbox");
+		selectText(editor, "Ana");
+		await act(async () => {
+			document.dispatchEvent(new Event("selectionchange"));
+		});
+		expect(screen.getByLabelText("Peso da fonte").textContent).toContain(
+			"600 · SemiBold",
+		);
+
+		// Só o peso muda (600 → 800 já é "negrito" nos dois): o estado da
+		// toolbar não pode ficar no valor anterior.
+		const span = editor.querySelector("span[style]") as HTMLElement;
+		span.style.fontWeight = "800";
+		await act(async () => {
+			document.dispatchEvent(new Event("selectionchange"));
+		});
+		expect(screen.getByLabelText("Peso da fonte").textContent).toContain(
+			"800 · ExtraBold",
+		);
+	});
+
+	it("edita na família do bloco, senão o peso não aparece", () => {
+		render(
+			<RichTextEditor
+				value="Ana"
+				onChange={() => {}}
+				placeholders={[]}
+				previewMode="none"
+				baseWeight={300}
+				family="Inter"
+			/>,
+		);
+		const editor = screen.getByRole("textbox") as HTMLElement;
+		expect(editor.style.fontFamily).toBe("Inter");
+		expect(editor.style.fontWeight).toBe("300");
+	});
+});

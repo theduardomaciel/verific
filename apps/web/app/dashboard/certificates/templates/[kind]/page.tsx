@@ -1597,6 +1597,7 @@ function ElementPanel({
 							readOnly={element.locked}
 							weights={fontEntry?.weights}
 							baseWeight={element.weight}
+							family={element.family}
 							placeholder="Digite o texto do certificado e insira campos quando precisar…"
 						/>
 						<span>
@@ -1815,6 +1816,7 @@ function ElementPanel({
 								readOnly={element.locked}
 								weights={fontEntry?.weights}
 								baseWeight={element.weight}
+								family={element.family}
 								minHeightClassName="min-h-20"
 								placeholder="Explique como verificar o certificado…"
 							/>

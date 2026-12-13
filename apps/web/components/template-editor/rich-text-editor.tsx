@@ -71,6 +71,12 @@ interface RichTextEditorProps {
 	weights?: readonly number[];
 	/** Peso do bloco: base do `**` relativo e do marcador que se grava. */
 	baseWeight?: number;
+	/**
+	 * Família do bloco. A área editável usa a MESMA família do certificado,
+	 * senão todo peso é desenhado na fonte da interface e 400 e 600 ficam
+	 * idênticos — quem escolhe não vê o que escolheu.
+	 */
+	family?: string;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -489,6 +495,7 @@ export function RichTextEditor({
 	readOnly = false,
 	weights = [],
 	baseWeight = 400,
+	family,
 }: RichTextEditorProps) {
 	const editorRef = useRef<HTMLDivElement | null>(null);
 	const lastValueRef = useRef(value);
@@ -509,7 +516,8 @@ export function RichTextEditor({
 			current.bold === next.bold &&
 			current.italic === next.italic &&
 			current.underline === next.underline &&
-			current.strike === next.strike
+			current.strike === next.strike &&
+			current.weight === next.weight
 				? current
 				: next,
 		);
@@ -970,6 +978,10 @@ export function RichTextEditor({
 					minHeightClassName,
 					className,
 				)}
+				style={{
+					fontFamily: family?.trim() || undefined,
+					fontWeight: baseWeight,
+				}}
 				onPointerDown={(event) => {
 					if (readOnly) return;
 					const chip = chipFromNode(event.target as Node);
