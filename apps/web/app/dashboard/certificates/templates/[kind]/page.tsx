@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
+	BookOpen,
 	Braces,
 	CopyPlus,
 	Eye,
@@ -848,6 +849,7 @@ function TemplateForm({
 					<CertificateGuideDialog
 						trigger={
 							<Button variant="ghost" size="sm">
+								<BookOpen />
 								Como funciona
 							</Button>
 						}
