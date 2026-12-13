@@ -482,9 +482,10 @@ function CaptureStep({ token, data }: { token: string; data: ViewData }) {
 					Declaro que sou <strong>{data.signerName}</strong> e que
 					assino voluntariamente os certificados de{" "}
 					<strong>{data.eventName}</strong>. Tenho ciência de que se
-					trata de assinatura eletrônica e de que ficam registrados a
-					data, a hora, o endereço IP e o navegador utilizados, além
-					do código de confirmação enviado por e-mail.
+					trata de uma assinatura eletrônica e de que ficam
+					registrados a data, a hora, o endereço IP e o navegador
+					utilizados, além do código de confirmação enviado por
+					e-mail.
 				</label>
 			</div>
 

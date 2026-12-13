@@ -466,10 +466,10 @@ function CertificateSettingsForm({
 						))}
 					</div>
 					<p className="text-muted-foreground text-xs">
-						Nome, cargo, método e datas constam sempre: são o que a
-						assinatura atesta. E-mail, CPF e IP passam a constar no
-						arquivo se marcados, e o PDF pode ser encaminhado a
-						terceiros.
+						Nome, cargo, método e datas constam sempre, pois são o
+						que a assinatura atesta. E-mail, CPF e IP passam a
+						constar no arquivo se marcados, e o PDF pode ser
+						encaminhado a terceiros.
 					</p>
 				</div>
 			</Section>

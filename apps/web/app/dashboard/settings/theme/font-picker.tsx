@@ -648,7 +648,7 @@ export function FontPicker({
 					{!hasLatinExt(previewEntry) && (
 						<p className="mt-1 flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
 							<AlertTriangle className="h-3 w-3" aria-hidden />
-							Sem cobertura latin-ext: acentos do português podem
+							Sem cobertura latin-ext. Acentos do português podem
 							cair na fonte de reserva.
 						</p>
 					)}

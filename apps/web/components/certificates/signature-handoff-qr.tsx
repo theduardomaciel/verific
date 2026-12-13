@@ -69,12 +69,10 @@ export function SignatureHandoffQr({
 	if (status === "claimed") {
 		return (
 			<div className="rounded-md border p-4">
-				<p className="text-sm font-medium">
-					Convite transferido para o celular
-				</p>
+				<p className="text-sm font-medium">Sessão transferida</p>
 				<p className="text-muted-foreground text-sm">
-					Continue no celular: falta confirmar o código enviado por
-					e-mail e assinar. Você pode fechar esta aba.
+					Continue no celular. Falta confirmar o código enviado por
+					e-mail e assinar, e você já pode fechar esta aba.
 				</p>
 			</div>
 		);

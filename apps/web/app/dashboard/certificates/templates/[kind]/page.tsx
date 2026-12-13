@@ -1677,7 +1677,7 @@ function ElementPanel({
 						</Select>
 						<p className="text-muted-foreground text-xs">
 							{element.type === "signature"
-								? "Em arte escura, use “Inverter” para o traço ficar claro. A imagem da biblioteca não é alterada: a mesma serve em qualquer modelo."
+								? "Em arte escura, use “Inverter” para o traço ficar claro. A imagem da biblioteca não é alterada e serve em qualquer modelo."
 								: "Use “Inverter” para logos brancos sobre arte escura, ou imagens pretas sobre arte clara."}
 						</p>
 					</div>
@@ -1763,7 +1763,7 @@ function ElementPanel({
 				{element.type === "verification" ? (
 					<>
 						<p className="text-muted-foreground text-sm sm:col-span-2">
-							Bloco legado: prefira QR + código + um texto com os
+							Bloco legado. Prefira QR, código e um texto com os
 							campos de verificação. Ele continua funcionando nos
 							modelos antigos.
 						</p>
@@ -1786,7 +1786,7 @@ function ElementPanel({
 							/>
 							{!(element.message ?? "").trim() ? (
 								<p className="text-destructive text-xs">
-									Mensagem vazia: enquanto estiver assim, o
+									Mensagem vazia. Enquanto estiver assim, o
 									layout usa a mensagem padrão de verificação.
 								</p>
 							) : null}

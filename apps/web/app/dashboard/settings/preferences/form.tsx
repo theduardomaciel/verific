@@ -92,7 +92,7 @@ export function ProjectSettingsPreferencesForm({ project }: Props) {
 					/>
 					<p className="text-muted-foreground text-center text-xs md:max-w-[80%]">
 						{archived
-							? "Evento arquivado: revise a prévia e emita em Certificados."
+							? "Evento arquivado. Revise a prévia e emita em Certificados."
 							: "Arquive o evento para congelar os dados e liberar a emissão."}
 					</p>
 				</div>

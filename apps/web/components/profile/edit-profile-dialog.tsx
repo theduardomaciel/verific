@@ -104,7 +104,7 @@ export function EditProfileDialog({
 								Zona de perigo
 							</h3>
 							<p className="text-muted-foreground text-xs">
-								Sair do evento é irreversível: você perde o
+								Sair do evento é irreversível. Você perde o
 								acesso e todas as suas inscrições em atividades
 								são canceladas.
 							</p>

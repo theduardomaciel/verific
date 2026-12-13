@@ -9,7 +9,7 @@ export function FeatureCards() {
 				<FeatureCard
 					icon={<Settings className="h-8 w-8" />}
 					title="Gerenciamento descomplicado"
-					description="Centralize todas as etapas do evento em um só lugar: agenda, palestras, inscrições e relatórios — tudo intuitivo e fácil de usar."
+					description="Agenda, palestras, inscrições e relatórios em um só lugar, com tudo simples de usar."
 				/>
 				<FeatureCard
 					icon={<Users className="h-8 w-8" />}
