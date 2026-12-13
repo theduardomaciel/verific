@@ -44,7 +44,7 @@ describe("RichTextEditor toolbar", () => {
 			document.dispatchEvent(new Event("selectionchange"));
 		});
 		expect(
-			screen.getByRole("button", { name: "Ênfase (Ctrl+B)" }),
+			screen.getByRole("button", { name: "Negrito (Ctrl+B)" }),
 		).toHaveAttribute("aria-pressed", "true");
 	});
 });
@@ -180,7 +180,7 @@ describe("ênfase e peso pelo mesmo caminho", () => {
 			fireEvent.mouseUp(editor);
 			document.dispatchEvent(new Event("selectionchange"));
 		});
-		const button = screen.getByRole("button", { name: "Ênfase (Ctrl+B)" });
+		const button = screen.getByRole("button", { name: "Negrito (Ctrl+B)" });
 
 		await act(async () => {
 			button.click();
@@ -226,7 +226,7 @@ describe("ênfase e peso pelo mesmo caminho", () => {
 			document.dispatchEvent(new Event("selectionchange"));
 		});
 		await act(async () => {
-			screen.getByRole("button", { name: "Ênfase (Ctrl+B)" }).click();
+			screen.getByRole("button", { name: "Negrito (Ctrl+B)" }).click();
 		});
 		expect(changes.at(-1)).toBe("**{{participant_name}}** Souza");
 	});

@@ -1087,7 +1087,7 @@ export function RichTextEditor({
 					onClick={toggleBold}
 					title={
 						canEmphasize
-							? "Ênfase (Ctrl+B)"
+							? "Negrito (Ctrl+B)"
 							: "A família não tem peso acima do bloco"
 					}
 					disabled={readOnly || !canEmphasize}
