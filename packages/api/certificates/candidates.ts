@@ -31,6 +31,10 @@ import {
 	sortCertificateCandidates,
 	type CertificateCandidateSort,
 } from "./candidates-sort";
+import {
+	resolveCertificateEligibility,
+	type CertificateCandidateEligibility,
+} from "./eligibility";
 import { computeWorkloadFromRecords } from "./workload";
 
 import type { WorkloadReceptionCredit } from "./workload";
@@ -106,6 +110,8 @@ export interface CertificateCandidate {
 	roleLabel: string;
 	workloadMinutes: number;
 	eligible: boolean;
+	/** Estado filtrável correspondente a `eligible`/`reason`. */
+	eligibility: CertificateCandidateEligibility;
 	reason: string | null;
 	activities: CandidateActivity[];
 	/** Créditos de participação no evento que entram no total. */
@@ -614,15 +620,16 @@ export async function buildCertificateCandidates(
 				activityTitle: CERTIFICATE_RECEPTION_TITLE,
 				roleLabel: "participante",
 				workloadMinutes: minutes,
-				eligible: minutes > 0 && !blocked && !alreadyIssued,
-				reason: alreadyIssued
-					? "Já possui este certificado."
-					: (blocked ??
-						(minutes > 0
+				...resolveCertificateEligibility({
+					alreadyIssued,
+					blocked,
+					missingWorkload:
+						minutes > 0
 							? null
 							: workload.receptionNeedsActivity
 								? "As horas de participação só contam para quem assistiu a alguma atividade."
-								: "Sem horas de participação.")),
+								: "Sem horas de participação.",
+				}),
 				// Uma linha só, com as datas do evento: é o que o PDF imprime
 				// em `{{activities}}` e no breakdown.
 				activities:
@@ -688,10 +695,10 @@ export async function buildCertificateCandidates(
 						activityTitle: selectedActivity!.name,
 						roleLabel: "participante",
 						workloadMinutes: activityMinutes(selectedActivity!),
-						eligible: !blocked && !alreadyIssued,
-						reason: alreadyIssued
-							? "Já possui este certificado."
-							: blocked,
+						...resolveCertificateEligibility({
+							alreadyIssued,
+							blocked,
+						}),
 						activities: [candidateActivity(selectedActivity!)],
 						reception: [],
 						notCountedActivities: [],
@@ -729,18 +736,16 @@ export async function buildCertificateCandidates(
 				activityTitle: null,
 				roleLabel: "participante",
 				workloadMinutes: workload.totalMinutes,
-				eligible:
-					hasWorkload && minimumMet && !alreadyIssued && !blocked,
-				reason: alreadyIssued
-					? "Já possui este certificado."
-					: (blocked ??
-						(!hasWorkload
-							? workload.receptionNeedsActivity
-								? "As horas de participação só contam para quem assistiu a alguma atividade."
-								: "Sem carga horária registrada."
-							: minimumMet
-								? null
-								: "Carga horária mínima não atingida.")),
+				...resolveCertificateEligibility({
+					alreadyIssued,
+					blocked,
+					missingWorkload: hasWorkload
+						? null
+						: workload.receptionNeedsActivity
+							? "As horas de participação só contam para quem assistiu a alguma atividade."
+							: "Sem carga horária registrada.",
+					belowMinimum: !minimumMet,
+				}),
 				activities: workload.activities.flatMap((item) => {
 					const act = activityById.get(item.activityId);
 					return act ? [candidateActivity(act)] : [];
@@ -805,10 +810,10 @@ export async function buildCertificateCandidates(
 							(total, row) => total + activityMinutes(row),
 							0,
 						),
-						eligible: !blocked && !alreadyIssued,
-						reason: alreadyIssued
-							? "Já possui este certificado."
-							: blocked,
+						...resolveCertificateEligibility({
+							alreadyIssued,
+							blocked,
+						}),
 						activities: acts.map(candidateActivity),
 						reception: [],
 						notCountedActivities: [],
@@ -873,10 +878,10 @@ export async function buildCertificateCandidates(
 						(total, row) => total + activityMinutes(row),
 						0,
 					),
-					eligible: !blocked && !alreadyIssued,
-					reason: alreadyIssued
-						? "Já possui este certificado."
-						: blocked,
+					...resolveCertificateEligibility({
+						alreadyIssued,
+						blocked,
+					}),
 					activities: acts.map(candidateActivity),
 					reception: [],
 					notCountedActivities: [],
