@@ -11,6 +11,7 @@ import {
 	Download,
 	FileArchive,
 	Loader2,
+	Mail,
 	RotateCw,
 	TriangleAlert,
 } from "lucide-react";
@@ -50,6 +51,7 @@ import {
 	type CertificateBreakdownTarget,
 } from "@/components/certificates/certificate-breakdown-dialog";
 import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
+import { NotifyIssuedCard } from "@/components/certificates/notify-issued-card";
 import { ReissueCertificateDialog } from "@/components/certificates/reissue-certificate-dialog";
 import { RevokeCertificateDialog } from "@/components/certificates/revoke-certificate-dialog";
 import { SendInvitationsCard } from "@/components/certificates/send-invitations-card";
@@ -96,6 +98,50 @@ const CANDIDATE_SORT_LABELS: Record<CandidateSort, string> = {
 	workload_desc: "Carga horária (maior primeiro)",
 	workload_asc: "Carga horária (menor primeiro)",
 };
+
+/**
+ * Estado do aviso "certificados disponíveis" na tabela de emitidos.
+ *
+ * A ausência de linha na fila é exatamente o caso que a organização resolve
+ * aqui: emitir sem avisar deixou o certificado pronto e o e-mail pendente.
+ */
+const NOTIFY_STATUS_LABELS: Record<string, string> = {
+	pending: "Na fila",
+	sending: "Enviando",
+	sent: "Avisado",
+	failed: "Falhou",
+	blocked_quota: "Sem cota",
+	skipped: "Não enviado",
+};
+
+function NotifyBadge({
+	state,
+}: {
+	state?: { status: string; sentAt: string | null };
+}) {
+	if (!state) {
+		return (
+			<span className="text-muted-foreground text-xs">Não avisado</span>
+		);
+	}
+	const sent = state.status === "sent";
+	return (
+		<span
+			className={
+				sent
+					? "text-xs text-emerald-600 dark:text-emerald-400"
+					: "text-muted-foreground text-xs"
+			}
+			title={
+				state.sentAt
+					? `Enviado em ${new Date(state.sentAt).toLocaleString("pt-BR")}`
+					: undefined
+			}
+		>
+			{NOTIFY_STATUS_LABELS[state.status] ?? state.status}
+		</span>
+	);
+}
 
 function countLabel(count: number, singular: string, plural: string) {
 	return `${count} ${pluralize(count, singular, plural)}`;
@@ -199,6 +245,10 @@ export default function CertificatesPage() {
 	const [issuedPage, setIssuedPage] = useState(1);
 	const [selectingAll, setSelectingAll] = useState(false);
 	const [acknowledgeClosure, setAcknowledgeClosure] = useState(false);
+	// O aviso por e-mail sai junto da emissão, a não ser que a organização
+	// queira conferir o PDF antes; nesse caso ele fica pendente na aba
+	// Emitidos.
+	const [notifyOnIssue, setNotifyOnIssue] = useState(true);
 	// `null` até a primeira interação: a aba inicial depende do modo, que
 	// chega depois da configuração (`on_demand` abre no convite).
 	const [tab, setTab] = useState<string | null>(null);
@@ -273,6 +323,17 @@ export default function CertificatesPage() {
 		},
 	);
 
+	// Filtro sem paginação: é o recorte que a rodada de avisos alcança.
+	const notifyFilter = {
+		kind,
+		scope,
+		activityId: scope === "activity" ? activityId || undefined : undefined,
+		query: debouncedSearch || undefined,
+	};
+	/** Estado do aviso de um certificado emitido (por pessoa + lote). */
+	const notifiedFor = (userId: string, issuanceBatchId: string) =>
+		issued.data?.notified[`${userId}:${issuanceBatchId}`];
+
 	const issue = trpc.issueCertificates.useMutation({
 		onSuccess: async (result) => {
 			setSelected(new Set());
@@ -288,6 +349,34 @@ export default function CertificatesPage() {
 		},
 		onError: (error) => {
 			toast.error(error.message || "Não foi possível emitir.");
+		},
+	});
+
+	/**
+	 * Aviso de certificados disponíveis, por linha da tabela.
+	 *
+	 * `resend` acompanha o estado: quem ainda não foi avisado recebe o primeiro
+	 * e-mail (a rodada é idempotente), quem já recebeu ganha um reenvio com
+	 * chave nova.
+	 */
+	const notifyIssued = trpc.notifyIssuedCertificates.useMutation({
+		onSuccess: async (result) => {
+			await Promise.all([
+				utils.listCertificates.invalidate(),
+				utils.countPendingCertificateNotifications.invalidate(),
+			]);
+			const withoutEmail =
+				result.withoutEmail > 0
+					? ` ${result.withoutEmail} sem e-mail cadastrado.`
+					: "";
+			toast.success(
+				result.notified > 0
+					? `Aviso enviado para ${result.notified} ${pluralize(result.notified, "pessoa", "pessoas")}.${withoutEmail}`
+					: `Nenhum aviso enviado.${withoutEmail}`,
+			);
+		},
+		onError: (error) => {
+			toast.error(error.message || "Não foi possível avisar.");
 		},
 	});
 
@@ -908,6 +997,7 @@ export default function CertificatesPage() {
 														scope === "activity"
 															? activityId
 															: null,
+													notify: notifyOnIssue,
 													rows: [...selected].map(
 														(userId) => {
 															const override =
@@ -961,6 +1051,28 @@ export default function CertificatesPage() {
 												: `Emitir ${selectedEligible}`}
 										</Button>
 									</div>
+
+									<label className="flex items-start gap-2 text-sm">
+										<input
+											type="checkbox"
+											className="mt-0.5"
+											checked={notifyOnIssue}
+											onChange={(event) =>
+												setNotifyOnIssue(
+													event.target.checked,
+												)
+											}
+										/>
+										<span>
+											Avisar por e-mail ao emitir
+											<span className="text-muted-foreground">
+												{" "}
+												— desmarque para conferir o PDF
+												antes; o aviso fica pendente na
+												aba Emitidos.
+											</span>
+										</span>
+									</label>
 
 									{requiresClosureAcknowledgement ? (
 										<label className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
@@ -1327,7 +1439,7 @@ export default function CertificatesPage() {
 												{totalCandidates === 0 ? (
 													<tr>
 														<td
-															colSpan={5}
+															colSpan={6}
 															className="text-muted-foreground p-4 text-center"
 														>
 															Nenhuma pessoa
@@ -1371,6 +1483,10 @@ export default function CertificatesPage() {
 
 				<TabsContent value="issued" className="flex flex-col gap-4">
 					{issuanceCard}
+					<NotifyIssuedCard
+						projectId={projectId}
+						filter={notifyFilter}
+					/>
 					<Card className="overflow-hidden py-0">
 						<CardContent className="p-0">
 							{issued.isPending ? (
@@ -1399,6 +1515,7 @@ export default function CertificatesPage() {
 												<TableHead>Tipo</TableHead>
 												<TableHead>Carga</TableHead>
 												<TableHead>Código</TableHead>
+												<TableHead>Aviso</TableHead>
 												<TableHead className="text-right">
 													Ações
 												</TableHead>
@@ -1475,8 +1592,52 @@ export default function CertificatesPage() {
 													<TableCell className="font-mono text-xs">
 														{certificate.code}
 													</TableCell>
+													<TableCell>
+														<NotifyBadge
+															state={notifiedFor(
+																certificate.userId,
+																certificate.issuanceBatchId,
+															)}
+														/>
+													</TableCell>
 													<TableCell className="text-right">
 														<div className="flex flex-wrap items-center justify-end gap-2">
+															<Button
+																variant="outline"
+																size="sm"
+																disabled={
+																	notifyIssued.isPending
+																}
+																onClick={() =>
+																	notifyIssued.mutate(
+																		{
+																			projectId,
+																			targets:
+																				[
+																					{
+																						userId: certificate.userId,
+																						issuanceBatchId:
+																							certificate.issuanceBatchId,
+																					},
+																				],
+																			resend: Boolean(
+																				notifiedFor(
+																					certificate.userId,
+																					certificate.issuanceBatchId,
+																				),
+																			),
+																		},
+																	)
+																}
+															>
+																<Mail />
+																{notifiedFor(
+																	certificate.userId,
+																	certificate.issuanceBatchId,
+																)
+																	? "Avisar de novo"
+																	: "Avisar"}
+															</Button>
 															<Button
 																asChild
 																variant="outline"

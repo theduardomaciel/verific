@@ -748,6 +748,21 @@ async function waitlistStatus(
 /* Registry                                                            */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Chave do aviso de certificados sem o sufixo de reenvio.
+ *
+ * O reenvio manual acrescenta um id à chave para o `onConflictDoNothing` não
+ * engolir o segundo envio. Quem precisa saber se a pessoa **já foi avisada**
+ * compara pelo prefixo desta chave.
+ */
+export function certificateAvailableKeyBase(refs: {
+	projectId: string;
+	userId: string;
+	issuanceBatchId: string;
+}): string {
+	return `certificate_available:${refs.projectId}:${refs.userId}:${refs.issuanceBatchId}`;
+}
+
 export const notificationRegistry = {
 	event_registration_confirmation: {
 		key: "event_registration_confirmation",
@@ -1468,11 +1483,20 @@ export const notificationRegistry = {
 		defaultEnabled: true,
 		description:
 			"Aviso de que um ou mais certificados foram emitidos, com link para baixar no painel da conta.",
-		entityRefs: ["projectId", "userId", "issuanceBatchId"],
+		entityRefs: ["projectId", "userId", "issuanceBatchId", "resendId?"],
 		idempotencyKeyFormat:
-			"certificate_available:{projectId}:{userId}:{issuanceBatchId}",
-		buildIdempotencyKey: (refs) =>
-			`certificate_available:${requiredString(refs, "projectId")}:${requiredString(refs, "userId")}:${requiredString(refs, "issuanceBatchId")}`,
+			"certificate_available:{projectId}:{userId}:{issuanceBatchId}[:{resendId}]",
+		buildIdempotencyKey: (refs) => {
+			const base = certificateAvailableKeyBase({
+				projectId: requiredString(refs, "projectId"),
+				userId: requiredString(refs, "userId"),
+				issuanceBatchId: requiredString(refs, "issuanceBatchId"),
+			});
+			// Reenvio manual de quem já foi avisado: só a chave muda, senão o
+			// `onConflictDoNothing` engoliria o envio.
+			const resendId = optionalString(refs, "resendId");
+			return resendId ? `${base}:${resendId}` : base;
+		},
 		async validate(refs) {
 			const projectId = requiredString(refs, "projectId");
 			const userId = requiredString(refs, "userId");

@@ -220,6 +220,19 @@ describe("idempotency keys", () => {
 			confirmed.buildIdempotencyKey(replay),
 		);
 	});
+
+	it("reenvio manual de certificado usa uma chave nova", () => {
+		const definition = notificationRegistry.certificate_available;
+		const base = { projectId: "e1", userId: "u1", issuanceBatchId: "b1" };
+		expect(definition.buildIdempotencyKey(base)).toBe(
+			"certificate_available:e1:u1:b1",
+		);
+		// Reenviar precisa de chave própria: com a mesma, o
+		// `onConflictDoNothing` engoliria o segundo envio.
+		expect(
+			definition.buildIdempotencyKey({ ...base, resendId: "r1" }),
+		).toBe("certificate_available:e1:u1:b1:r1");
+	});
 });
 
 /** Refs each `validate` needs to reach its first database read. */

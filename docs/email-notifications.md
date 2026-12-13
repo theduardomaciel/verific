@@ -158,3 +158,32 @@ pnpm --filter @verific/api email:dev
 - "Travada" (`sending` com `updatedAt` além de 10 min) é derivada no SQL,
   nunca no cliente. Respostas nunca incluem HTML ou props renderizados;
   `entityRefs` (ids e escalares) é exposto ao organizador para o diagnóstico.
+
+## Aviso de certificados: emitir agora, avisar depois
+
+O e-mail `certificate_available` ("seus certificados estão disponíveis") era
+disparado só dentro da emissão. Isso amarrava duas decisões que não são a mesma:
+emitir o documento e avisar a pessoa. Quem quisesse conferir o PDF antes de
+avisar não tinha caminho — ou avisava junto, ou reemitia depois.
+
+Agora são dois passos:
+
+- `issueCertificates` aceita `notify: false`. O certificado é emitido e o e-mail
+  fica pendente; o padrão continua avisando na hora.
+- `notifyIssuedCertificates` manda a rodada que faltou, calculada pelo filtro da
+  aba Emitidos (`countPendingCertificateNotifications` mostra o número antes).
+  Sem `resend`, quem já tem linha na fila fica de fora — repetir a rodada nunca
+  duplica e-mail.
+- `resend: true` reenvia para quem já recebeu. A chave de idempotência ganha o
+  sufixo `:{resendId}` (`resendId` é um ref opcional declarado no registro); sem
+  ele, o `onConflictDoNothing` engoliria o segundo envio. O conteúdo continua
+  sendo reconstruído dos certificados, então reenvio nunca sai com dado velho.
+
+O estado aparece por pessoa + lote de emissão na aba Emitidos: sem linha na fila
+é "Não avisado"; `sent` é "Avisado"; `pending`/`sending`, `failed`,
+`blocked_quota` e `skipped` aparecem com o próprio nome, porque cada um pede uma
+decisão diferente (esperar, reenviar à mão, conferir a cota). Falha retentável é
+retentada pela fila; o reenvio manual é para quem perdeu a mensagem.
+
+Tudo isso grava `certificate.notifications_sent` no log do evento, com quantos
+saíram, quantos ficaram sem e-mail e se foi reenvio.

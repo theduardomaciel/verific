@@ -107,6 +107,10 @@ const TYPE_META: Record<
 		label: "Convites para emissão enviados",
 		icon: Send,
 	},
+	"certificate.notifications_sent": {
+		label: "Avisos de certificados enviados",
+		icon: Send,
+	},
 	"certificate.revoked": { label: "Certificado revogado", icon: Ban },
 	"certificate.reissued": {
 		label: "Certificado reemitido",

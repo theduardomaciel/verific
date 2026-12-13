@@ -657,12 +657,21 @@ export async function notifyActivityCancelled(args: {
 	return dispatchAfterResponse(inputs);
 }
 
-/** Um e-mail por pessoa por lote de emissão, listando todos os certificados. */
+/**
+ * Um e-mail por pessoa por lote de emissão, listando todos os certificados.
+ *
+ * `resendId` entra na chave de idempotência: sem ele, avisar de novo quem já
+ * recebeu seria descartado pelo `onConflictDoNothing`. O conteúdo continua
+ * sendo reconstruído dos certificados, então um reenvio nunca sai com dado
+ * velho.
+ */
 export async function notifyCertificatesAvailable(args: {
 	eventId: string;
 	userId: string;
 	issuanceBatchId: string;
 	to: string;
+	/** Só em reenvio manual: identifica a rodada de aviso. */
+	resendId?: string;
 }): Promise<void> {
 	const definition = getNotificationDefinition("certificate_available");
 	if (!definition) return;
@@ -670,6 +679,7 @@ export async function notifyCertificatesAvailable(args: {
 		projectId: args.eventId,
 		userId: args.userId,
 		issuanceBatchId: args.issuanceBatchId,
+		...(args.resendId ? { resendId: args.resendId } : {}),
 	};
 	await dispatchNotifications([
 		{
