@@ -8,14 +8,19 @@ import {
 	encodeQrModules,
 	mmToPt,
 } from "@verific/document-editor";
-import { DEFAULT_CERTIFICATE_ROLE_MAP } from "@verific/drizzle/certificate-settings";
 import {
+	DEFAULT_CERTIFICATE_ROLE_MAP,
+	type ActivityCategory,
+} from "@verific/drizzle/certificate-settings";
+import {
+	CERTIFICATE_RECEPTION_ACTIVITY_ID,
 	DEFAULT_VERIFICATION_MESSAGE,
 	parseCertificateTemplateLayout,
 	type CertificateArtFit,
 	type CertificateSnapshot,
 	type CertificateTemplateLayout,
 } from "@verific/drizzle/certificate-template";
+import { activityCategoryLabels } from "@verific/drizzle/enum/category";
 import { DEFAULT_TIME_ZONE, formatInstant } from "@verific/drizzle/time";
 
 import { formatCpf } from "../cpf";
@@ -228,6 +233,25 @@ function activityTypeGender(snapshot: CertificateSnapshot): "m" | "f" {
 	].gender;
 }
 
+/**
+ * Rótulo impresso em `{{activity_type}}`.
+ *
+ * O snapshot guarda a chave do enum (`lecture`, `round-table`), que não é o que
+ * se lê num certificado: o placeholder imprime a palavra em português. A
+ * inicial fica minúscula porque o texto padrão o coloca depois de preposição
+ * ("na palestra", "na mesa redonda"), mesmo registro de `{{role}}`. A recepção
+ * não tem categoria — o documento cobre as horas no evento —, e `reception`
+ * sozinho não quer dizer nada para quem lê.
+ */
+function activityTypeLabel(snapshot: CertificateSnapshot): string {
+	const type = snapshot.activities[0]?.type;
+	if (!type) return "";
+	if (type === CERTIFICATE_RECEPTION_ACTIVITY_ID) return "evento";
+	const label = activityCategoryLabels[type as ActivityCategory];
+	if (!label) return "";
+	return label.charAt(0).toLowerCase() + label.slice(1);
+}
+
 export function resolveCertificatePlaceholders(
 	text: string,
 	input: {
@@ -271,7 +295,7 @@ export function resolveCertificatePlaceholders(
 			DEFAULT_TIME_ZONE,
 		),
 		activity_title: snapshot.activities[0]?.title ?? "",
-		activity_type: snapshot.activities[0]?.type ?? "",
+		activity_type: activityTypeLabel(snapshot),
 		activity_date: snapshot.activities[0]
 			? formatDateRange(
 					snapshot.activities[0].dateStart,

@@ -78,7 +78,7 @@ describe("resolveCertificatePlaceholders", () => {
 			},
 		);
 
-		expect(text).toBe("na round-table da realizada");
+		expect(text).toBe("na mesa redonda da realizada");
 	});
 
 	it("remove marcação de negrito e espaços repetidos", () => {
@@ -178,8 +178,9 @@ describe("resolveCertificatePlaceholders", () => {
 			],
 		};
 
-		// `"reception"` não existe em DEFAULT_CERTIFICATE_ROLE_MAP: o gênero cai
-		// no masculino em vez de estourar na renderização.
+		// `"reception"` não existe nem no mapa de papéis nem no de categorias: o
+		// gênero cai no masculino e o rótulo é "evento", porque o documento
+		// cobre as horas no evento e não uma atividade.
 		expect(
 			resolveCertificatePlaceholders(
 				"{{no_na}} {{activity_type}} — {{activities}} — {{workload}}",
@@ -190,7 +191,7 @@ describe("resolveCertificatePlaceholders", () => {
 					issuedAt: "2026-11-01T12:00:00.000Z",
 				},
 			),
-		).toBe("no reception — Participação no evento — 2 horas");
+		).toBe("no evento — Participação no evento — 2 horas");
 	});
 });
 
