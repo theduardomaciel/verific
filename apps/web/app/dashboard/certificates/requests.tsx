@@ -89,7 +89,7 @@ export function CertificateRequestsList({ projectId }: { projectId: string }) {
 	return (
 		<Card className="overflow-hidden">
 			<CardContent className="flex flex-col gap-4 p-0">
-				<div className="flex flex-wrap items-center gap-2 px-4 pt-4">
+				<div className="flex flex-wrap items-center gap-2 px-4">
 					{STATUS_TABS.map((option) => (
 						<Button
 							key={option}
@@ -176,7 +176,7 @@ export function CertificateRequestsList({ projectId }: { projectId: string }) {
 				)}
 
 				{total > 0 ? (
-					<p className="text-muted-foreground px-4 pb-4 text-xs">
+					<p className="text-muted-foreground px-4 text-xs">
 						{total}{" "}
 						{pluralize(total, "solicitação", "solicitações")}{" "}
 						{pluralize(

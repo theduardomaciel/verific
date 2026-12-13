@@ -98,6 +98,7 @@ const nextConfig: NextConfig = {
 			...(storagePattern ? [storagePattern] : []),
 		],
 	},
+	allowedDevOrigins: ["192.168.0.3"],
 };
 
 export default nextConfig;
