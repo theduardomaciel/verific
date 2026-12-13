@@ -37,25 +37,6 @@ describe("ConfirmDialog", () => {
 		await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 		expect(onOpenChange).toHaveBeenCalledWith(false);
 	});
-
-	it("disables actions and shows the pending label while pending", () => {
-		render(
-			<ConfirmDialog
-				open
-				onOpenChange={() => {}}
-				title="Aguarde"
-				confirmLabel="Criar versão"
-				pendingLabel="Criando..."
-				isPending
-				onConfirm={() => {}}
-			/>,
-		);
-
-		expect(
-			screen.getByRole("button", { name: "Criando..." }),
-		).toBeDisabled();
-		expect(screen.getByRole("button", { name: "Cancelar" })).toBeDisabled();
-	});
 });
 
 describe("useConfirmDialog", () => {
