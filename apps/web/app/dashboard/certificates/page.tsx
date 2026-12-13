@@ -9,6 +9,7 @@ import {
 	Ban,
 	Calculator,
 	Download,
+	EllipsisIcon,
 	FileArchive,
 	Loader2,
 	Mail,
@@ -28,6 +29,11 @@ import { Combobox } from "@/components/ui/combobox";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@/components/ui/popover";
 import {
 	Select,
 	SelectContent,
@@ -840,30 +846,53 @@ export default function CertificatesPage() {
 							Assinaturas
 						</Link>
 					</Button>
-					<Button
-						variant="outline"
-						disabled={exporting !== null}
-						onClick={() => void downloadCsv()}
-					>
-						{exporting === "csv" ? (
-							<Loader2 className="animate-spin" />
-						) : (
-							<Download />
-						)}
-						{exporting === "csv" ? "Exportando…" : "Exportar CSV"}
-					</Button>
-					<Button
-						variant="outline"
-						disabled={exporting !== null}
-						onClick={() => void startZipExport()}
-					>
-						{exporting === "zip" ? (
-							<Loader2 className="animate-spin" />
-						) : (
-							<FileArchive />
-						)}
-						{exporting === "zip" ? "Preparando…" : "Exportar ZIP"}
-					</Button>
+					<Popover>
+						<PopoverTrigger asChild>
+							<Button
+								size="icon-sm"
+								variant="outline"
+								aria-label="Exportar certificados"
+							>
+								<EllipsisIcon />
+							</Button>
+						</PopoverTrigger>
+						<PopoverContent align="end" className="w-fit p-1!">
+							<div className="grid gap-1">
+								<Button
+									className="justify-start gap-3"
+									size="sm"
+									variant="ghost"
+									disabled={exporting !== null}
+									onClick={() => void downloadCsv()}
+								>
+									{exporting === "csv" ? (
+										<Loader2 className="animate-spin" />
+									) : (
+										<Download />
+									)}
+									{exporting === "csv"
+										? "Exportando…"
+										: "Exportar CSV"}
+								</Button>
+								<Button
+									className="justify-start gap-3"
+									size="sm"
+									variant="ghost"
+									disabled={exporting !== null}
+									onClick={() => void startZipExport()}
+								>
+									{exporting === "zip" ? (
+										<Loader2 className="animate-spin" />
+									) : (
+										<FileArchive />
+									)}
+									{exporting === "zip"
+										? "Preparando…"
+										: "Exportar ZIP"}
+								</Button>
+							</div>
+						</PopoverContent>
+					</Popover>
 					<Button asChild variant="outline">
 						<Link
 							href={`/dashboard/certificates/templates/${kind}`}
