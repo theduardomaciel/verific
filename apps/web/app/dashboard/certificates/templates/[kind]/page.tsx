@@ -38,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Label } from "@/components/ui/label";
+import { LabelWithTip } from "@/components/ui/label-with-tip";
 import { NumberField } from "@/components/ui/number-field";
 import {
 	Select,
@@ -983,10 +984,9 @@ function TemplateForm({
 							</div>
 
 							<div className="flex flex-col gap-2">
-								<Label className="flex items-center gap-1">
+								<LabelWithTip tip="Ideal 3508 × 2480 px (300 dpi, A4 paisagem)">
 									Arte de fundo
-									<InfoTip text="Ideal 3508 × 2480 px (300 dpi, A4 paisagem)" />
-								</Label>
+								</LabelWithTip>
 								<ArtworkUpload
 									projectId={projectId}
 									purpose="certificate-artwork"
@@ -1658,10 +1658,9 @@ function ElementPanel({
 				) : null}
 				{element.type === "image" || element.type === "signature" ? (
 					<div className="flex flex-col gap-2 text-sm">
-						<span className="flex items-center gap-1">
-							<Label>Ajuste da arte</Label>
-							<InfoTip text="Caber inteira mantém a proporção e pode deixar espaço na caixa. Preencher amplia até cobrir a caixa e corta o excedente. Esticar deforma a arte para acompanhar a caixa." />
-						</span>
+						<LabelWithTip tip="Caber inteira mantém a proporção e pode deixar espaço na caixa. Preencher amplia até cobrir a caixa e corta o excedente. Esticar deforma a arte para acompanhar a caixa.">
+							Ajuste da arte
+						</LabelWithTip>
 						<Select
 							disabled={element.locked}
 							value={element.fit ?? "contain"}
@@ -1688,16 +1687,15 @@ function ElementPanel({
 				) : null}
 				{element.type === "image" || element.type === "signature" ? (
 					<div className="flex flex-col gap-2 text-sm">
-						<span className="flex items-center gap-1">
-							<Label>Contraste sobre a arte</Label>
-							<InfoTip
-								text={
-									element.type === "signature"
-										? "Em arte escura, use “Inverter” para o traço ficar claro. A imagem da biblioteca não é alterada e serve em qualquer modelo."
-										: "Use “Inverter” para logos brancos sobre arte escura, ou imagens pretas sobre arte clara."
-								}
-							/>
-						</span>
+						<LabelWithTip
+							tip={
+								element.type === "signature"
+									? "Em arte escura, use “Inverter” para o traço ficar claro. A imagem da biblioteca não é alterada e serve em qualquer modelo."
+									: "Use “Inverter” para logos brancos sobre arte escura, ou imagens pretas sobre arte clara."
+							}
+						>
+							Contraste sobre a arte
+						</LabelWithTip>
 						<Select
 							disabled={element.locked}
 							value={element.tone ?? "normal"}
@@ -1721,10 +1719,9 @@ function ElementPanel({
 				) : null}
 				{element.type === "signature" ? (
 					<div className="flex flex-col gap-2 text-sm sm:col-span-2">
-						<span className="flex items-center gap-1">
-							<Label>Legenda abaixo da assinatura</Label>
-							<InfoTip text="Texto impresso sob a arte da assinatura. A legenda ocupa 42% da altura do bloco; sem ela, a imagem usa o espaço inteiro." />
-						</span>
+						<LabelWithTip tip="Texto impresso sob a arte da assinatura. A legenda ocupa 42% da altura do bloco; sem ela, a imagem usa o espaço inteiro.">
+							Legenda abaixo da assinatura
+						</LabelWithTip>
 						<div className="grid gap-1.5 sm:grid-cols-2">
 							<label className="flex items-center gap-2">
 								<input
@@ -2023,12 +2020,11 @@ function ElementPanel({
 							/>
 						</label>
 						<div className="flex flex-col gap-2 text-sm">
-							<Label className="flex items-center gap-1">
+							<LabelWithTip
+								tip={`Escolha uma cor com contraste suficiente sobre a arte.${element.type === "verification" ? " O QR permanece preto por legibilidade; a cor vale para a mensagem e o código." : ""}`}
+							>
 								Cor do texto
-								<InfoTip
-									text={`Escolha uma cor com contraste suficiente sobre a arte.${element.type === "verification" ? " O QR permanece preto por legibilidade; a cor vale para a mensagem e o código." : ""}`}
-								/>
-							</Label>
+							</LabelWithTip>
 							<div className="flex flex-wrap items-center gap-2">
 								<ColorPicker
 									key={`${element.id}-${element.color}`}
@@ -2057,16 +2053,15 @@ function ElementPanel({
 							Caixa de texto
 						</div>
 						<div className="flex flex-col gap-2 text-sm sm:col-span-2">
-							<Label className="flex items-center gap-1">
+							<LabelWithTip
+								tip={
+									element.boxMode === "scale"
+										? "Redimensione pelas alças verticais ou cantos para aumentar/diminuir a fonte. “Quando o texto não cabe” define se a fonte reduz ou se entram reticências."
+										: "O texto quebra e se ajusta à caixa. “Quando o texto não cabe” define se a fonte reduz ou se entram reticências."
+								}
+							>
 								Modo da caixa
-								<InfoTip
-									text={
-										element.boxMode === "scale"
-											? "Redimensione pelas alças verticais ou cantos para aumentar/diminuir a fonte. “Quando o texto não cabe” define se a fonte reduz ou se entram reticências."
-											: "O texto quebra e se ajusta à caixa. “Quando o texto não cabe” define se a fonte reduz ou se entram reticências."
-									}
-								/>
-							</Label>
+							</LabelWithTip>
 							<Select
 								disabled={element.locked}
 								value={element.boxMode}
@@ -2151,10 +2146,9 @@ function ElementPanel({
 						{element.boxMode === "fit" &&
 						element.type !== "dynamic_field" ? (
 							<div className="flex flex-col gap-2 text-sm">
-								<Label className="flex items-center gap-1">
+								<LabelWithTip tip="Quando desligado, a altura da caixa decide quantas linhas cabem.">
 									Máx. linhas
-									<InfoTip text="Quando desligado, a altura da caixa decide quantas linhas cabem." />
-								</Label>
+								</LabelWithTip>
 								<label className="flex items-center gap-2 text-sm">
 									<input
 										type="checkbox"

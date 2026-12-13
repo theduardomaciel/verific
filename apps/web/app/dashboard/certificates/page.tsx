@@ -23,14 +23,15 @@ import { toast } from "sonner";
 import type { RouterInputs, RouterOutput } from "@verific/api";
 import { buildWorkloadBreakdown } from "@verific/api/certificates/breakdown";
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
+import { allowsPerActivityParticipant } from "@verific/drizzle/certificate-settings";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Combobox } from "@/components/ui/combobox";
-import { InfoTip } from "@/components/ui/info-tip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LabelWithTip } from "@/components/ui/label-with-tip";
 import {
 	Popover,
 	PopoverContent,
@@ -601,8 +602,11 @@ export default function CertificatesPage() {
 		});
 	};
 
-	const allowedActivityIds =
-		settings.data?.settings.perActivityParticipantActivityIds ?? [];
+	// Lista vazia = todas as atividades (ver `allowsPerActivityParticipant`).
+	const allowsActivity = (activityId: string) =>
+		settings.data
+			? allowsPerActivityParticipant(settings.data.settings, activityId)
+			: true;
 
 	// Função é um enum de frases configurado por evento: participante/monitor
 	// têm rótulo fixo; palestrantes usam o mapa por categoria de atividade.
@@ -744,13 +748,13 @@ export default function CertificatesPage() {
 						</Select>
 					</div>
 					<div className="flex flex-col gap-1.5 text-sm">
-						<div className="flex items-center gap-1.5">
-							<Label htmlFor="certificate-scope">Escopo</Label>
-							<InfoTip
-								text={SCOPE_DESCRIPTIONS[scope]}
-								label="O que este escopo cobre"
-							/>
-						</div>
+						<LabelWithTip
+							htmlFor="certificate-scope"
+							tip={SCOPE_DESCRIPTIONS[scope]}
+							tipLabel="O que este escopo cobre"
+						>
+							Escopo
+						</LabelWithTip>
 						<Select
 							value={scope}
 							onValueChange={(value) => {
@@ -799,9 +803,7 @@ export default function CertificatesPage() {
 								...(activities.data ?? []).map((activity) => ({
 									label: `${activity.name}${
 										kind === "participant" &&
-										!allowedActivityIds.includes(
-											activity.id,
-										)
+										!allowsActivity(activity.id)
 											? " (não habilitada)"
 											: ""
 									}`,

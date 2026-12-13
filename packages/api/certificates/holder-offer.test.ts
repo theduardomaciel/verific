@@ -242,9 +242,29 @@ describe("buildHolderCertificateOffer", () => {
 		expect(monitor[1]?.activityTitle).toBe("Minicurso de Rust");
 	});
 
-	it("só oferece participação por atividade das atividades liberadas", async () => {
+	it("lista vazia libera a participação em todas as atividades", async () => {
 		const result = await offer(
 			context({ settings: { perActivityParticipantActivityIds: [] } }),
+		);
+
+		expect(
+			result.options.some(
+				(option) =>
+					option.kind === "participant" &&
+					option.scope === "activity",
+			),
+		).toBe(true);
+	});
+
+	it("só oferece participação por atividade das atividades liberadas", async () => {
+		const result = await offer(
+			context({
+				settings: {
+					perActivityParticipantActivityIds: [
+						"99999999-9999-4999-8999-999999999999",
+					],
+				},
+			}),
 		);
 
 		expect(
