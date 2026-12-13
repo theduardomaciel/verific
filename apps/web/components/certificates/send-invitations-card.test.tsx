@@ -54,7 +54,7 @@ vi.mock("@/lib/trpc/react", () => ({
 describe("SendInvitationsCard", () => {
 	it("mostra quantos convites sairiam", () => {
 		state.counts = { eligible: 12, alreadyIssued: 3, ineligible: 5 };
-		render(<SendInvitationsCard projectId="p1" issuanceMode="on_demand" />);
+		render(<SendInvitationsCard projectId="p1" />);
 
 		// Os três números ficam em linhas com texto próprio; comparar o
 		// conteúdo do cartão evita depender de como cada linha é quebrada.
@@ -66,7 +66,7 @@ describe("SendInvitationsCard", () => {
 
 	it("não deixa convidar quando ninguém pode emitir", () => {
 		state.counts = { eligible: 0, alreadyIssued: 4, ineligible: 2 };
-		render(<SendInvitationsCard projectId="p1" issuanceMode="on_demand" />);
+		render(<SendInvitationsCard projectId="p1" />);
 
 		const button = screen.getByRole<HTMLButtonElement>("button", {
 			name: "Nada a convidar",
@@ -81,7 +81,7 @@ describe("SendInvitationsCard", () => {
 	it("só envia depois de confirmar", () => {
 		state.counts = { eligible: 12, alreadyIssued: 3, ineligible: 5 };
 		send.mockClear();
-		render(<SendInvitationsCard projectId="p1" issuanceMode="on_demand" />);
+		render(<SendInvitationsCard projectId="p1" />);
 
 		fireEvent.click(screen.getByRole("button", { name: "Convidar" }));
 
@@ -93,25 +93,10 @@ describe("SendInvitationsCard", () => {
 		expect(send).toHaveBeenCalledWith({ projectId: "p1" });
 	});
 
-	it("explica por que não dá para convidar fora do modo sob demanda", () => {
-		state.counts = { eligible: 0, alreadyIssued: 0, ineligible: 0 };
-		render(<SendInvitationsCard projectId="p1" issuanceMode="organizer" />);
-
-		// A aba é permanente: em vez do erro de pré-condição da API, o cartão
-		// diz o motivo e leva para onde o modo é escolhido.
-		expect(document.body.textContent).toContain(
-			"disponível apenas para eventos que emitem sob demanda",
-		);
-		expect(screen.queryByRole("button", { name: "Convidar" })).toBeNull();
-		expect(
-			screen.getByRole("link", { name: "Definir quem emite" }),
-		).toBeTruthy();
-	});
-
 	it("mostra o erro da prévia quando a falha não é o modo", () => {
 		state.counts = { eligible: 0, alreadyIssued: 0, ineligible: 0 };
 		state.error = "Você não tem permissão para gerenciar certificados.";
-		render(<SendInvitationsCard projectId="p1" issuanceMode="on_demand" />);
+		render(<SendInvitationsCard projectId="p1" />);
 
 		expect(
 			screen.getByText(

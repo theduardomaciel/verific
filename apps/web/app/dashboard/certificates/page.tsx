@@ -51,6 +51,11 @@ import {
 	type CertificateBreakdownTarget,
 } from "@/components/certificates/certificate-breakdown-dialog";
 import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
+import { IssueCertificatesDialog } from "@/components/certificates/issue-certificates-dialog";
+import {
+	NotifyCertificateDialog,
+	type NotifyCertificateTarget,
+} from "@/components/certificates/notify-certificate-dialog";
 import { NotifyIssuedCard } from "@/components/certificates/notify-issued-card";
 import { ReissueCertificateDialog } from "@/components/certificates/reissue-certificate-dialog";
 import { RevokeCertificateDialog } from "@/components/certificates/revoke-certificate-dialog";
@@ -78,6 +83,13 @@ const SCOPE_LABELS = {
 	event: "Total do evento",
 	activity: "Por atividade",
 	reception: "Participação no evento",
+} as const;
+
+/** O documento de cada escopo, na frase da confirmação da emissão. */
+const SCOPE_DOCUMENT_LABELS = {
+	event: "o certificado do total do evento",
+	activity: "o certificado de cada atividade",
+	reception: "o certificado de participação no evento",
 } as const;
 
 /** O que cada escopo cobre; vai no tooltip do rótulo "Escopo". */
@@ -247,8 +259,9 @@ export default function CertificatesPage() {
 	const [acknowledgeClosure, setAcknowledgeClosure] = useState(false);
 	// O aviso por e-mail sai junto da emissão, a não ser que a organização
 	// queira conferir o PDF antes; nesse caso ele fica pendente na aba
-	// Emitidos.
+	// Notificações. A escolha é da confirmação da emissão.
 	const [notifyOnIssue, setNotifyOnIssue] = useState(true);
+	const [issueDialogOpen, setIssueDialogOpen] = useState(false);
 	// `null` até a primeira interação: a aba inicial depende do modo, que
 	// chega depois da configuração (`on_demand` abre no convite).
 	const [tab, setTab] = useState<string | null>(null);
@@ -277,6 +290,7 @@ export default function CertificatesPage() {
 	const reissueDialog = useDialogTarget<IssuedCertificate>();
 	const revokeDialog = useDialogTarget<IssuedCertificate>();
 	const breakdownDialog = useDialogTarget<CertificateBreakdownTarget>();
+	const notifyDialog = useDialogTarget<NotifyCertificateTarget>();
 
 	const activities = trpc.listCertificateActivities.useQuery({ projectId });
 	const settings = trpc.getCertificateSettings.useQuery({ projectId });
@@ -284,7 +298,7 @@ export default function CertificatesPage() {
 	// configuração carrega, o fluxo de emissão continua sendo o padrão.
 	const onDemand = settings.data?.settings.issuance.mode === "on_demand";
 	// Só o padrão depende do modo: em `on_demand` a página abre no convite.
-	const activeTab = tab ?? (onDemand ? "invite" : "issue");
+	const activeTab = tab ?? (onDemand ? "notifications" : "issue");
 	const preview = trpc.getCertificateIssuancePreview.useQuery(
 		{
 			projectId,
@@ -323,12 +337,13 @@ export default function CertificatesPage() {
 		},
 	);
 
-	// Filtro sem paginação: é o recorte que a rodada de avisos alcança.
+	// Filtro sem paginação e sem busca: é o recorte que a rodada de avisos
+	// alcança. A busca é da tabela de emitidos, não da rodada — quem avisa em
+	// lote espera alcançar o documento inteiro, não o que está na tela.
 	const notifyFilter = {
 		kind,
 		scope,
 		activityId: scope === "activity" ? activityId || undefined : undefined,
-		query: debouncedSearch || undefined,
 	};
 	/** Estado do aviso de um certificado emitido (por pessoa + lote). */
 	const notifiedFor = (userId: string, issuanceBatchId: string) =>
@@ -336,6 +351,7 @@ export default function CertificatesPage() {
 
 	const issue = trpc.issueCertificates.useMutation({
 		onSuccess: async (result) => {
+			setIssueDialogOpen(false);
 			setSelected(new Set());
 			setOverrides({});
 			setAcknowledgeClosure(false);
@@ -361,6 +377,7 @@ export default function CertificatesPage() {
 	 */
 	const notifyIssued = trpc.notifyIssuedCertificates.useMutation({
 		onSuccess: async (result) => {
+			notifyDialog.close();
 			await Promise.all([
 				utils.listCertificates.invalidate(),
 				utils.countPendingCertificateNotifications.invalidate(),
@@ -510,16 +527,48 @@ export default function CertificatesPage() {
 			? !settings.data.settings.holderScopes[scope]
 			: false;
 	// Emitir o total fecha as outras opções para quem recebe: a organização
-	// confirma que sabe disso antes de gerar.
+	// confirma que sabe disso na confirmação da emissão.
 	const requiresClosureAcknowledgement =
 		overlapPolicy === "block" && scope === "event";
-	const canIssue =
-		selectedEligible > 0 &&
-		!issue.isPending &&
-		(!requiresClosureAcknowledgement || acknowledgeClosure);
+	const canIssue = selectedEligible > 0 && !issue.isPending;
 
 	const keyFor = (userId: string, activityId: string | null) =>
 		`${userId}::${activityId ?? "event"}`;
+
+	/**
+	 * Emissão a partir da seleção da tabela.
+	 *
+	 * `notify` vem da confirmação: emitir sem avisar deixa o envio pendente na
+	 * aba Notificações, para quem quiser conferir o PDF antes.
+	 */
+	const submitIssue = () => {
+		const rowActivityId = scope === "activity" ? activityId : null;
+		issue.mutate({
+			projectId,
+			kind,
+			scope,
+			activityId: rowActivityId,
+			notify: notifyOnIssue,
+			rows: [...selected].map((userId) => {
+				const override = overrides[keyFor(userId, rowActivityId)];
+				return {
+					userId,
+					...(override?.holderName
+						? { holderName: override.holderName }
+						: {}),
+					...(override?.workloadMinutes !== undefined
+						? { workloadMinutes: override.workloadMinutes }
+						: {}),
+					...(override?.roleLabel
+						? { roleLabel: override.roleLabel }
+						: {}),
+					...(override?.activityTitle
+						? { activityTitle: override.activityTitle }
+						: {}),
+				};
+			}),
+		});
+	};
 
 	const allowedActivityIds =
 		settings.data?.settings.perActivityParticipantActivityIds ?? [];
@@ -832,7 +881,9 @@ export default function CertificatesPage() {
 			<Tabs value={activeTab} onValueChange={setTab} className="gap-4">
 				<TabsList>
 					<TabsTrigger value="issue">Emissão</TabsTrigger>
-					<TabsTrigger value="invite">Convite</TabsTrigger>
+					<TabsTrigger value="notifications">
+						Notificações
+					</TabsTrigger>
 					<TabsTrigger value="requests">
 						Solicitações
 						{openRequests.data && openRequests.data.total > 0 ? (
@@ -854,10 +905,16 @@ export default function CertificatesPage() {
 					</TabsTrigger>
 				</TabsList>
 
-				<TabsContent value="invite">
-					<SendInvitationsCard
+				<TabsContent
+					value="notifications"
+					className="flex flex-col gap-4"
+				>
+					{onDemand ? (
+						<SendInvitationsCard projectId={projectId} />
+					) : null}
+					<NotifyIssuedCard
 						projectId={projectId}
-						issuanceMode={settings.data?.settings.issuance.mode}
+						filter={notifyFilter}
 					/>
 				</TabsContent>
 
@@ -989,58 +1046,7 @@ export default function CertificatesPage() {
 										<Button
 											disabled={!canIssue}
 											onClick={() =>
-												issue.mutate({
-													projectId,
-													kind,
-													scope,
-													activityId:
-														scope === "activity"
-															? activityId
-															: null,
-													notify: notifyOnIssue,
-													rows: [...selected].map(
-														(userId) => {
-															const override =
-																overrides[
-																	keyFor(
-																		userId,
-																		scope ===
-																			"activity"
-																			? activityId
-																			: null,
-																	)
-																];
-															return {
-																userId,
-																...(override?.holderName
-																	? {
-																			holderName:
-																				override.holderName,
-																		}
-																	: {}),
-																...(override?.workloadMinutes !==
-																undefined
-																	? {
-																			workloadMinutes:
-																				override.workloadMinutes,
-																		}
-																	: {}),
-																...(override?.roleLabel
-																	? {
-																			roleLabel:
-																				override.roleLabel,
-																		}
-																	: {}),
-																...(override?.activityTitle
-																	? {
-																			activityTitle:
-																				override.activityTitle,
-																		}
-																	: {}),
-															};
-														},
-													),
-												})
+												setIssueDialogOpen(true)
 											}
 										>
 											{issue.isPending ? (
@@ -1051,50 +1057,6 @@ export default function CertificatesPage() {
 												: `Emitir ${selectedEligible}`}
 										</Button>
 									</div>
-
-									<label className="flex items-start gap-2 text-sm">
-										<input
-											type="checkbox"
-											className="mt-0.5"
-											checked={notifyOnIssue}
-											onChange={(event) =>
-												setNotifyOnIssue(
-													event.target.checked,
-												)
-											}
-										/>
-										<span>
-											Avisar por e-mail ao emitir
-											<span className="text-muted-foreground">
-												{" "}
-												— desmarque para conferir o PDF
-												antes; o aviso fica pendente na
-												aba Emitidos.
-											</span>
-										</span>
-									</label>
-
-									{requiresClosureAcknowledgement ? (
-										<label className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
-											<input
-												type="checkbox"
-												className="mt-0.5"
-												checked={acknowledgeClosure}
-												onChange={(event) =>
-													setAcknowledgeClosure(
-														event.target.checked,
-													)
-												}
-											/>
-											<span>
-												Para emitir, por favor confirme.
-												Note que, após a emissão do
-												total, o participante não poderá
-												emitir certificados de
-												atividades individuais.
-											</span>
-										</label>
-									) : null}
 
 									<div className="overflow-x-auto">
 										<table className="w-full text-sm">
@@ -1483,10 +1445,6 @@ export default function CertificatesPage() {
 
 				<TabsContent value="issued" className="flex flex-col gap-4">
 					{issuanceCard}
-					<NotifyIssuedCard
-						projectId={projectId}
-						filter={notifyFilter}
-					/>
 					<Card className="overflow-hidden py-0">
 						<CardContent className="p-0">
 							{issued.isPending ? (
@@ -1605,27 +1563,23 @@ export default function CertificatesPage() {
 															<Button
 																variant="outline"
 																size="sm"
-																disabled={
-																	notifyIssued.isPending
-																}
 																onClick={() =>
-																	notifyIssued.mutate(
+																	notifyDialog.openWith(
 																		{
-																			projectId,
-																			targets:
-																				[
-																					{
-																						userId: certificate.userId,
-																						issuanceBatchId:
-																							certificate.issuanceBatchId,
-																					},
-																				],
-																			resend: Boolean(
-																				notifiedFor(
-																					certificate.userId,
-																					certificate.issuanceBatchId,
+																			userId: certificate.userId,
+																			issuanceBatchId:
+																				certificate.issuanceBatchId,
+																			holderName:
+																				certificate
+																					.snapshot
+																					.holderName,
+																			notified:
+																				Boolean(
+																					notifiedFor(
+																						certificate.userId,
+																						certificate.issuanceBatchId,
+																					),
 																				),
-																			),
 																		},
 																	)
 																}
@@ -1751,6 +1705,42 @@ export default function CertificatesPage() {
 				open={breakdownDialog.open}
 				onOpenChange={breakdownDialog.onOpenChange}
 				target={breakdownDialog.target}
+			/>
+			<IssueCertificatesDialog
+				open={issueDialogOpen}
+				onOpenChange={(open) => {
+					setIssueDialogOpen(open);
+					// A confirmação do fechamento vale para a próxima
+					// emissão, não para sempre.
+					if (!open) setAcknowledgeClosure(false);
+				}}
+				count={selectedEligible}
+				documentLabel={SCOPE_DOCUMENT_LABELS[scope]}
+				notify={notifyOnIssue}
+				onNotifyChange={setNotifyOnIssue}
+				requiresClosureAcknowledgement={requiresClosureAcknowledgement}
+				closureAcknowledged={acknowledgeClosure}
+				onClosureAcknowledgedChange={setAcknowledgeClosure}
+				isPending={issue.isPending}
+				onConfirm={submitIssue}
+			/>
+			<NotifyCertificateDialog
+				open={notifyDialog.open}
+				onOpenChange={notifyDialog.onOpenChange}
+				certificate={notifyDialog.target}
+				isPending={notifyIssued.isPending}
+				onConfirm={(target) =>
+					notifyIssued.mutate({
+						projectId,
+						targets: [
+							{
+								userId: target.userId,
+								issuanceBatchId: target.issuanceBatchId,
+							},
+						],
+						resend: target.notified,
+					})
+				}
 			/>
 		</div>
 	);
