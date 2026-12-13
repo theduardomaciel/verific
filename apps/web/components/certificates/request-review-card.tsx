@@ -37,7 +37,9 @@ export function RequestReviewCard({ projectId }: { projectId: string }) {
 	return (
 		<Alert>
 			<MessageSquareWarning />
-			<AlertTitle>Faltou alguma atividade na sua carga?</AlertTitle>
+			<AlertTitle>
+				Faltou alguma atividade na sua carga horária?
+			</AlertTitle>
 			<AlertDescription>
 				<div className="flex flex-col gap-3">
 					{notCounted.length > 0 ? (

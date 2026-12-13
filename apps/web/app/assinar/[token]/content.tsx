@@ -2,7 +2,7 @@
 
 import { useCallback, useId, useRef, useState } from "react";
 
-import { ShieldCheck } from "lucide-react";
+import { OctagonX, ShieldCheck, TimerOff } from "lucide-react";
 import { toast } from "sonner";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -81,6 +81,7 @@ export function SigningContent({ token }: SigningContentProps) {
 		return (
 			<SigningShell title={data.eventName}>
 				<Alert>
+					{data.state === "revoked" ? <OctagonX /> : <TimerOff />}
 					<AlertTitle>
 						{data.state === "revoked"
 							? "Convite cancelado"

@@ -79,7 +79,7 @@ describe("RequestReviewCard", () => {
 		render(<RequestReviewCard projectId="p1" />);
 
 		expect(
-			screen.queryByText("Faltou alguma atividade na sua carga?"),
+			screen.queryByText("Faltou alguma atividade na sua carga horária?"),
 		).toBeNull();
 	});
 
