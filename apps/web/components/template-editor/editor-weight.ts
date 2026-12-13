@@ -37,8 +37,18 @@ function isInvisible(node: Node): boolean {
 	);
 }
 
-/** Envolve a seleção num span com o peso pedido e reseleciona o trecho. */
-export function applyWeightToRange(range: Range, weight: number): void {
+/**
+ * Envolve a seleção num span com o peso pedido e reseleciona o trecho.
+ *
+ * Peso igual ao do bloco não ganha invólucro: o trecho volta a herdar, que é o
+ * que o serializador grava como "sem marcador". Sem isso sobrava um
+ * `<span style="font-weight: 400">` invisível para sempre no texto.
+ */
+export function applyWeightToRange(
+	range: Range,
+	weight: number,
+	baseWeight: number,
+): void {
 	const span = document.createElement("span");
 	span.style.fontWeight = String(weight);
 	span.appendChild(range.extractContents());
@@ -58,6 +68,20 @@ export function applyWeightToRange(range: Range, weight: number): void {
 		if (meaningful.length !== 1) break;
 		parent.replaceWith(span);
 		parent = span.parentElement;
+	}
+
+	if (weight === baseWeight) {
+		const children = Array.from(span.childNodes);
+		if (children.length > 0) {
+			const around = document.createRange();
+			around.setStartBefore(children[0]!);
+			around.setEndAfter(children[children.length - 1]!);
+			span.replaceWith(...children);
+			const live = window.getSelection();
+			live?.removeAllRanges();
+			live?.addRange(around);
+		}
+		return;
 	}
 
 	const selection = window.getSelection();

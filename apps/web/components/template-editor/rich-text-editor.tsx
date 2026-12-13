@@ -699,9 +699,11 @@ export function RichTextEditor({
 	const effectiveWeight = activeStyles.weight ?? baseWeight;
 	const emphasisWeight = emphasisFor(baseWeight);
 	const canEmphasize = emphasisWeight > baseWeight;
+	// Só o degrau de ênfase conta como negrito: um `{600}` é "mais pesado que
+	// o bloco", mas não é o botão de negrito — se fosse, o botão nasceria ativo
+	// e o clique seguinte não teria o que desligar.
 	const emphasized =
-		effectiveWeight > baseWeight ||
-		(activeStyles.bold && effectiveWeight >= emphasisWeight);
+		effectiveWeight === emphasisWeight && emphasisWeight > baseWeight;
 	const weightOptions = useMemo(
 		() => [...new Set([...weights, effectiveWeight])].sort((a, b) => a - b),
 		[weights, effectiveWeight],
@@ -735,7 +737,7 @@ export function RichTextEditor({
 		const range = rangeForEditing();
 		if (!range || range.collapsed) return;
 		try {
-			applyWeightToRange(range, next);
+			applyWeightToRange(range, next, baseWeight);
 		} catch {
 			return;
 		}
@@ -756,7 +758,10 @@ export function RichTextEditor({
 		if (!range || range.collapsed) return;
 		const current = readRichTextStyleState(editor, baseWeight);
 		const weight = current.weight ?? baseWeight;
-		const isEmphasized = weight > baseWeight || current.bold;
+		// Mesma definição do estado do botão: `{600}` é mais pesado que o
+		// bloco, mas não é o degrau de ênfase — apertar negrito nele precisa
+		// subir para o degrau, não desligar.
+		const isEmphasized = weight === emphasisWeight && canEmphasize;
 		if (!isEmphasized && !canEmphasize) return;
 		applyWeight(isEmphasized ? baseWeight : emphasisWeight);
 	};
