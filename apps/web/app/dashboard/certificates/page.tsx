@@ -1477,7 +1477,7 @@ export default function CertificatesPage() {
 												{totalCandidates === 0 ? (
 													<tr>
 														<td
-															colSpan={6}
+															colSpan={5}
 															className="text-muted-foreground p-4 text-center"
 														>
 															Nenhuma pessoa com
@@ -1707,7 +1707,7 @@ export default function CertificatesPage() {
 											issuedTotal === 0 ? (
 												<TableRow>
 													<TableCell
-														colSpan={5}
+														colSpan={6}
 														className="text-muted-foreground py-8 text-center"
 													>
 														Nenhum certificado
