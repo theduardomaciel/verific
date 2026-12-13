@@ -11,6 +11,8 @@ import {
 	Underline,
 } from "lucide-react";
 
+import { resolveRunWeight } from "@verific/api/certificates/text-layout";
+
 import { Button } from "@/components/ui/button";
 import {
 	Select,
@@ -24,6 +26,7 @@ import { weightLabel } from "@/lib/fonts/weight-labels";
 import { cn } from "@/lib/utils";
 
 import { editorStyleButtonClass } from "./editor-style-button";
+import { applyWeightToRange, emphasisFor } from "./editor-weight";
 import {
 	chipFromNode,
 	createPlaceholderChip,
@@ -142,7 +145,7 @@ function renderInlineHtml(text: string, labels: Map<string, string>): string {
 			// no fim do texto não aceita digitação/Backspace nem seleção.
 			html += `<span class="placeholder-chip" contenteditable="false" data-placeholder="${escapeHtml(
 				key,
-			)}" title="{{${escapeHtml(key)}}} — ${escapeHtml(label)}" style="display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:0.95em;user-select:none;background:${style.background};color:${style.color};border:${style.border};">${escapeHtml(label)}</span>\u200B`;
+			)}" title="{{${escapeHtml(key)}}} — ${escapeHtml(label)}" style="display:inline-block;white-space:nowrap;border-radius:4px;padding:0 4px;font-size:0.95em;user-select:none;background:${style.background};color:${style.color};border:${style.border};">${escapeHtml(label)}</span>\u200B`;
 			continue;
 		}
 		html += escapeHtml(part);
@@ -212,10 +215,10 @@ function resolveStyles(
 
 	const explicitWeight = Number.parseInt(node.style.fontWeight, 10);
 	if (Number.isFinite(explicitWeight)) {
-		// Guarda o número: sem ele, 500 e 700 viravam o mesmo "negrito" e o
-		// token se perdia ao salvar.
+		// Peso e negrito são coisas diferentes: `600` descreve a face, não o
+		// `**`. Derivar o botão de negrito do número travava o botão — ele
+		// aparecia ativo e clicar não tinha o que desligar.
 		weight = explicitWeight;
-		bold = explicitWeight >= 600;
 	} else {
 		const fontWeight = node.style.fontWeight.toLowerCase();
 		if (fontWeight === "bold" || fontWeight === "bolder") bold = true;
@@ -318,11 +321,15 @@ export function serializeEditor(
 }
 
 export interface RichTextStyleState {
+	/** Negrito de marcação (`<b>`, `**`); não é derivado do peso. */
 	bold: boolean;
 	italic: boolean;
 	underline: boolean;
 	strike: boolean;
-	/** Peso explícito da seleção; ausente = o peso do bloco. */
+	/**
+	 * Peso efetivo do trecho, já resolvido: é o que o certificado imprime e
+	 * o que o seletor mostra.
+	 */
 	weight?: number;
 }
 
@@ -353,6 +360,7 @@ function resolveStylesAtNode(
 /** Estilos ativos na seleção atual (chip ou texto), para a toolbar. */
 export function readRichTextStyleState(
 	editor: HTMLElement,
+	baseWeight = 400,
 ): RichTextStyleState {
 	const selection = window.getSelection();
 	if (!selection || selection.rangeCount === 0) return EMPTY_RICH_TEXT_STYLE;
@@ -373,7 +381,7 @@ export function readRichTextStyleState(
 		italic: styles.italic,
 		underline: styles.underline,
 		strike: styles.strike,
-		weight: styles.weight,
+		weight: resolveRunWeight(styles, baseWeight),
 	};
 }
 
@@ -440,7 +448,7 @@ function PreviewInline({
 			nodes.push(
 				<span
 					key={index}
-					className="mx-0.5 inline-block rounded px-1 text-[0.9em] font-semibold"
+					className="mx-0.5 inline-block rounded px-1 text-[0.9em]"
 					style={style}
 					title={`{{${key}}}`}
 				>
@@ -511,7 +519,7 @@ export function RichTextEditor({
 	const syncStyleState = useCallback(() => {
 		const editor = editorRef.current;
 		if (!editor) return;
-		const next = readRichTextStyleState(editor);
+		const next = readRichTextStyleState(editor, baseWeight);
 		setActiveStyles((current) =>
 			current.bold === next.bold &&
 			current.italic === next.italic &&
@@ -521,7 +529,7 @@ export function RichTextEditor({
 				? current
 				: next,
 		);
-	}, []);
+	}, [baseWeight]);
 
 	// O chip é atômico: se o navegador colocar o caret dentro dele, move para
 	// depois do chip. A seleção do chip inteiro (duplo clique) é preservada.
@@ -587,7 +595,7 @@ export function RichTextEditor({
 			lastValueRef.current = next;
 			onChange(next, { historyBoundary });
 		},
-		[onChange],
+		[onChange, baseWeight],
 	);
 
 	const saveRange = useCallback(() => {
@@ -662,9 +670,7 @@ export function RichTextEditor({
 		emitChange(true);
 	};
 
-	const toggleStyle = (
-		command: "bold" | "italic" | "underline" | "strikeThrough",
-	) => {
+	const toggleStyle = (command: "italic" | "underline" | "strikeThrough") => {
 		const editor = editorRef.current;
 		if (!editor) return;
 		editor.focus();
@@ -685,21 +691,33 @@ export function RichTextEditor({
 		syncStyleState();
 	};
 
-	/** Pesos oferecidos pela família, sem repetição e em ordem. */
+	/**
+	 * Pesos oferecidos pela família, sem repetição e em ordem. O peso efetivo
+	 * entra na lista mesmo quando a família não o embarca, senão o seletor
+	 * ficaria sem item para mostrar num trecho antigo.
+	 */
+	const effectiveWeight = activeStyles.weight ?? baseWeight;
+	const emphasisWeight = emphasisFor(baseWeight);
+	const canEmphasize = emphasisWeight > baseWeight;
+	const emphasized =
+		effectiveWeight > baseWeight ||
+		(activeStyles.bold && effectiveWeight >= emphasisWeight);
 	const weightOptions = useMemo(
-		() => [...new Set(weights)].sort((a, b) => a - b),
-		[weights],
+		() => [...new Set([...weights, effectiveWeight])].sort((a, b) => a - b),
+		[weights, effectiveWeight],
 	);
 
 	/**
-	 * Aplica peso explícito ao trecho selecionado.
+	 * Aplica peso ao trecho selecionado.
 	 *
 	 * `execCommand` não tem comando de peso, então o trecho é envolvido num
 	 * `<span style="font-weight: 600">` — exatamente o que o serializador lê
-	 * de volta para gravar `{600}…{/}`. `null` devolve o trecho ao peso do
-	 * bloco (`font-weight: normal`, sem número).
+	 * de volta para gravar `{600}…{/}` (ou `**`, no degrau de ênfase). O peso
+	 * é a única fonte de verdade, então qualquer `<b>`/`<strong>` dentro do
+	 * trecho sai: com as duas marcações, a mais forte venceria na impressão
+	 * sem o organizador ver.
 	 */
-	const applyWeight = (next: number | null) => {
+	const applyWeight = (next: number) => {
 		const editor = editorRef.current;
 		if (!editor) return;
 		editor.focus();
@@ -708,24 +726,32 @@ export function RichTextEditor({
 		if (!selection || selection.rangeCount === 0) return;
 		const range = selection.getRangeAt(0);
 		if (range.collapsed) return;
-		const span = document.createElement("span");
-		span.style.fontWeight = next === null ? "normal" : String(next);
 		try {
-			span.appendChild(range.extractContents());
-			range.insertNode(span);
+			applyWeightToRange(range, next);
 		} catch {
 			return;
 		}
-		selection.removeAllRanges();
-		const applied = document.createRange();
-		applied.selectNodeContents(span);
-		selection.addRange(applied);
 		emitChange(true);
 		saveRange();
 		syncStyleState();
 	};
 
-	const toggleBold = () => toggleStyle("bold");
+	/**
+	 * Negrito é o degrau de ênfase do peso, não um segundo mecanismo: o botão
+	 * grava o mesmo token que o seletor, e é por isso que o seletor acompanha
+	 * o Ctrl+B. Num bloco sem degrau acima (peso 900) não há o que aplicar.
+	 */
+	const toggleBold = () => {
+		const editor = editorRef.current;
+		if (!editor || readOnly) return;
+		editor.focus();
+		if (!restoreRange()) return;
+		const current = readRichTextStyleState(editor, baseWeight);
+		const weight = current.weight ?? baseWeight;
+		const isEmphasized = weight > baseWeight || current.bold;
+		if (!isEmphasized && !canEmphasize) return;
+		applyWeight(isEmphasized ? baseWeight : emphasisWeight);
+	};
 	const toggleItalic = () => toggleStyle("italic");
 	const toggleUnderline = () => toggleStyle("underline");
 	const toggleStrike = () => toggleStyle("strikeThrough");
@@ -1055,15 +1081,16 @@ export function RichTextEditor({
 					type="button"
 					size="icon-sm"
 					variant="ghost"
-					className={editorStyleButtonClass(
-						activeStyles.bold,
-						"h-8 px-2",
-					)}
-					aria-pressed={activeStyles.bold}
+					className={editorStyleButtonClass(emphasized, "h-8 px-2")}
+					aria-pressed={emphasized}
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={toggleBold}
-					title="Negrito (Ctrl+B)"
-					disabled={readOnly}
+					title={
+						canEmphasize
+							? "Ênfase (Ctrl+B)"
+							: "A família não tem peso acima do bloco"
+					}
+					disabled={readOnly || !canEmphasize}
 				>
 					<Bold className="size-4" />
 				</Button>
@@ -1114,14 +1141,8 @@ export function RichTextEditor({
 				</Button>
 				{weightOptions.length > 1 ? (
 					<Select
-						value={
-							activeStyles.weight
-								? String(activeStyles.weight)
-								: "bloco"
-						}
-						onValueChange={(next) =>
-							applyWeight(next === "bloco" ? null : Number(next))
-						}
+						value={String(effectiveWeight)}
+						onValueChange={(next) => applyWeight(Number(next))}
 					>
 						<SelectTrigger
 							className="h-8 w-[10.5rem] text-xs"
@@ -1131,7 +1152,6 @@ export function RichTextEditor({
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
-							<SelectItem value="bloco">Peso do bloco</SelectItem>
 							{weightOptions.map((weight) => (
 								<SelectItem key={weight} value={String(weight)}>
 									{weightLabel(weight)}

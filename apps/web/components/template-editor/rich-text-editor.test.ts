@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
+import { applyWeightToRange } from "./editor-weight";
 import { selectPlaceholderChip } from "./placeholder-chip";
 import {
 	normalizeEditorText,
@@ -8,6 +9,22 @@ import {
 	serializeEditor,
 	valueToHtml,
 } from "./rich-text-editor";
+
+function mount(html: string): HTMLElement {
+	const root = document.createElement("div");
+	root.innerHTML = html;
+	document.body.append(root);
+	return root;
+}
+
+function selectInside(node: Node, offset: number): void {
+	const range = document.createRange();
+	range.setStart(node, offset);
+	range.collapse(true);
+	const selection = window.getSelection();
+	selection?.removeAllRanges();
+	selection?.addRange(range);
+}
 
 function serialize(html: string): string {
 	const root = document.createElement("div");
@@ -125,22 +142,6 @@ describe("normalizeEditorText", () => {
 });
 
 describe("readRichTextStyleState", () => {
-	function mount(html: string) {
-		const root = document.createElement("div");
-		root.innerHTML = html;
-		document.body.append(root);
-		return root;
-	}
-
-	function selectInside(node: Node, offset: number) {
-		const range = document.createRange();
-		range.setStart(node, offset);
-		range.collapse(true);
-		const selection = window.getSelection();
-		selection?.removeAllRanges();
-		selection?.addRange(range);
-	}
-
 	it("detecta estilo no texto em volta do caret", () => {
 		const root = mount("<b>negrito</b>");
 		selectInside(root.querySelector("b")!.firstChild!, 2);
@@ -149,6 +150,8 @@ describe("readRichTextStyleState", () => {
 			italic: false,
 			underline: false,
 			strike: false,
+			// O `**` relativo a um bloco 400 é o degrau 700.
+			weight: 700,
 		});
 		window.getSelection()?.removeAllRanges();
 		root.remove();
@@ -162,8 +165,64 @@ describe("readRichTextStyleState", () => {
 			italic: false,
 			underline: true,
 			strike: false,
+			weight: 400,
 		});
 		window.getSelection()?.removeAllRanges();
+		root.remove();
+	});
+});
+
+describe("peso e negrito no mesmo eixo", () => {
+	it("peso numérico não arma o botão de negrito", () => {
+		// Antes o botão derivava de `>= 600` e ficava preso: aparecia ativo e
+		// clicar não tinha o que desligar.
+		const root = mount('<span style="font-weight: 600">Ana</span>');
+		selectInside(root.querySelector("span")!.firstChild!, 1);
+		expect(readRichTextStyleState(root)).toEqual({
+			bold: false,
+			italic: false,
+			underline: false,
+			strike: false,
+			weight: 600,
+		});
+		window.getSelection()?.removeAllRanges();
+		root.remove();
+	});
+
+	it("o peso efetivo do negrito segue o peso do bloco", () => {
+		const root = mount("<b>Ana</b>");
+		selectInside(root.querySelector("b")!.firstChild!, 1);
+		// O degrau tem piso 700: de um bloco 300 o `**` imprime 700.
+		expect(readRichTextStyleState(root, 300).weight).toBe(700);
+		expect(readRichTextStyleState(root, 700).weight).toBe(900);
+		window.getSelection()?.removeAllRanges();
+		root.remove();
+	});
+
+	it("aplica o peso no trecho e tira o `b` que estava dentro", () => {
+		const root = mount("a <b>Ana</b> b");
+		const range = document.createRange();
+		const bold = root.querySelector("b")!;
+		range.setStartBefore(bold);
+		range.setEndAfter(bold);
+		applyWeightToRange(range, 600);
+		expect(root.querySelector("b")).toBeNull();
+		expect(root.querySelector("span")?.style.fontWeight).toBe("600");
+		expect(serializeEditor(root)).toBe("a {600}Ana{/} b");
+		root.remove();
+	});
+
+	it("trocar o peso de um trecho já envolvido não deixa peso por fora", () => {
+		const root = mount("a Ana b");
+		const text = root.firstChild!;
+		const first = document.createRange();
+		first.setStart(text, 2);
+		first.setEnd(text, 5);
+		applyWeightToRange(first, 600);
+		const second = window.getSelection()!.getRangeAt(0);
+		applyWeightToRange(second, 400);
+		expect(root.querySelectorAll("span")).toHaveLength(1);
+		expect(serializeEditor(root)).toBe("a Ana b");
 		root.remove();
 	});
 });

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -44,7 +44,7 @@ describe("RichTextEditor toolbar", () => {
 			document.dispatchEvent(new Event("selectionchange"));
 		});
 		expect(
-			screen.getByRole("button", { name: "Negrito (Ctrl+B)" }),
+			screen.getByRole("button", { name: "Ênfase (Ctrl+B)" }),
 		).toHaveAttribute("aria-pressed", "true");
 	});
 });
@@ -147,5 +147,87 @@ describe("seletor de peso do trecho", () => {
 		const editor = screen.getByRole("textbox") as HTMLElement;
 		expect(editor.style.fontFamily).toBe("Inter");
 		expect(editor.style.fontWeight).toBe("300");
+	});
+});
+
+describe("ênfase e peso pelo mesmo caminho", () => {
+	function selectRange(editor: HTMLElement, start: number, end: number) {
+		const node = editor.firstChild!;
+		const range = document.createRange();
+		range.setStart(node, start);
+		range.setEnd(node, end);
+		const selection = window.getSelection();
+		selection?.removeAllRanges();
+		selection?.addRange(range);
+	}
+
+	it("liga e desliga a ênfase sem ficar presa", async () => {
+		const changes: string[] = [];
+		render(
+			<RichTextEditor
+				value="Ana Souza"
+				onChange={(next) => changes.push(next)}
+				placeholders={[]}
+				previewMode="none"
+				weights={[400, 700]}
+				baseWeight={400}
+			/>,
+		);
+		const editor = screen.getByRole("textbox");
+		editor.focus();
+		selectRange(editor, 0, 3);
+		await act(async () => {
+			fireEvent.mouseUp(editor);
+			document.dispatchEvent(new Event("selectionchange"));
+		});
+		const button = screen.getByRole("button", { name: "Ênfase (Ctrl+B)" });
+
+		await act(async () => {
+			button.click();
+		});
+		expect(changes.at(-1)).toBe("**Ana** Souza");
+		expect(button).toHaveAttribute("aria-pressed", "true");
+		expect(screen.getByLabelText("Peso da fonte").textContent).toContain(
+			"700 · Bold",
+		);
+
+		await act(async () => {
+			button.click();
+		});
+		expect(changes.at(-1)).toBe("Ana Souza");
+		expect(button).toHaveAttribute("aria-pressed", "false");
+		expect(screen.getByLabelText("Peso da fonte").textContent).toContain(
+			"400 · Regular",
+		);
+	});
+
+	it("um peso escolhido no seletor alimenta o peso impresso do campo", async () => {
+		const changes: string[] = [];
+		render(
+			<RichTextEditor
+				value="{{participant_name}} Souza"
+				onChange={(next) => changes.push(next)}
+				placeholders={[]}
+				previewMode="none"
+				weights={[400, 600, 700]}
+				baseWeight={400}
+			/>,
+		);
+		const editor = screen.getByRole("textbox");
+		editor.focus();
+		const chip = editor.querySelector("[data-placeholder]")!;
+		const range = document.createRange();
+		range.selectNode(chip);
+		const selection = window.getSelection();
+		selection?.removeAllRanges();
+		selection?.addRange(range);
+		await act(async () => {
+			fireEvent.mouseUp(editor);
+			document.dispatchEvent(new Event("selectionchange"));
+		});
+		await act(async () => {
+			screen.getByRole("button", { name: "Ênfase (Ctrl+B)" }).click();
+		});
+		expect(changes.at(-1)).toBe("**{{participant_name}}** Souza");
 	});
 });
