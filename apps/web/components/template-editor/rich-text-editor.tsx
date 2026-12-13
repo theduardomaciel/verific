@@ -26,7 +26,7 @@ import { weightLabel } from "@/lib/fonts/weight-labels";
 import { cn } from "@/lib/utils";
 
 import { editorStyleButtonClass } from "./editor-style-button";
-import { applyWeightToRange, emphasisFor } from "./editor-weight";
+import { applyWeightToRange, emphasisFor, liveRangeIn } from "./editor-weight";
 import {
 	chipFromNode,
 	createPlaceholderChip,
@@ -717,15 +717,23 @@ export function RichTextEditor({
 	 * trecho sai: com as duas marcações, a mais forte venceria na impressão
 	 * sem o organizador ver.
 	 */
-	const applyWeight = (next: number) => {
+	/**
+	 * Seleção em que o peso incide: a viva quando o editor tem foco, senão o
+	 * range guardado (o clique no painel tira o foco sem desfazer a seleção).
+	 */
+	const rangeForEditing = (): Range | null => {
 		const editor = editorRef.current;
-		if (!editor) return;
+		if (!editor) return null;
 		editor.focus();
-		if (!restoreRange()) return;
-		const selection = window.getSelection();
-		if (!selection || selection.rangeCount === 0) return;
-		const range = selection.getRangeAt(0);
-		if (range.collapsed) return;
+		const live = liveRangeIn(editor);
+		if (live) return live;
+		if (!restoreRange()) return null;
+		return liveRangeIn(editor);
+	};
+
+	const applyWeight = (next: number) => {
+		const range = rangeForEditing();
+		if (!range || range.collapsed) return;
 		try {
 			applyWeightToRange(range, next);
 		} catch {
@@ -744,8 +752,8 @@ export function RichTextEditor({
 	const toggleBold = () => {
 		const editor = editorRef.current;
 		if (!editor || readOnly) return;
-		editor.focus();
-		if (!restoreRange()) return;
+		const range = rangeForEditing();
+		if (!range || range.collapsed) return;
 		const current = readRichTextStyleState(editor, baseWeight);
 		const weight = current.weight ?? baseWeight;
 		const isEmphasized = weight > baseWeight || current.bold;
