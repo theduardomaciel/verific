@@ -11,6 +11,10 @@ process.env.TZ = "Asia/Tokyo";
  * Seleção de texto, foco, `Ctrl+B` e a escolha da face pelo motor de fontes não
  * existem no jsdom — e é exatamente aí que moraram os bugs do editor de peso.
  * Rodam à parte do resto da suíte: `pnpm --filter web test:browser`.
+ *
+ * Chromium e Firefox porque a seleção de uma palavra difere entre os dois: o
+ * Chromium leva o espaço seguinte no duplo clique, o Firefox ancora o início no
+ * fim do nó anterior. O bug que o organizador via só existia no Firefox.
  */
 export default defineConfig({
 	plugins: [react()],
@@ -24,7 +28,7 @@ export default defineConfig({
 			enabled: true,
 			provider: playwright(),
 			headless: true,
-			instances: [{ browser: "chromium" }],
+			instances: [{ browser: "chromium" }, { browser: "firefox" }],
 		},
 	},
 });

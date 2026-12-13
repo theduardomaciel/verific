@@ -239,6 +239,24 @@ describe("peso e negrito no mesmo eixo", () => {
 		root.remove();
 	});
 
+	it("segue o primeiro caractere selecionado, não a âncora", () => {
+		const root = mount("Ana <b>Souza</b> Lima");
+		const bold = root.querySelector("b")!;
+		const range = document.createRange();
+		// O Firefox ancora o início no fim do nó anterior, onde nada está
+		// selecionado — a âncora é o texto "Ana ", e o trecho é "Souza".
+		range.setStart(bold.previousSibling!, 4);
+		range.setEnd(bold.firstChild!, 5);
+		window.getSelection()?.removeAllRanges();
+		window.getSelection()?.addRange(range);
+		expect(readRichTextStyleState(root, 300)).toMatchObject({
+			bold: true,
+			weight: 700,
+		});
+		window.getSelection()?.removeAllRanges();
+		root.remove();
+	});
+
 	it("aplica o peso no trecho e tira o `b` que estava dentro", () => {
 		const root = mount("a <b>Ana</b> b");
 		const range = document.createRange();

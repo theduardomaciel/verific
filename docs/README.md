@@ -54,12 +54,16 @@ atualizado.
 
 A maior parte da suíte da web roda em `node`/`jsdom` e não sabe o que é seleção de texto,
 foco ou escolha de face pelo motor de fontes. Os arquivos `*.browser.test.tsx` rodam no
-Chromium de verdade, à parte:
+Chromium e no Firefox de verdade, à parte:
 
 ```bash
-pnpm --filter web exec playwright install chromium   # uma vez por máquina
+pnpm --filter web exec playwright install chromium firefox   # uma vez por máquina
 pnpm --filter web test:browser
 ```
+
+Os dois motores entram porque a seleção de uma palavra não é igual nos dois: o Chromium
+inclui o espaço seguinte no duplo clique, o Firefox ancora o início da seleção no fim do
+nó anterior. Um bug que só aparecia no Firefox passou por duas correções no Chromium.
 
 Eles ficam de fora do `test` normal (o `vitest.config.mts` os exclui), então a suíte rápida
 continua sem depender de navegador instalado. Use quando o comportamento depender de

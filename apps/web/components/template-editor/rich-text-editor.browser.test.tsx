@@ -174,4 +174,22 @@ describe("peso por trecho num navegador", () => {
 		// toda, sem o `{600}` de dentro sobrevivendo.
 		expect(changes.at(-1)).toBe("**Souza** Lima");
 	});
+
+	it("segue a seleção até o primeiro caractere, não até a âncora", async () => {
+		const editor = await mount("Ana {600}Souza{/} Lima", {
+			baseWeight: 300,
+			weights: [300, 400, 600, 700],
+		});
+		const span = editor.querySelector<HTMLElement>("span")!;
+		const range = document.createRange();
+		// O Firefox ancora o duplo clique no fim do nó anterior, onde não há
+		// nada selecionado; a palavra é que está selecionada.
+		range.setStart(span.previousSibling!, 4);
+		range.setEnd(span.firstChild!, 5);
+		window.getSelection()?.removeAllRanges();
+		window.getSelection()?.addRange(range);
+		await expect
+			.poll(() => overlays().picker.textContent)
+			.toContain("600 · SemiBold");
+	});
 });
