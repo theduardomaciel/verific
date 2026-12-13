@@ -6,6 +6,7 @@ import {
 	Archive,
 	ArrowRight,
 	Award,
+	BookOpen,
 	FileBadge,
 	Mail,
 	Settings2,
@@ -67,7 +68,12 @@ export function CertificateGuideDialog({
 	return (
 		<Dialog>
 			<DialogTrigger asChild>
-				{trigger ?? <Button variant="outline">Como funciona</Button>}
+				{trigger ?? (
+					<Button variant="outline">
+						<BookOpen />
+						Como funciona
+					</Button>
+				)}
 			</DialogTrigger>
 			<DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-2xl">
 				<DialogHeader>

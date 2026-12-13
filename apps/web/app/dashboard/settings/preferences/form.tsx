@@ -2,7 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 
-import { ExternalLink, Mail } from "lucide-react";
+import { BookOpen, ExternalLink, Mail } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -86,6 +86,7 @@ export function ProjectSettingsPreferencesForm({ project }: Props) {
 						archived={archived}
 						trigger={
 							<Button variant="ghost" size="sm">
+								<BookOpen />
 								Como funciona
 							</Button>
 						}

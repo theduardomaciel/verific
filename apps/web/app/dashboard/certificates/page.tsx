@@ -11,9 +11,11 @@ import {
 	Download,
 	EllipsisIcon,
 	FileArchive,
+	LayoutTemplate,
 	Loader2,
 	Mail,
 	RotateCw,
+	Signature,
 	TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -843,13 +845,22 @@ export default function CertificatesPage() {
 					/>
 					<Button asChild variant="outline">
 						<Link href="/dashboard/certificates/signatures">
+							<Signature />
 							Assinaturas
+						</Link>
+					</Button>
+					<Button asChild variant="outline">
+						<Link
+							href={`/dashboard/certificates/templates/${kind}`}
+						>
+							<LayoutTemplate />
+							Editar modelo
 						</Link>
 					</Button>
 					<Popover>
 						<PopoverTrigger asChild>
 							<Button
-								size="icon-sm"
+								size="icon"
 								variant="outline"
 								aria-label="Exportar certificados"
 							>
@@ -893,13 +904,6 @@ export default function CertificatesPage() {
 							</div>
 						</PopoverContent>
 					</Popover>
-					<Button asChild variant="outline">
-						<Link
-							href={`/dashboard/certificates/templates/${kind}`}
-						>
-							Editar modelo
-						</Link>
-					</Button>
 				</div>
 			</div>
 
