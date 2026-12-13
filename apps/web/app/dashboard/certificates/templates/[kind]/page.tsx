@@ -1234,13 +1234,6 @@ function TemplateForm({
 								<span className="text-muted-foreground self-center text-xs">
 									Clique duplo edita o texto no próprio layout
 								</span>
-								<span className="text-muted-foreground flex items-center gap-1.5 self-center text-xs">
-									<span
-										className="size-2.5 shrink-0 rounded-full bg-[#dc2626] ring-1 ring-white"
-										aria-hidden
-									/>
-									Ponto vermelho: o texto não coube no bloco
-								</span>
 							</div>
 						</CardContent>
 					</Card>
