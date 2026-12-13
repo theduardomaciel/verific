@@ -223,7 +223,7 @@ export function SignatureForm({ projectId, onCreated }: SignatureFormProps) {
 				error={error}
 				warning={warning}
 				variant="large"
-				aspectClassName="aspect-[3/1] max-h-40 bg-white dark:bg-white/5"
+				aspectClassName="aspect-[3/1] max-h-40"
 				replaceLabel="Trocar imagem"
 				removeLabel="Remover"
 				onFiles={(files) => {
