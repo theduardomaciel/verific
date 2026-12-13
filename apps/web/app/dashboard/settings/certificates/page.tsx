@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 
-import { Lock, TriangleAlert } from "lucide-react";
+import { Info, Lock, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import type { RouterOutput } from "@verific/api";
@@ -91,16 +91,24 @@ function Section({
 
 function Field({
 	label,
+	tip,
 	hint,
 	children,
 }: {
 	label: string;
+	/** Explicação do campo: fica no tooltip ao lado do rótulo. */
+	tip?: string;
+	/** Regra que precisa ser lida antes de digitar. */
 	hint?: string;
 	children: React.ReactNode;
 }) {
 	return (
 		<div className="flex flex-col gap-1.5">
-			<Label>{label}</Label>
+			{tip ? (
+				<LabelWithTip tip={tip}>{label}</LabelWithTip>
+			) : (
+				<Label>{label}</Label>
+			)}
 			{children}
 			{hint ? (
 				<p className="text-muted-foreground text-xs">{hint}</p>
@@ -375,7 +383,7 @@ function CertificateSettingsForm({
 			>
 				<Field
 					label="Modo de emissão"
-					hint={
+					tip={
 						settings.issuance.mode === "on_demand"
 							? "Um convite por e-mail avisa quem tem horas contabilizadas. Na página de certificados, o titular emite o que estiver liberado em “Documentos do titular”."
 							: "A prévia de emissão continua no painel de certificados, com seleção manual e ajustes por pessoa."
@@ -416,7 +424,7 @@ function CertificateSettingsForm({
 			>
 				<Field
 					label="Coleta de assinatura"
-					hint={
+					tip={
 						CERTIFICATE_SIGNATURE_POLICY_HINTS[
 							settings.signaturePolicy.mode
 						]
@@ -459,7 +467,7 @@ function CertificateSettingsForm({
 			>
 				<Field
 					label="Anexar o registro ao certificado"
-					hint="Desligue para emitir o certificado em uma página, mesmo com assinaturas coletadas."
+					tip="Desligue para emitir o certificado em uma página, mesmo com assinaturas coletadas."
 				>
 					<label className="flex items-center gap-2 text-sm">
 						<input
@@ -479,9 +487,9 @@ function CertificateSettingsForm({
 					</label>
 				</Field>
 				<div className="flex flex-col gap-2 text-sm">
-					<span className="font-medium">
+					<LabelWithTip tip="Nome, cargo, método e datas constam sempre, pois são o que a assinatura atesta. E-mail, CPF e IP passam a constar no arquivo se marcados, e o PDF pode ser encaminhado a terceiros.">
 						Dados pessoais no registro
-					</span>
+					</LabelWithTip>
 					<div className="grid gap-2 sm:grid-cols-3">
 						{(
 							[
@@ -511,12 +519,6 @@ function CertificateSettingsForm({
 							</label>
 						))}
 					</div>
-					<p className="text-muted-foreground text-xs">
-						Nome, cargo, método e datas constam sempre, pois são o
-						que a assinatura atesta. E-mail, CPF e IP passam a
-						constar no arquivo se marcados, e o PDF pode ser
-						encaminhado a terceiros.
-					</p>
 				</div>
 			</Section>
 
@@ -577,10 +579,13 @@ function CertificateSettingsForm({
 						</div>
 					))}
 					{settings.issuance.mode === "on_demand" ? null : (
-						<p className="text-muted-foreground text-xs">
-							Hoje a emissão é pela organização. Estas opções
-							passam a valer quando o modo de emissão mudar.
-						</p>
+						<Alert>
+							<Info />
+							<AlertDescription>
+								Hoje a emissão é pela organização. Estas opções
+								passam a valer quando o modo de emissão mudar.
+							</AlertDescription>
+						</Alert>
 					)}
 				</div>
 			</Section>
@@ -599,10 +604,7 @@ function CertificateSettingsForm({
 					/>
 				</Field>
 				<div className="grid gap-4 sm:grid-cols-3">
-					<Field
-						label="Artigo"
-						hint="O, A ou vazio (texto editável)."
-					>
+					<Field label="Artigo" tip="O, A ou vazio (texto editável).">
 						<Select
 							value={
 								settings.issuer.institutionArticle || "__none__"
@@ -697,52 +699,59 @@ function CertificateSettingsForm({
 							Só creditar as horas de participação a quem assistiu
 							a alguma atividade
 						</Label>
-						<p className="text-muted-foreground text-xs">
-							Sem isso, um check-in no credenciamento vira
-							certificado de horas para quem não assistiu nada.
-						</p>
 					</div>
 				</div>
 
-				<Field label="Modo">
-					<Select
-						disabled={sealed}
-						value={settings.reception.mode}
-						onValueChange={(value) =>
-							updateReception(
-								"mode",
-								value as "fixed" | "periods",
-							)
-						}
-					>
-						<SelectTrigger className="text-sm">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							<SelectItem value="fixed">Fixo por dia</SelectItem>
-							<SelectItem value="periods">Por período</SelectItem>
-						</SelectContent>
-					</Select>
-				</Field>
-
-				{settings.reception.mode === "fixed" ? (
-					<Field
-						label="Minutos por dia"
-						hint="0 desativa o crédito de participação no evento."
-					>
-						<Input
-							type="number"
-							min={0}
-							value={settings.reception.fixedMinutesPerDay}
-							onChange={(event) =>
+				<div
+					className={
+						settings.reception.mode === "fixed"
+							? "grid gap-4 sm:grid-cols-2"
+							: "flex flex-col gap-4"
+					}
+				>
+					<Field label="Modo">
+						<Select
+							disabled={sealed}
+							value={settings.reception.mode}
+							onValueChange={(value) =>
 								updateReception(
-									"fixedMinutesPerDay",
-									Number(event.target.value),
+									"mode",
+									value as "fixed" | "periods",
 								)
 							}
-						/>
+						>
+							<SelectTrigger className="text-sm">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="fixed">
+									Fixo por dia
+								</SelectItem>
+								<SelectItem value="periods">
+									Por período
+								</SelectItem>
+							</SelectContent>
+						</Select>
 					</Field>
-				) : (
+
+					{settings.reception.mode === "fixed" ? (
+						<Field label="Minutos por dia">
+							<Input
+								type="number"
+								min={0}
+								value={settings.reception.fixedMinutesPerDay}
+								onChange={(event) =>
+									updateReception(
+										"fixedMinutesPerDay",
+										Number(event.target.value),
+									)
+								}
+							/>
+						</Field>
+					) : null}
+				</div>
+
+				{settings.reception.mode === "fixed" ? null : (
 					<div className="flex flex-col gap-3">
 						{settings.reception.periods.map((period, index) => (
 							<div
@@ -934,10 +943,6 @@ function CertificateSettingsForm({
 
 				<div className="flex flex-col gap-2">
 					<Label>Campos do formulário exibidos</Label>
-					<p className="text-muted-foreground text-xs">
-						Campos sensíveis (CPF, telefone, e-mail, nascimento)
-						devem ficar ocultos.
-					</p>
 					<div className="grid gap-2 sm:grid-cols-2">
 						{(fields.data?.fields ?? []).map((field) => {
 							const sensitive =
@@ -1178,23 +1183,21 @@ function CertificateSettingsForm({
 						Permitir que participantes editem o nome do evento
 					</p>
 				</div>
-				<p className="text-muted-foreground text-xs">
-					Organizadores sempre podem corrigir via emissão/reemissão.
-					Após arquivar, só a organização corrige.
-				</p>
+				<Alert>
+					<Info />
+					<AlertDescription>
+						Organizadores sempre podem corrigir via
+						emissão/reemissão. Após arquivar, só a organização
+						corrige.
+					</AlertDescription>
+				</Alert>
 			</Section>
 
 			<Section
 				title="Campos da conferência"
-				description="Antes de emitir, o titular vê os dados que vão para o certificado. Marque as perguntas que ele pode corrigir nesse momento; as demais aparecem apenas para leitura."
+				description="Antes da emissão, o titular pode revisar os dados que serão incluídos no certificado. Defina quais perguntas poderão ser editadas nessa etapa; as demais serão exibidas apenas para consulta."
 			>
 				<div className="flex flex-col gap-2">
-					<p className="text-muted-foreground text-xs">
-						Perguntas ainda sem resposta continuam preenchíveis
-						mesmo fora da lista: é o caso do campo obrigatório
-						criado depois da inscrição, que bloquearia a emissão se
-						não pudesse ser respondido.
-					</p>
 					{(fields.data?.fields ?? []).length === 0 ? (
 						<p className="text-muted-foreground text-sm">
 							Publique o formulário do evento para escolher os
@@ -1243,6 +1246,17 @@ function CertificateSettingsForm({
 							))}
 						</div>
 					)}
+					<Alert>
+						<Info />
+						<AlertDescription>
+							Perguntas ainda não respondidas permanecem
+							disponíveis para preenchimento, mesmo que não
+							estejam mais listadas. Isso é especialmente
+							importante para campos obrigatórios adicionados após
+							a inscrição, cuja ausência de resposta impediria a
+							emissão.
+						</AlertDescription>
+					</Alert>
 				</div>
 			</Section>
 
