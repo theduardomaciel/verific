@@ -45,3 +45,6 @@ yarn-error.log*
 .email-previews/
 
 .vercel
+
+# Relatórios e anexos dos testes de navegador (Vitest browser mode)
+.vitest/

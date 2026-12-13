@@ -50,6 +50,21 @@ atualizado.
 | [`plans/certificates-per-event-name.md`](./plans/certificates-per-event-name.md) | nome por evento (`display_name`)                  |
 | [`plans/certificates-event-branding.md`](./plans/certificates-event-branding.md) | marca do evento em `/certificados` (revertida)    |
 
+## Testes que precisam de navegador
+
+A maior parte da suíte da web roda em `node`/`jsdom` e não sabe o que é seleção de texto,
+foco ou escolha de face pelo motor de fontes. Os arquivos `*.browser.test.tsx` rodam no
+Chromium de verdade, à parte:
+
+```bash
+pnpm --filter web exec playwright install chromium   # uma vez por máquina
+pnpm --filter web test:browser
+```
+
+Eles ficam de fora do `test` normal (o `vitest.config.mts` os exclui), então a suíte rápida
+continua sem depender de navegador instalado. Use quando o comportamento depender de
+interação real — foi assim que apareceram os bugs de peso do editor de certificados.
+
 ## Como escrever um documento novo
 
 - Decida a camada antes de escolher o nome: referência (o que é), plano (o que foi decidido)
