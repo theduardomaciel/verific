@@ -81,6 +81,7 @@ import {
 	reopenCertificationSeal as reopenCertificationSealImpl,
 } from "../certificates/seal";
 import { issueMyCertificate as issueMyCertificateImpl } from "../certificates/self-issue";
+import { resolveSignatureArt } from "../certificates/signature-art";
 import { buildWorkloadSummary } from "../certificates/summary";
 import {
 	buildStarterCertificateLayout,
@@ -414,6 +415,12 @@ export const certificatesRouter = createTRPCRouter({
 			const category = (activityRow?.category ??
 				"other") as keyof typeof settings.roleMap;
 			const sampleCode = "ABCDEFGHJKLM";
+			// A amostra desenha a mesma arte que o certificado emitido: sem
+			// isso o bloco de assinatura saía vazio no PDF de exemplo, e só
+			// emitir um certificado de verdade mostrava o resultado. A página
+			// de registro fica de fora de propósito — a amostra não assinou
+			// nada.
+			const { art } = await resolveSignatureArt(input.layout);
 			const bytes = await renderCertificatePdf({
 				layout: input.layout,
 				code: sampleCode,
@@ -462,6 +469,7 @@ export const certificatesRouter = createTRPCRouter({
 					reception: [],
 					overrides: {},
 				},
+				signatures: art,
 			});
 			return {
 				base64: Buffer.from(bytes).toString("base64"),
