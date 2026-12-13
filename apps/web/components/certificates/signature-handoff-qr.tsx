@@ -69,10 +69,12 @@ export function SignatureHandoffQr({
 	if (status === "claimed") {
 		return (
 			<div className="rounded-md border p-4">
-				<p className="text-sm font-medium">Sessão transferida</p>
+				<p className="text-sm font-medium">
+					Convite transferido para o celular
+				</p>
 				<p className="text-muted-foreground text-sm">
 					Continue no celular: falta confirmar o código enviado por
-					e-mail e assinar. Esta aba já pode ser fechada.
+					e-mail e assinar. Você pode fechar esta aba.
 				</p>
 			</div>
 		);
@@ -83,7 +85,7 @@ export function SignatureHandoffQr({
 			<div className="rounded-md border p-4">
 				<p className="text-sm font-medium">Assinado no celular</p>
 				<p className="text-muted-foreground text-sm">
-					A assinatura foi registrada naquele aparelho.
+					A assinatura foi registrada no celular.
 				</p>
 			</div>
 		);
@@ -94,7 +96,7 @@ export function SignatureHandoffQr({
 			<div className="flex flex-col gap-3 rounded-md border p-4">
 				<p className="text-sm font-medium">O código expirou</p>
 				<p className="text-muted-foreground text-sm">
-					Ele vale por {ttlSeconds} segundos. Gere outro para
+					Ele é válido por {formatTtl(ttlSeconds)}. Gere outro para
 					continuar no celular.
 				</p>
 				<Button type="button" variant="outline" onClick={onRestart}>
@@ -115,8 +117,8 @@ export function SignatureHandoffQr({
 				/>
 			) : null}
 			<p className="text-muted-foreground text-center text-xs">
-				Aponte a câmera do celular. O código vale por {ttlSeconds}{" "}
-				segundos e só pode ser usado uma vez.
+				Aponte a câmera do celular. O código é válido por{" "}
+				{formatTtl(ttlSeconds)} e só pode ser usado uma vez.
 			</p>
 			<code className="bg-muted rounded px-2 py-1 font-mono text-sm tracking-widest">
 				{code}
@@ -126,4 +128,16 @@ export function SignatureHandoffQr({
 			</Button>
 		</div>
 	);
+}
+
+/**
+ * Prazo em linguagem de quem lê: 120 segundos viram "2 minutos". O número cru
+ * de segundos só interessa ao código.
+ */
+function formatTtl(seconds: number): string {
+	if (seconds >= 60 && seconds % 60 === 0) {
+		const minutes = seconds / 60;
+		return `${minutes} ${minutes === 1 ? "minuto" : "minutos"}`;
+	}
+	return `${seconds} segundos`;
 }

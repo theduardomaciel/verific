@@ -124,9 +124,8 @@ function SignatureRequestForm({
 			<DialogHeader>
 				<DialogTitle>Convidar signatário</DialogTitle>
 				<DialogDescription>
-					A pessoa recebe um link pessoal e intransferível por e-mail.
-					Para assinar, ela confirma um código enviado para a mesma
-					caixa.
+					A pessoa recebe por e-mail um link pessoal e intransferível.
+					Para assinar, confirma um código enviado à mesma caixa.
 				</DialogDescription>
 			</DialogHeader>
 
@@ -152,8 +151,8 @@ function SignatureRequestForm({
 					onChange={(event) => setSignerEmail(event.target.value)}
 				/>
 				<p className="text-muted-foreground text-xs">
-					É para este endereço que vai o código de confirmação.
-					Confira antes de enviar: o link não funciona sem ele.
+					Este endereço recebe o código de confirmação. A pessoa
+					precisa dele para assinar.
 				</p>
 			</div>
 
@@ -197,7 +196,7 @@ function SignatureRequestForm({
 					}
 				>
 					{cpfError ??
-						"Com o CPF, o convite mostra os últimos dígitos para a pessoa confirmar que o pedido é dela. Sem ele, a conferência fica no e-mail."}
+						"Com o CPF, o convite exibe os últimos dígitos para a pessoa confirmar que o pedido é dela. Sem ele, a conferência é feita pelo e-mail."}
 				</p>
 			</div>
 

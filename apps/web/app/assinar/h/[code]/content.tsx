@@ -59,7 +59,7 @@ export function HandoffClaim({ code }: { code: string }) {
 						disabled={claim.isPending}
 					>
 						{claim.isPending
-							? "Transferindo…"
+							? "Confirmando…"
 							: "Sim, continuar aqui"}
 					</Button>
 				</CardContent>

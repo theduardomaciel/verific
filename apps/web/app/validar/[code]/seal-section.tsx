@@ -50,10 +50,11 @@ export function SealSection({ seal }: { seal: SealInfo }) {
 				</p>
 				<p className="text-muted-foreground text-sm">
 					Este certificado foi emitido antes do selo digital. Os dados
-					acima continuam corretos — foram lidos do nosso registro —
-					mas o arquivo PDF não tem assinatura criptográfica, então
-					não há como provar que ele não foi alterado fora do sistema.
-					Peça a reemissão se precisar dessa garantia.
+					acima continuam corretos, pois vêm do registro da
+					instituição, mas o arquivo PDF não tem assinatura
+					criptográfica: não há como atestar que ele não foi alterado
+					fora do sistema. Solicite a reemissão se precisar dessa
+					garantia.
 				</p>
 			</div>
 		);
@@ -69,9 +70,9 @@ export function SealSection({ seal }: { seal: SealInfo }) {
 			</p>
 			<p className="text-muted-foreground text-sm">
 				O PDF é assinado criptograficamente pela instituição. Qualquer
-				alteração no arquivo — nome, carga horária, datas — invalida a
+				alteração no arquivo (nome, carga horária, datas) invalida a
 				assinatura no leitor de PDF. Para conferir, baixe o arquivo,
-				abra no Adobe Acrobat e veja o painel de assinaturas.
+				abra no Adobe Acrobat e consulte o painel de assinaturas.
 			</p>
 
 			<dl className="grid gap-3 text-sm sm:grid-cols-2">
@@ -140,7 +141,7 @@ export function SealSection({ seal }: { seal: SealInfo }) {
 
 			{seal.identity ? (
 				<p className="text-muted-foreground text-xs">
-					Fingerprint SHA-256 do certificado:{" "}
+					Impressão digital (SHA-256) do certificado:{" "}
 					<code className="font-mono">
 						{seal.identity.fingerprintSha256}
 					</code>
@@ -152,7 +153,7 @@ export function SealSection({ seal }: { seal: SealInfo }) {
 					A identidade deste selo é emitida pela própria instituição,
 					não por uma autoridade certificadora. A assinatura é
 					verificável e detecta alterações, mas não é uma assinatura
-					qualificada ICP-Brasil: o leitor mostra “identidade
+					qualificada ICP-Brasil: o leitor exibirá “identidade
 					desconhecida” até que o certificado abaixo seja importado.
 				</p>
 			) : null}

@@ -31,8 +31,9 @@ export default function SignaturesPage() {
 				<div>
 					<h1 className="text-2xl font-semibold">Assinaturas</h1>
 					<p className="text-muted-foreground text-sm">
-						Biblioteca de assinaturas para os certificados. PNG com
-						fundo transparente, inserida como imagem no modelo.
+						Assinaturas usadas nos modelos de certificado. Envie uma
+						imagem com fundo transparente e insira o bloco de
+						assinatura no editor.
 					</p>
 				</div>
 				<Link
@@ -52,10 +53,10 @@ export default function SignaturesPage() {
 				<CardHeader>
 					<CardTitle>Assinatura enviada pelo painel</CardTitle>
 					<p className="text-muted-foreground text-sm">
-						Um PNG que a organização sobe. O certificado imprime a
-						imagem e o nome, mas não a linha &quot;assinado
-						eletronicamente&quot;: ninguém conferiu que a imagem é
-						de quem ela diz ser.
+						Imagem enviada pela organização. O certificado imprime a
+						imagem e o nome, mas não a declaração de assinatura
+						eletrônica: essa imagem não foi conferida com quem ela
+						representa.
 					</p>
 				</CardHeader>
 				<CardContent>
