@@ -12,6 +12,13 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 
 import { cn } from "@/lib/utils";
 
@@ -56,6 +63,13 @@ interface RichTextEditorProps {
 	minHeightClassName?: string;
 	className?: string;
 	readOnly?: boolean;
+	/**
+	 * Pesos que a família do bloco embarca. O controle de peso só aparece
+	 * quando há escolha: uma família de face única não tem o que oferecer.
+	 */
+	weights?: readonly number[];
+	/** Peso do bloco: base do `**` relativo e do marcador que se grava. */
+	baseWeight?: number;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -71,7 +85,14 @@ function escapeHtml(value: string): string {
 }
 
 const INLINE_PATTERN =
-	/(\*\*[\s\S]*?\*\*|\^\^[\s\S]*?\^\^|__[\s\S]*?__|~~[\s\S]*?~~|\{\{\s*[a-z0-9_:]+\s*\}\})/gi;
+	/(\*\*[\s\S]*?\*\*|\^\^[\s\S]*?\^\^|__[\s\S]*?__|~~[\s\S]*?~~|\{\d{2,3}\}[\s\S]*?\{\/\}|\{\{\s*[a-z0-9_:]+\s*\}\})/gi;
+
+/** `{600}texto{/}` já partido em peso e conteúdo. */
+function weightToken(part: string): { weight: number; inner: string } | null {
+	const match = /^\{(\d{2,3})\}([\s\S]*)\{\/\}$/.exec(part);
+	if (!match?.[1]) return null;
+	return { weight: Number(match[1]), inner: match[2] ?? "" };
+}
 
 /** Renderiza uma linha com marcações inline e chips de placeholder. */
 function renderInlineHtml(text: string, labels: Map<string, string>): string {
@@ -93,6 +114,16 @@ function renderInlineHtml(text: string, labels: Map<string, string>): string {
 		}
 		if (part.startsWith("~~") && part.endsWith("~~") && part.length > 4) {
 			html += `<s>${renderInlineHtml(part.slice(2, -2), labels)}</s>`;
+			continue;
+		}
+		const weighted = weightToken(part);
+		if (weighted) {
+			// O peso vai como estilo inline porque o serializador lê
+			// `style.fontWeight` de volta para remontar o token.
+			html += `<span style="font-weight:${weighted.weight}">${renderInlineHtml(
+				weighted.inner,
+				labels,
+			)}</span>`;
 			continue;
 		}
 		const placeholder = /^\{\{\s*([a-z0-9_:]+)\s*\}\}$/i.exec(part);
@@ -144,6 +175,8 @@ interface InlineStyles {
 	italic: boolean;
 	underline: boolean;
 	strike: boolean;
+	/** Peso explícito de um `<span style="font-weight: 600">`. */
+	weight?: number;
 }
 
 const NO_STYLES: InlineStyles = {
@@ -163,21 +196,25 @@ function resolveStyles(
 	node: HTMLElement,
 	inherited: InlineStyles,
 ): InlineStyles {
-	let { bold, italic, underline, strike } = inherited;
+	let { bold, italic, underline, strike, weight } = inherited;
 	const tag = node.tagName;
 	if (tag === "STRONG" || tag === "B") bold = true;
 	if (tag === "EM" || tag === "I") italic = true;
 	if (tag === "U" || tag === "INS") underline = true;
 	if (tag === "S" || tag === "STRIKE" || tag === "DEL") strike = true;
 
-	const weight = Number.parseInt(node.style.fontWeight, 10);
-	if (Number.isFinite(weight)) {
-		bold = weight >= 600;
+	const explicitWeight = Number.parseInt(node.style.fontWeight, 10);
+	if (Number.isFinite(explicitWeight)) {
+		// Guarda o número: sem ele, 500 e 700 viravam o mesmo "negrito" e o
+		// token se perdia ao salvar.
+		weight = explicitWeight;
+		bold = explicitWeight >= 600;
 	} else {
 		const fontWeight = node.style.fontWeight.toLowerCase();
 		if (fontWeight === "bold" || fontWeight === "bolder") bold = true;
 		else if (fontWeight === "normal" || fontWeight === "lighter") {
 			bold = false;
+			weight = undefined;
 		}
 	}
 
@@ -194,41 +231,65 @@ function resolveStyles(
 		strike = false;
 	}
 
-	return { bold, italic, underline, strike };
+	return { bold, italic, underline, strike, weight };
 }
 
-function applyMarkers(text: string, styles: InlineStyles): string {
+/**
+ * Marcador do peso: `**` quando o trecho é o degrau de ênfase do bloco (o que
+ * todo modelo salvo antes dos tokens já significa) e `{600}` só quando o
+ * organizador pediu um peso que o `**` não alcança. Sem isso, "desnegritar"
+ * dentro de um bloco viraria um peso absoluto e mudaria o que já está salvo.
+ */
+function weightMarker(styles: InlineStyles, baseWeight: number): string | null {
+	if (styles.weight === undefined) return styles.bold ? "**" : null;
+	if (styles.weight === baseWeight) return null;
+	const emphasis = Math.max(700, Math.min(900, baseWeight + 300));
+	return styles.weight === emphasis ? "**" : `{${styles.weight}}`;
+}
+
+function applyMarkers(
+	text: string,
+	styles: InlineStyles,
+	baseWeight: number,
+): string {
 	if (!text) return "";
 	let output = text;
-	if (styles.bold) output = `**${output}**`;
+	const marker = weightMarker(styles, baseWeight);
+	if (marker === "**") output = `**${output}**`;
+	else if (marker) output = `${marker}${output}{/}`;
 	if (styles.italic) output = `^^${output}^^`;
 	if (styles.underline) output = `__${output}__`;
 	if (styles.strike) output = `~~${output}~~`;
 	return output;
 }
 
-function serializeNode(node: Node, inherited: InlineStyles): string {
+function serializeNode(
+	node: Node,
+	inherited: InlineStyles,
+	baseWeight: number,
+): string {
 	if (node.nodeType === Node.TEXT_NODE) {
 		const text = (node.textContent ?? "")
 			.replace(/\u200B/g, "")
 			.replace(/\u00A0/g, " ");
-		return applyMarkers(text, inherited);
+		return applyMarkers(text, inherited, baseWeight);
 	}
 	if (!(node instanceof HTMLElement)) {
 		return Array.from(node.childNodes)
-			.map((child) => serializeNode(child, inherited))
+			.map((child) => serializeNode(child, inherited, baseWeight))
 			.join("");
 	}
 	if (node.hasAttribute("data-placeholder")) {
 		return applyMarkers(
 			`{{${node.getAttribute("data-placeholder") ?? ""}}}`,
 			inherited,
+			baseWeight,
 		);
 	}
 	if (node.tagName === "BR") return "\n";
 	const styles = resolveStyles(node, inherited);
 	const children = Array.from(node.childNodes)
-		.map((child) => serializeNode(child, styles))
+		.map((child) => serializeNode(child, styles, baseWeight))
 		.join("");
 	if (node.tagName === "DIV" || node.tagName === "P") {
 		return `\n${children}`;
@@ -236,9 +297,13 @@ function serializeNode(node: Node, inherited: InlineStyles): string {
 	return children;
 }
 
-export function serializeEditor(root: HTMLElement): string {
+export function serializeEditor(
+	root: HTMLElement,
+	options?: { baseWeight?: number },
+): string {
+	const baseWeight = options?.baseWeight ?? 400;
 	return Array.from(root.childNodes)
-		.map((node) => serializeNode(node, NO_STYLES))
+		.map((node) => serializeNode(node, NO_STYLES, baseWeight))
 		.join("")
 		.replace(/\n{3,}/g, "\n\n")
 		.replace(/^\n+/, "")
@@ -250,6 +315,8 @@ export interface RichTextStyleState {
 	italic: boolean;
 	underline: boolean;
 	strike: boolean;
+	/** Peso explícito da seleção; ausente = o peso do bloco. */
+	weight?: number;
 }
 
 export const EMPTY_RICH_TEXT_STYLE: RichTextStyleState = {
@@ -299,6 +366,7 @@ export function readRichTextStyleState(
 		italic: styles.italic,
 		underline: styles.underline,
 		strike: styles.strike,
+		weight: styles.weight,
 	};
 }
 
@@ -346,6 +414,15 @@ function PreviewInline({
 				<s key={index}>
 					<PreviewInline text={part.slice(2, -2)} labels={labels} />
 				</s>,
+			);
+			return;
+		}
+		const weighted = weightToken(part);
+		if (weighted) {
+			nodes.push(
+				<span key={index} style={{ fontWeight: weighted.weight }}>
+					<PreviewInline text={weighted.inner} labels={labels} />
+				</span>,
 			);
 			return;
 		}
@@ -409,6 +486,8 @@ export function RichTextEditor({
 	minHeightClassName = "min-h-24",
 	className,
 	readOnly = false,
+	weights = [],
+	baseWeight = 400,
 }: RichTextEditorProps) {
 	const editorRef = useRef<HTMLDivElement | null>(null);
 	const lastValueRef = useRef(value);
@@ -494,7 +573,7 @@ export function RichTextEditor({
 			if (!editor) return;
 			lastChipCountRef.current =
 				editor.querySelectorAll("[data-placeholder]").length;
-			const next = serializeEditor(editor);
+			const next = serializeEditor(editor, { baseWeight });
 			if (next === lastValueRef.current) return;
 			lastValueRef.current = next;
 			onChange(next, { historyBoundary });
@@ -592,6 +671,46 @@ export function RichTextEditor({
 		// ao snapshot.
 		document.execCommand("styleWithCSS", false, "false");
 		document.execCommand(command, false);
+		emitChange(true);
+		saveRange();
+		syncStyleState();
+	};
+
+	/** Pesos oferecidos pela família, sem repetição e em ordem. */
+	const weightOptions = useMemo(
+		() => [...new Set(weights)].sort((a, b) => a - b),
+		[weights],
+	);
+
+	/**
+	 * Aplica peso explícito ao trecho selecionado.
+	 *
+	 * `execCommand` não tem comando de peso, então o trecho é envolvido num
+	 * `<span style="font-weight: 600">` — exatamente o que o serializador lê
+	 * de volta para gravar `{600}…{/}`. `null` devolve o trecho ao peso do
+	 * bloco (`font-weight: normal`, sem número).
+	 */
+	const applyWeight = (next: number | null) => {
+		const editor = editorRef.current;
+		if (!editor) return;
+		editor.focus();
+		if (!restoreRange()) return;
+		const selection = window.getSelection();
+		if (!selection || selection.rangeCount === 0) return;
+		const range = selection.getRangeAt(0);
+		if (range.collapsed) return;
+		const span = document.createElement("span");
+		span.style.fontWeight = next === null ? "normal" : String(next);
+		try {
+			span.appendChild(range.extractContents());
+			range.insertNode(span);
+		} catch {
+			return;
+		}
+		selection.removeAllRanges();
+		const applied = document.createRange();
+		applied.selectNodeContents(span);
+		selection.addRange(applied);
 		emitChange(true);
 		saveRange();
 		syncStyleState();
@@ -980,6 +1099,34 @@ export function RichTextEditor({
 				>
 					<Strikethrough className="size-4" />
 				</Button>
+				{weightOptions.length > 1 ? (
+					<Select
+						value={
+							activeStyles.weight
+								? String(activeStyles.weight)
+								: "bloco"
+						}
+						onValueChange={(next) =>
+							applyWeight(next === "bloco" ? null : Number(next))
+						}
+					>
+						<SelectTrigger
+							className="h-8 w-[8.5rem] text-xs"
+							aria-label="Peso da fonte"
+							disabled={readOnly}
+						>
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="bloco">Peso do bloco</SelectItem>
+							{weightOptions.map((weight) => (
+								<SelectItem key={weight} value={String(weight)}>
+									{weight}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				) : null}
 				{previewMode === "tabs" ? (
 					<div className="ml-auto flex items-center gap-1">
 						<Button

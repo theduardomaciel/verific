@@ -3,6 +3,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 
 import {
+	collectTextWeights,
 	estimateFontSizeForBox,
 	layoutCertificateText,
 } from "@verific/api/certificates/text-layout";
@@ -16,10 +17,12 @@ import {
 	CERT_PAGE_WIDTH_PT as PAGE_WIDTH_PT,
 	elementRawText,
 } from "@/lib/certificates/canvas-geometry";
+import {
+	resolveCatalogWeight,
+	type CertificateMeasure,
+} from "@/lib/certificates/text-measure";
 
 import { resolvePreviewText } from "./canvas-text";
-
-import type { CertificateMeasure } from "@/lib/certificates/text-measure";
 
 /**
  * Sincroniza os elementos no modo "escalar com a caixa":
@@ -69,20 +72,39 @@ export function useCanvasBoxModeSync({
 			if (element.boxMode === "scale" && textLike) {
 				const family = element.family.trim() || "Poppins";
 				const weight = element.weight;
-				const boldWeight = Math.max(700, Math.min(900, weight + 300));
-				const normal = measure.metrics(family, weight);
-				const bold = measure.metrics(family, boldWeight);
-				const ascent = Math.max(normal.ascent, bold.ascent);
-				const descent = Math.max(normal.descent, bold.descent);
+				const text = resolvePreviewText(elementRawText(element));
+				// Envelope das faces que o texto usa (inclusive `{600}`): é o
+				// mesmo cálculo do `TextBlock`, senão a caixa se ajusta por uma
+				// tinta que o desenho não tem.
+				const faces = collectTextWeights(text, weight).map((value) =>
+					resolveCatalogWeight(family, value),
+				);
+				const envelope = faces.reduce(
+					(current, face) => {
+						const metrics = measure.metrics(family, face);
+						return {
+							ascent: Math.max(current.ascent, metrics.ascent),
+							descent: Math.max(current.descent, metrics.descent),
+						};
+					},
+					{ ascent: 0, descent: 0 },
+				);
+				const { ascent, descent } = envelope;
 				const measureFor = (
 					value: string,
-					isBold: boolean,
+					runWeight: number,
 					size: number,
-				) => measure(value, family, isBold ? boldWeight : weight, size);
+				) =>
+					measure(
+						value,
+						family,
+						resolveCatalogWeight(family, runWeight),
+						size,
+					);
 
 				if (previousMode !== "scale") {
 					const size = estimateFontSizeForBox({
-						text: resolvePreviewText(elementRawText(element)),
+						text,
 						maxWidth: element.w * PAGE_WIDTH_PT,
 						maxHeight: element.h * PAGE_HEIGHT_PT,
 						lineHeight: element.lineHeight,
@@ -103,7 +125,8 @@ export function useCanvasBoxModeSync({
 					!skipBoxResizeRef.current.has(element.id)
 				) {
 					const fitted = layoutCertificateText({
-						text: resolvePreviewText(elementRawText(element)),
+						text,
+						weight,
 						size: element.fontSizePt,
 						minSize: element.fontSizePt,
 						maxWidth: element.w * PAGE_WIDTH_PT,

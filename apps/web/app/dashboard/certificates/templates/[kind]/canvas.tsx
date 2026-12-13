@@ -20,7 +20,10 @@ import type {
 import { Button } from "@/components/ui/button";
 
 import { useStableCallback } from "@/hooks/use-stable-callback";
-import { CERT_ASPECT as ASPECT } from "@/lib/certificates/canvas-geometry";
+import {
+	CERT_ASPECT as ASPECT,
+	elementRawText,
+} from "@/lib/certificates/canvas-geometry";
 import {
 	fontRequirementsForWeights,
 	useCertificateMeasure,
@@ -91,6 +94,9 @@ export function CertificateCanvas({
 					.map((element) => ({
 						family: element.family || "Poppins",
 						weight: element.weight,
+						// O texto decide quais pesos carregar: um bloco com
+						// `{300}` precisa da face leve, um só com `**` não.
+						text: elementRawText(element),
 					})),
 			),
 		[layout.elements],

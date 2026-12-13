@@ -35,11 +35,13 @@ describe("serializeEditor", () => {
 	});
 
 	it("entende peso explícito fora de tags semânticas", () => {
+		// 700 é o degrau de ênfase de um bloco 400, então continua sendo `**`;
+		// 600 não é alcançável pelo `**` e vira token absoluto.
 		expect(serialize('<span style="font-weight: 700">forte</span>')).toBe(
 			"**forte**",
 		);
 		expect(serialize('<span style="font-weight: 600">forte</span>')).toBe(
-			"**forte**",
+			"{600}forte{/}",
 		);
 	});
 

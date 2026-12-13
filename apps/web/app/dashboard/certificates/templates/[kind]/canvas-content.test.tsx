@@ -221,3 +221,35 @@ describe("encaixe da arte", () => {
 		expect(aspect(container)).toBe("xMidYMid meet");
 	});
 });
+
+describe("peso explícito no canvas", () => {
+	it("pinta cada trecho com a face pedida", () => {
+		const { container } = render(
+			<svg>
+				<CanvasContent
+					elements={[
+						certificateTemplateElementSchema.parse({
+							id: "texto",
+							type: "text",
+							x: 0.1,
+							y: 0.1,
+							w: 0.8,
+							h: 0.1,
+							family: "Poppins",
+							weight: 400,
+							fontSizePt: 20,
+							content: "{300}leve{/} firme",
+						}),
+					]}
+					measure={measure}
+					unit={0.001}
+				/>
+			</svg>,
+		);
+		const weights = [...container.querySelectorAll("tspan")].map((node) =>
+			node.getAttribute("font-weight"),
+		);
+		expect(weights).toContain("300");
+		expect(weights).toContain("400");
+	});
+});

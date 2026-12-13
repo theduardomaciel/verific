@@ -7,6 +7,7 @@ import {
 	createStaticTtfFetcher,
 	encodeQrModules,
 	mmToPt,
+	resolveFontWeight,
 } from "@verific/document-editor";
 import {
 	DEFAULT_CERTIFICATE_ROLE_MAP,
@@ -22,6 +23,7 @@ import {
 } from "@verific/drizzle/certificate-template";
 import { activityCategoryLabels } from "@verific/drizzle/enum/category";
 import { DEFAULT_TIME_ZONE, formatInstant } from "@verific/drizzle/time";
+import { getFont as getCatalogFont } from "@verific/fonts/catalog";
 
 import { formatCpf } from "../cpf";
 import { groupCertificateCode } from "./codes";
@@ -33,6 +35,7 @@ import {
 import {
 	CERTIFICATE_FALLBACK_ASCENT,
 	CERTIFICATE_FALLBACK_DESCENT,
+	collectTextWeights,
 	layoutCertificateText,
 } from "./text-layout";
 
@@ -40,6 +43,19 @@ const loader = new FontLoader(
 	createMemoryFontStore(),
 	createStaticTtfFetcher(),
 );
+
+/**
+ * Peso que a família realmente tem, pela regra de correspondência do CSS
+ * Fonts 4 (a mesma face que o navegador escolheria).
+ *
+ * O catálogo nem sempre tem todos os passos: pedir 500 a uma família que só
+ * embarca 400 e 700 falhava o download e derrubava o PDF inteiro. Com o
+ * encaixe, o pior caso é imprimir um degrau vizinho.
+ */
+function availableFace(family: string, requested: number): number {
+	const entry = getCatalogFont(family);
+	return resolveFontWeight(requested, entry?.weights ?? [400, 700]);
+}
 
 function hexToRgb(hex: string) {
 	return rgb(
@@ -112,43 +128,45 @@ async function drawRichTextBlock(
 	},
 ) {
 	const family = input.family.trim() || "Poppins";
-	const normalFont = await input.getFont(family, input.weight);
-	const boldFont = await input.getFont(
-		family,
-		Math.max(700, Math.min(900, input.weight + 300)),
-	);
-	const boldWeight = Math.max(700, Math.min(900, input.weight + 300));
+	const baseWeight = input.weight;
 	const wantsItalic = input.text.includes("^^");
-	const italicFont = wantsItalic
-		? await input
-				.getFont(family, input.weight, "italic")
-				.catch(() => normalFont)
-		: normalFont;
-	const boldItalicFont = wantsItalic
-		? await input
-				.getFont(family, boldWeight, "italic")
-				.catch(() => boldFont)
-		: boldFont;
-	const fontFor = (bold: boolean, italic: boolean) =>
-		italic
-			? bold
-				? boldItalicFont
-				: italicFont
-			: bold
-				? boldFont
-				: normalFont;
-	const measure = (text: string, bold: boolean, size: number) =>
-		measureText(text, bold ? boldFont : normalFont, size);
-	const normalMetrics = verticalMetrics(
-		normalFont as unknown as PdfMeasureFont,
-	);
-	const boldMetrics = verticalMetrics(boldFont as unknown as PdfMeasureFont);
-	const metrics = {
-		ascent: Math.max(normalMetrics.ascent, boldMetrics.ascent),
-		descent: Math.max(normalMetrics.descent, boldMetrics.descent),
-	};
+	type Face = Awaited<ReturnType<typeof input.getFont>>;
+	// Uma face por peso usado no texto: o bloco pode ter 300, 700 e um trecho
+	// em 500, e cada um imprime com o arquivo certo (ou o mais próximo que a
+	// família tiver).
+	const regular = new Map<number, Face>();
+	const italics = new Map<number, Face>();
+	for (const weight of collectTextWeights(input.text, baseWeight)) {
+		const face = availableFace(family, weight);
+		regular.set(
+			weight,
+			await input
+				.getFont(family, face)
+				.catch(async () => input.getFont(family, baseWeight)),
+		);
+		if (wantsItalic) {
+			italics.set(
+				weight,
+				await input
+					.getFont(family, face, "italic")
+					.catch(() => regular.get(weight)!),
+			);
+		}
+	}
+	const baseFace = regular.get(baseWeight) ?? [...regular.values()][0]!;
+	const faceFor = (weight: number, italic: boolean): Face =>
+		(italic ? italics.get(weight) : regular.get(weight)) ?? baseFace;
+	const measure = (text: string, weight: number, size: number) =>
+		measureText(text, faceFor(weight, false), size);
+	const metrics = { ascent: 0, descent: 0 };
+	for (const face of new Set([...regular.values(), ...italics.values()])) {
+		const faceMetrics = verticalMetrics(face as unknown as PdfMeasureFont);
+		metrics.ascent = Math.max(metrics.ascent, faceMetrics.ascent);
+		metrics.descent = Math.max(metrics.descent, faceMetrics.descent);
+	}
 	const fitted = layoutCertificateText({
 		text: input.text,
+		weight: baseWeight,
 		size:
 			input.boxMode === "scale"
 				? input.size
@@ -195,7 +213,7 @@ async function drawRichTextBlock(
 				x,
 				y,
 				size: fitted.size,
-				font: fontFor(run.bold, Boolean(run.italic)),
+				font: faceFor(run.weight, Boolean(run.italic)),
 				color,
 			});
 			if (run.underline) {
@@ -427,15 +445,23 @@ async function measureBlock(input: {
 	boxMode?: "fit" | "scale";
 }): Promise<boolean> {
 	const family = input.family.trim() || "Poppins";
-	const normal = await getMeasureFont(family, input.weight);
-	const bold = await getMeasureFont(
-		family,
-		Math.max(700, Math.min(900, input.weight + 300)),
-	);
-	const normalMetrics = verticalMetrics(normal);
-	const boldMetrics = verticalMetrics(bold);
+	const faces = new Map<string, PdfMeasureFont>();
+	for (const weight of collectTextWeights(input.text, input.weight)) {
+		faces.set(
+			String(weight),
+			await getMeasureFont(family, availableFace(family, weight)),
+		);
+	}
+	const baseFace = faces.get(String(input.weight)) ?? [...faces.values()][0]!;
+	const metrics = { ascent: 0, descent: 0 };
+	for (const face of faces.values()) {
+		const faceMetrics = verticalMetrics(face);
+		metrics.ascent = Math.max(metrics.ascent, faceMetrics.ascent);
+		metrics.descent = Math.max(metrics.descent, faceMetrics.descent);
+	}
 	const fitted = layoutCertificateText({
 		text: input.text,
+		weight: input.weight,
 		size:
 			input.boxMode === "scale"
 				? input.size
@@ -445,11 +471,14 @@ async function measureBlock(input: {
 		maxHeight: input.maxHeight,
 		maxLines: input.boxMode === "scale" ? null : input.maxLines,
 		lineHeight: input.lineHeight,
-		ascent: Math.max(normalMetrics.ascent, boldMetrics.ascent),
-		descent: Math.max(normalMetrics.descent, boldMetrics.descent),
+		ascent: metrics.ascent,
+		descent: metrics.descent,
 		overflow: input.overflow,
-		measure: (text, isBold, size) =>
-			(isBold ? bold : normal).widthOfTextAtSize(text, size),
+		measure: (text, weight, size) =>
+			(faces.get(String(weight)) ?? baseFace).widthOfTextAtSize(
+				text,
+				size,
+			),
 	});
 	return fitted.truncated;
 }
