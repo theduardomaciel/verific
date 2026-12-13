@@ -702,56 +702,42 @@ function CertificateSettingsForm({
 					</div>
 				</div>
 
-				<div
-					className={
-						settings.reception.mode === "fixed"
-							? "grid gap-4 sm:grid-cols-2"
-							: "flex flex-col gap-4"
-					}
-				>
-					<Field label="Modo">
-						<Select
-							disabled={sealed}
-							value={settings.reception.mode}
-							onValueChange={(value) =>
+				<Field label="Modo">
+					<Select
+						disabled={sealed}
+						value={settings.reception.mode}
+						onValueChange={(value) =>
+							updateReception(
+								"mode",
+								value as "fixed" | "periods",
+							)
+						}
+					>
+						<SelectTrigger className="text-sm">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="fixed">Fixo por dia</SelectItem>
+							<SelectItem value="periods">Por período</SelectItem>
+						</SelectContent>
+					</Select>
+				</Field>
+
+				{settings.reception.mode === "fixed" ? (
+					<Field label="Minutos por dia">
+						<Input
+							type="number"
+							min={0}
+							value={settings.reception.fixedMinutesPerDay}
+							onChange={(event) =>
 								updateReception(
-									"mode",
-									value as "fixed" | "periods",
+									"fixedMinutesPerDay",
+									Number(event.target.value),
 								)
 							}
-						>
-							<SelectTrigger className="text-sm">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="fixed">
-									Fixo por dia
-								</SelectItem>
-								<SelectItem value="periods">
-									Por período
-								</SelectItem>
-							</SelectContent>
-						</Select>
+						/>
 					</Field>
-
-					{settings.reception.mode === "fixed" ? (
-						<Field label="Minutos por dia">
-							<Input
-								type="number"
-								min={0}
-								value={settings.reception.fixedMinutesPerDay}
-								onChange={(event) =>
-									updateReception(
-										"fixedMinutesPerDay",
-										Number(event.target.value),
-									)
-								}
-							/>
-						</Field>
-					) : null}
-				</div>
-
-				{settings.reception.mode === "fixed" ? null : (
+				) : (
 					<div className="flex flex-col gap-3">
 						{settings.reception.periods.map((period, index) => (
 							<div
