@@ -1701,7 +1701,16 @@ function ElementPanel({
 				) : null}
 				{element.type === "image" || element.type === "signature" ? (
 					<div className="flex flex-col gap-2 text-sm">
-						<Label>Contraste sobre a arte</Label>
+						<span className="flex items-center gap-1">
+							<Label>Contraste sobre a arte</Label>
+							<InfoTip
+								text={
+									element.type === "signature"
+										? "Em arte escura, use “Inverter” para o traço ficar claro. A imagem da biblioteca não é alterada e serve em qualquer modelo."
+										: "Use “Inverter” para logos brancos sobre arte escura, ou imagens pretas sobre arte clara."
+								}
+							/>
+						</span>
 						<Select
 							disabled={element.locked}
 							value={element.tone ?? "normal"}
@@ -1721,11 +1730,6 @@ function ElementPanel({
 								</SelectItem>
 							</SelectContent>
 						</Select>
-						<p className="text-muted-foreground text-xs">
-							{element.type === "signature"
-								? "Em arte escura, use “Inverter” para o traço ficar claro. A imagem da biblioteca não é alterada e serve em qualquer modelo."
-								: "Use “Inverter” para logos brancos sobre arte escura, ou imagens pretas sobre arte clara."}
-						</p>
 					</div>
 				) : null}
 				{element.type === "signature" ? (
