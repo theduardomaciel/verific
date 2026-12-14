@@ -95,7 +95,7 @@ const CASES: Array<{
 	{
 		name: "activity-updated",
 		Preview: ActivityUpdatedPreview,
-		expectedText: ["Maria Silva", "Atividade atualizada", "Data e local"],
+		expectedText: ["Maria Silva", "Atividade atualizada", "data e local"],
 	},
 	{
 		name: "activity-cancelled",
