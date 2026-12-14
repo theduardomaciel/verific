@@ -35,8 +35,13 @@ export type EmailQuotaWarningProps = z.infer<
 	typeof emailQuotaWarningPayloadSchema
 >;
 
+/**
+ * O assunto não traz o percentual: quem o monta no registry só passa o nome do
+ * evento, e um número fixo aqui divergiria do corpo quando o aviso sair depois
+ * de o uso passar do limite de disparo.
+ */
 export const emailQuotaWarningSubject = (props: { eventName: string }) =>
-	`Atenção: 80% da cota diária de e-mails de ${props.eventName}`;
+	`${props.eventName}: uso elevado da cota diária de e-mails`;
 
 export function EmailQuotaWarningEmail(props: EmailQuotaWarningProps) {
 	const percent = Math.min(100, Math.round((props.used / props.limit) * 100));
@@ -54,9 +59,9 @@ export function EmailQuotaWarningEmail(props: EmailQuotaWarningProps) {
 				Olá, {props.organizerName}!
 			</Text>
 			<Text style={verificEmailStyles.paragraph}>
-				O evento <strong>{props.eventName}</strong> atingiu {percent}%
-				do limite diário de envio de e-mails. Novos envios podem ser
-				bloqueados até o limite liberar.
+				O evento <strong>{props.eventName}</strong> já usou {percent}%
+				do limite diário de envio de e-mails. Ao chegar a 100%, novos
+				envios ficam bloqueados até a cota liberar.
 			</Text>
 			<Section style={verificEmailStyles.panel}>
 				<Text style={verificEmailStyles.metaLabel}>
@@ -64,17 +69,6 @@ export function EmailQuotaWarningEmail(props: EmailQuotaWarningProps) {
 				</Text>
 				<Text style={verificEmailStyles.metaValue}>
 					{props.used} de {props.limit}
-				</Text>
-				<Text
-					style={{
-						...verificEmailStyles.metaLabel,
-						...verificEmailStyles.metaLabelSpaced,
-					}}
-				>
-					Enviar aviso novamente
-				</Text>
-				<Text style={verificEmailStyles.metaValue}>
-					No máximo uma vez por dia ({props.day}).
 				</Text>
 			</Section>
 			<VerificEmailCta

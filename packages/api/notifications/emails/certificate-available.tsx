@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+
 import { render, Section, Text } from "react-email";
 
 import { z } from "@verific/zod";
@@ -33,10 +35,15 @@ export const certificateAvailableSubject = (props: { eventName: string }) =>
 	`Seus certificados de ${props.eventName} estão disponíveis`;
 
 export function CertificateAvailableEmail(props: CertificateAvailableProps) {
+	// Só os rótulos depois do primeiro precisam do respiro extra dentro do painel.
+	const spacedLabel = {
+		...emailStyles.metaLabel,
+		...emailStyles.metaLabelSpaced,
+	};
 	return (
 		<EmailLayout
 			eventName={props.eventName}
-			preview="Seus certificados já podem ser baixados."
+			preview="Os certificados emitidos para você já podem ser baixados."
 			logoUrl={props.logoUrl}
 			logoAlt={props.logoAlt}
 		>
@@ -52,14 +59,23 @@ export function CertificateAvailableEmail(props: CertificateAvailableProps) {
 				{props.certificates.length === 1
 					? "um certificado"
 					: `${props.certificates.length} certificados`}{" "}
-				para você. Baixe na sua página de certificados.
+				para você. Os documentos já podem ser baixados na sua página de
+				certificados.
 			</Text>
 			<Section style={emailStyles.panel}>
-				{props.certificates.map((certificate) => (
-					<Text key={certificate.code} style={emailStyles.metaValue}>
-						{certificate.label} · {certificate.workloadText} ·
-						código {certificate.code}
-					</Text>
+				{props.certificates.map((certificate, index) => (
+					<Fragment key={certificate.code}>
+						<Text
+							style={
+								index > 0 ? spacedLabel : emailStyles.metaLabel
+							}
+						>
+							{certificate.code}
+						</Text>
+						<Text style={emailStyles.metaValue}>
+							{certificate.label} · {certificate.workloadText}
+						</Text>
+					</Fragment>
 				))}
 			</Section>
 			<EmailCta href={props.accessUrl} label="Ver meus certificados" />

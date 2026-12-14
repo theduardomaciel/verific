@@ -39,7 +39,7 @@ export function CertificateSignatureOtpEmail(
 			eventName={props.eventName}
 			preview={`Seu código de assinatura de ${props.eventName}.`}
 		>
-			<Text style={emailStyles.badge}>Assinatura de certificados</Text>
+			<Text style={emailStyles.badge}>Assinatura</Text>
 			<Text style={emailStyles.title}>Seu código de assinatura</Text>
 			<Text style={emailStyles.greeting}>Olá, {props.signerName}!</Text>
 			<Text style={emailStyles.paragraph}>
@@ -48,14 +48,15 @@ export function CertificateSignatureOtpEmail(
 			</Text>
 			<Section style={emailStyles.panel}>
 				<Text style={emailStyles.metaLabel}>Código de confirmação</Text>
-				<Text style={emailStyles.title}>{props.code}</Text>
+				<Text style={emailStyles.code}>{props.code}</Text>
 			</Section>
 			<Text style={emailStyles.paragraph}>
 				O código vale por {props.expiresInMinutes} minutos e só pode ser
 				usado uma vez.
 			</Text>
 			<Text style={emailStyles.paragraph}>
-				Se você não pediu este código, ignore esta mensagem.
+				Se você não pediu este código, ignore esta mensagem. Não
+				compartilhe o código com ninguém.
 			</Text>
 		</EmailLayout>
 	);

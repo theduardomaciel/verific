@@ -1,4 +1,4 @@
-import { render, Section, Text } from "react-email";
+import { render, Text } from "react-email";
 
 import { z } from "@verific/zod";
 
@@ -36,24 +36,19 @@ export function CertificateSignatureReminderEmail(
 			logoUrl={props.logoUrl}
 			logoAlt={props.logoAlt}
 		>
-			<Text style={emailStyles.badge}>Assinatura de certificados</Text>
+			<Text style={emailStyles.badge}>Assinatura</Text>
 			<Text style={emailStyles.title}>Sua assinatura está pendente</Text>
 			<Text style={emailStyles.greeting}>Olá, {props.signerName}!</Text>
 			<Text style={emailStyles.paragraph}>
-				Passando para lembrar: o convite para assinar os certificados de{" "}
-				{props.eventName} ainda não foi concluído. A assinatura leva
-				poucos minutos e é o que libera a emissão dos documentos.
+				O convite para assinar os certificados de {props.eventName}{" "}
+				ainda está aberto. A assinatura leva poucos minutos e é o que
+				libera a emissão dos documentos.
 			</Text>
 			<Text style={emailStyles.paragraph}>
-				O prazo termina em {props.expiresAtText}. Depois dessa data o
-				link expira e é preciso pedir um novo convite à organização.
+				O link é pessoal e intransferível. O prazo termina em{" "}
+				{props.expiresAtText}; depois dessa data é preciso pedir um novo
+				convite à organização do evento.
 			</Text>
-			<Section style={emailStyles.panel}>
-				<Text style={emailStyles.metaLabel}>Atenção</Text>
-				<Text style={emailStyles.metaValue}>
-					Este link é pessoal e intransferível.
-				</Text>
-			</Section>
 			<EmailCta href={props.accessUrl} label="Assinar os certificados" />
 		</EmailLayout>
 	);

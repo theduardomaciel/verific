@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+
 import { render, Section, Text } from "react-email";
 
 import { z } from "@verific/zod";
@@ -36,10 +38,15 @@ export const certificateReadyToIssueSubject = (props: { eventName: string }) =>
 export function CertificateReadyToIssueEmail(
 	props: CertificateReadyToIssueProps,
 ) {
+	// Só os rótulos depois do primeiro precisam do respiro extra dentro do painel.
+	const spacedLabel = {
+		...emailStyles.metaLabel,
+		...emailStyles.metaLabelSpaced,
+	};
 	return (
 		<EmailLayout
 			eventName={props.eventName}
-			preview="Seus certificados já podem ser emitidos por você."
+			preview="Os certificados que você pode emitir já estão liberados."
 			logoUrl={props.logoUrl}
 			logoAlt={props.logoAlt}
 		>
@@ -51,15 +58,24 @@ export function CertificateReadyToIssueEmail(
 				Olá, {props.participantName}!
 			</Text>
 			<Text style={emailStyles.paragraph}>
-				A organização de {props.eventName} liberou a emissão pelo
-				próprio participante. Sua carga apurada é de{" "}
-				{props.totalWorkloadText} e você escolhe o que emitir:
+				A organização de {props.eventName} liberou a emissão dos
+				certificados pelos participantes. Sua carga horária apurada é de{" "}
+				{props.totalWorkloadText}, e você escolhe o que emitir:
 			</Text>
 			<Section style={emailStyles.panel}>
-				{props.options.map((option) => (
-					<Text key={option.label} style={emailStyles.metaValue}>
-						{option.label} · {option.workloadText}
-					</Text>
+				{props.options.map((option, index) => (
+					<Fragment key={option.label}>
+						<Text
+							style={
+								index > 0 ? spacedLabel : emailStyles.metaLabel
+							}
+						>
+							{option.label}
+						</Text>
+						<Text style={emailStyles.metaValue}>
+							{option.workloadText}
+						</Text>
+					</Fragment>
 				))}
 			</Section>
 			<Text style={emailStyles.paragraph}>

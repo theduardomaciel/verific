@@ -47,7 +47,7 @@ export function CertificateSignatureCompletedEmail(
 			logoUrl={props.logoUrl}
 			logoAlt={props.logoAlt}
 		>
-			<Text style={emailStyles.badge}>Assinaturas</Text>
+			<Text style={emailStyles.badge}>Assinatura</Text>
 			<Text style={emailStyles.title}>Assinatura registrada</Text>
 			<Text style={emailStyles.greeting}>
 				Olá, {props.recipientName}!

@@ -32,6 +32,11 @@ export const certificateRequestReceivedSubject = (props: {
 export function CertificateRequestReceivedEmail(
 	props: CertificateRequestReceivedProps,
 ) {
+	// Só os rótulos depois do primeiro precisam do respiro extra dentro do painel.
+	const spacedLabel = {
+		...emailStyles.metaLabel,
+		...emailStyles.metaLabelSpaced,
+	};
 	return (
 		<EmailLayout
 			eventName={props.eventName}
@@ -52,17 +57,30 @@ export function CertificateRequestReceivedEmail(
 			</Text>
 			<Section style={emailStyles.panel}>
 				{props.activityTitle ? (
-					<Text style={emailStyles.metaValue}>
-						Atividade: {props.activityTitle}
-					</Text>
+					<>
+						<Text style={emailStyles.metaLabel}>Atividade</Text>
+						<Text style={emailStyles.metaValue}>
+							{props.activityTitle}
+						</Text>
+					</>
 				) : null}
-				<Text style={emailStyles.metaValue}>
-					Motivo: {props.reason}
+				<Text
+					style={
+						props.activityTitle
+							? spacedLabel
+							: emailStyles.metaLabel
+					}
+				>
+					Motivo
 				</Text>
+				<Text style={emailStyles.metaValue}>{props.reason}</Text>
 				{props.message ? (
-					<Text style={emailStyles.metaValue}>
-						Mensagem: {props.message}
-					</Text>
+					<>
+						<Text style={spacedLabel}>Mensagem</Text>
+						<Text style={emailStyles.metaValueSoft}>
+							{props.message}
+						</Text>
+					</>
 				) : null}
 			</Section>
 			<EmailCta href={props.accessUrl} label="Abrir as solicitações" />
