@@ -5,6 +5,8 @@ import { useCallback, useId, useRef, useState } from "react";
 import { OctagonX, ShieldCheck, TimerOff } from "lucide-react";
 import { toast } from "sonner";
 
+import { DEFAULT_TIME_ZONE, formatInstant } from "@verific/drizzle/time";
+
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -590,9 +592,8 @@ function readFileAsDataUrl(file: File): Promise<string> {
 function formatInstantDateTime(iso: string): string {
 	const date = new Date(iso);
 	if (Number.isNaN(date.getTime())) return iso;
-	return new Intl.DateTimeFormat("pt-BR", {
+	return formatInstant(date, DEFAULT_TIME_ZONE, {
 		dateStyle: "short",
 		timeStyle: "short",
-		timeZone: "America/Maceio",
-	}).format(date);
+	});
 }
