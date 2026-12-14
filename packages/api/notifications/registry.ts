@@ -1821,7 +1821,11 @@ export const notificationRegistry = {
 			return {
 				participantName: userRow?.name ?? "participante",
 				eventName: shared.name,
-				accessUrl: eventUrl(shared.url),
+				// A página de certificados do evento, e não o evento: é lá que
+				// a pessoa vê a carga apurada e pede revisão da presença.
+				accessUrl: emailUrl(
+					`/certificados/${encodeURIComponent(shared.url)}`,
+				),
 				...logoRef(shared.largeLogoDarkUrl, shared.id),
 			};
 		},
