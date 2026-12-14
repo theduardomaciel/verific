@@ -422,8 +422,11 @@ function CaptureStep({ token, data }: { token: string; data: ViewData }) {
 			setError("A imagem é grande demais (limite de 4 MB).");
 			return;
 		}
-		const dataUrl = await readFileAsDataUrl(file);
-		setUploadDataUrl(dataUrl);
+		try {
+			setUploadDataUrl(await readFileAsDataUrl(file));
+		} catch {
+			setError("Não foi possível ler a imagem. Tente outro arquivo.");
+		}
 	}
 
 	return (
@@ -574,7 +577,11 @@ function ContinueOnPhone({
 function readFileAsDataUrl(file: File): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const reader = new FileReader();
-		reader.onload = () => resolve(String(reader.result));
+		reader.onload = () => {
+			const result = reader.result;
+			if (typeof result === "string") resolve(result);
+			else reject(new Error("Não foi possível ler a imagem."));
+		};
 		reader.onerror = () => reject(reader.error);
 		reader.readAsDataURL(file);
 	});

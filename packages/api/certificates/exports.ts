@@ -298,8 +298,8 @@ export async function getCertificateExportDownloadUrl(
 	return storage.createPresignedGet(exportRow.zipKey, 3600);
 }
 
-function csvCell(value: unknown): string {
-	const text = value === null || value === undefined ? "" : String(value);
+function csvCell(value: string | number): string {
+	const text = String(value);
 	return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

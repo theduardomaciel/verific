@@ -202,9 +202,7 @@ function ensureFont(family: string, weight: number): Promise<void> {
 	if (current) return current;
 	const job = (async () => {
 		const bytes = await getBadgeFontLoader().getFontBytes(family, weight);
-		const font = (await scratch.embedFont(
-			bytes,
-		)) as unknown as EmbeddedMeasureFont;
+		const font = scratch.embedFont(bytes) as unknown as EmbeddedMeasureFont;
 		embedded.set(key, font);
 		await registerFace(family, weight, bytes);
 	})().finally(() => pending.delete(key));
