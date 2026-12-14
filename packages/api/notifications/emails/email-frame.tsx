@@ -208,7 +208,7 @@ export function createEmailTheme(palette: EmailPalette): EmailTheme {
 			color: palette.subtle,
 			wordBreak: "break-all",
 			textAlign: "center",
-			margin: "14px 0 0",
+			margin: "16px 0 14px 0",
 		},
 		link: {
 			color: palette.label,

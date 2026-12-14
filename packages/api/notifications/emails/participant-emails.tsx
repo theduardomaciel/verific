@@ -670,7 +670,7 @@ export const activityUpdatedPreviewProps: ActivityUpdatedProps = {
 	activityName: "Oficina de React",
 	activityDateText: "13 de abril de 2026, 09:00 – 12:00",
 	activityLocation: "Laboratório 7",
-	changeSummary: "Data e local",
+	changeSummary: "data e local",
 	accessUrl: "https://example.com/secomp-2026/schedule/activity-1",
 };
 
