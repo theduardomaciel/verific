@@ -1,24 +1,45 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+
+import {
+	ArrowUpRight,
+	Award,
+	Download,
+	FileBadge,
+	Loader2,
+	ShieldCheck,
+} from "lucide-react";
+import { toast } from "sonner";
 
 import type { RouterOutput } from "@verific/api";
 import { buildWorkloadBreakdown } from "@verific/api/certificates/breakdown";
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 import {
 	buildWorkloadSummary,
-	type WorkloadSummaryGroup,
+	type CertificateRelationship,
+	type WorkloadSummary,
 } from "@verific/api/certificates/summary";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+import { IssueCertificateCard } from "@/components/certificates/issue-certificate-card";
+import { RequestReviewCard } from "@/components/certificates/request-review-card";
+
+import { downloadCertificatePdf } from "@/lib/certificates/download";
 import { trpc } from "@/lib/trpc/react";
 
 import { MyCertificatesSkeleton } from "./skeleton";
 
 interface Props {
-	/** Filtro opcional vindo de `?evento=`: project id ou URL do evento. */
-	eventFilter?: string;
+	/** Evento da rota `/certificados/[evento]`, resolvido no servidor. */
+	projectId?: string;
+	/** Nome do evento, para o título — a rota já o tem em mãos. */
+	eventName?: string;
 }
 
 const KIND_LABELS: Record<string, string> = {
@@ -29,18 +50,213 @@ const KIND_LABELS: Record<string, string> = {
 
 type CertificateRow = NonNullable<RouterOutput["getMyCertificates"]>[number];
 
-interface KindGroup {
-	summary: WorkloadSummaryGroup;
-	items: CertificateRow[];
+interface CertificateRowItemProps {
+	certificate: CertificateRow;
+	/** O que o documento cobre dentro do total do evento. */
+	relationship: CertificateRelationship | undefined;
+	/** Id do documento sendo baixado: trava os outros botões. */
+	downloading: string | null;
+	onDownload: (certificateId: string) => void;
 }
 
-export function MyCertificatesContent({ eventFilter }: Props) {
+/** Um documento emitido: carga, código, o que cobre e as ações. */
+function CertificateRowItem({
+	certificate,
+	relationship,
+	downloading,
+	onDownload,
+}: CertificateRowItemProps) {
+	const breakdown =
+		certificate.scope === "event"
+			? buildWorkloadBreakdown(certificate.snapshot)
+			: [];
+	const activityLabel =
+		certificate.activity?.name ?? certificate.snapshot.activities[0]?.title;
+	const scopeLabel =
+		certificate.scope === "event"
+			? "Total do evento"
+			: certificate.scope === "reception"
+				? "Participação no evento"
+				: (activityLabel ?? "Atividade");
+
+	return (
+		<div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between">
+			<div className="flex min-w-0 flex-col gap-1">
+				<span className="font-medium">{scopeLabel}</span>
+				<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+					<span className="text-muted-foreground text-sm">
+						{formatWorkloadMinutes(
+							certificate.snapshot.workloadMinutes,
+						)}
+					</span>
+					<Badge
+						variant="outline"
+						className="font-mono text-[0.7rem] font-normal tracking-tight"
+					>
+						{certificate.code}
+					</Badge>
+					{relationship === "part" ? (
+						<Badge variant="secondary" className="font-normal">
+							no total do evento
+						</Badge>
+					) : null}
+					{relationship === "additional" ? (
+						<Badge variant="outline" className="font-normal">
+							fora do total
+						</Badge>
+					) : null}
+				</div>
+				{certificate.snapshot.overrides?.workloadMinutes !==
+				undefined ? (
+					<span className="text-muted-foreground text-xs">
+						Total ajustado pela organização.
+					</span>
+				) : null}
+				{breakdown.length > 0 ? (
+					<details className="mt-1">
+						<summary className="text-primary hover:text-primary/80 cursor-pointer text-xs font-medium">
+							Como a carga foi calculada
+						</summary>
+						<ul className="text-muted-foreground mt-1.5 flex flex-col gap-0.5 text-xs">
+							{breakdown.map((line) => (
+								<li key={line.key}>
+									{line.label} —{" "}
+									{formatWorkloadMinutes(line.minutes)}
+									{line.meta ? ` (${line.meta})` : ""}
+								</li>
+							))}
+						</ul>
+					</details>
+				) : null}
+			</div>
+			<div className="flex shrink-0 flex-wrap items-center gap-2">
+				<Button asChild size="sm" variant="ghost">
+					<Link href={`/validar/${certificate.code}`}>
+						<ShieldCheck />
+						Verificar
+					</Link>
+				</Button>
+				<Button
+					type="button"
+					size="sm"
+					variant="outline"
+					disabled={downloading !== null}
+					onClick={() => onDownload(certificate.id)}
+				>
+					{downloading === certificate.id ? (
+						<Loader2 className="animate-spin" />
+					) : (
+						<Download />
+					)}
+					PDF
+				</Button>
+			</div>
+		</div>
+	);
+}
+
+interface KindSectionProps {
+	kind: string;
+	items: CertificateRow[];
+	/** Resumo do evento inteiro: a carga oficial e o que cada documento cobre. */
+	summary: WorkloadSummary;
+	/** Rótulo do tipo: só quando ele distingue seções entre si. */
+	showTitle: boolean;
+	downloading: string | null;
+	onDownload: (certificateId: string) => void;
+}
+
+/** Documentos de um mesmo tipo: participação, monitoria ou palestra. */
+function KindSection({
+	kind,
+	items,
+	summary,
+	showTitle,
+	downloading,
+	onDownload,
+}: KindSectionProps) {
+	const group = summary.groups.find((candidate) => candidate.kind === kind);
+	// O total do evento vem primeiro: as partes aparecem como o que ele cobre.
+	const ordered = [...items].sort(
+		(a, b) => (a.scope === "event" ? 0 : 1) - (b.scope === "event" ? 0 : 1),
+	);
+	// Sem o documento do evento a carga oficial é uma soma que nenhuma linha
+	// mostra sozinha: só aí o total precisa aparecer à parte. Com o total do
+	// evento, a própria linha dele já é o número.
+	const onlyActivities = !group?.eventCertificateId && items.length > 1;
+
+	return (
+		<section className="flex flex-col gap-2">
+			{showTitle || onlyActivities ? (
+				<div className="flex flex-wrap items-baseline justify-between gap-2">
+					{showTitle ? (
+						<h3 className="text-sm font-semibold">
+							{KIND_LABELS[kind] ?? kind}
+						</h3>
+					) : null}
+					{onlyActivities ? (
+						<p className="text-muted-foreground text-sm">
+							Carga total certificada:{" "}
+							{formatWorkloadMinutes(group?.officialMinutes ?? 0)}
+						</p>
+					) : null}
+				</div>
+			) : null}
+
+			<div className="divide-y overflow-hidden rounded-lg border">
+				{ordered.map((certificate) => (
+					<CertificateRowItem
+						key={certificate.id}
+						certificate={certificate}
+						relationship={
+							summary.byCertificateId[certificate.id]
+								?.relationship
+						}
+						downloading={downloading}
+						onDownload={onDownload}
+					/>
+				))}
+			</div>
+		</section>
+	);
+}
+
+export function MyCertificatesContent({ projectId, eventName }: Props) {
 	const certificates = trpc.getMyCertificates.useQuery(undefined, {
 		refetchOnWindowFocus: false,
 	});
+	// Mesma query do cartão de emissão: aqui ela serve para saber se a aba
+	// "Emitir" tem o que mostrar. Com a organização emitindo, não tem.
+	const offer = trpc.getMyCertificateOffer.useQuery(
+		{ projectId: projectId ?? "" },
+		{
+			enabled: Boolean(projectId),
+			refetchOnWindowFocus: false,
+			retry: false,
+		},
+	);
+	const [tab, setTab] = useState<string | null>(null);
+	// Um download por vez: o PDF é gerado no primeiro acesso e pode demorar.
+	const [downloading, setDownloading] = useState<string | null>(null);
+
+	async function downloadPdf(certificateId: string) {
+		if (downloading) return;
+		setDownloading(certificateId);
+		try {
+			await downloadCertificatePdf(certificateId);
+		} catch (error) {
+			toast.error(
+				error instanceof Error
+					? error.message
+					: "Não foi possível baixar o certificado.",
+			);
+		} finally {
+			setDownloading(null);
+		}
+	}
 
 	if (certificates.isPending) {
-		return <MyCertificatesSkeleton />;
+		return <MyCertificatesSkeleton withTabs={Boolean(projectId)} />;
 	}
 
 	if (certificates.isError) {
@@ -53,11 +269,9 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 		);
 	}
 
-	const visibleCertificates = eventFilter
+	const visibleCertificates = projectId
 		? certificates.data.filter(
-				(certificate) =>
-					certificate.projectId === eventFilter ||
-					certificate.project.url === eventFilter,
+				(certificate) => certificate.projectId === projectId,
 			)
 		: certificates.data;
 	const projectRows = new Map<string, CertificateRow[]>();
@@ -73,263 +287,169 @@ export function MyCertificatesContent({ eventFilter }: Props) {
 			name: string;
 			url: string;
 			summary: ReturnType<typeof buildWorkloadSummary>;
-			kinds: Map<string, KindGroup>;
+			kinds: Map<string, CertificateRow[]>;
 		}
 	>();
-	for (const [projectId, rows] of projectRows) {
-		const summary = buildWorkloadSummary(rows);
-		const kinds = new Map<string, KindGroup>();
+	for (const [rowProjectId, rows] of projectRows) {
+		const kinds = new Map<string, CertificateRow[]>();
 		for (const certificate of rows) {
-			const kindGroup = kinds.get(certificate.kind) ?? {
-				summary: summary.groups.find(
-					(candidate) => candidate.kind === certificate.kind,
-				) ?? {
-					kind: certificate.kind,
-					officialMinutes: 0,
-					eventCertificateId: null,
-					eventCertificateCode: null,
-					activityCertificateCount: 0,
-				},
-				items: [],
-			};
-			kindGroup.items.push(certificate);
-			kinds.set(certificate.kind, kindGroup);
+			const kindRows = kinds.get(certificate.kind) ?? [];
+			kindRows.push(certificate);
+			kinds.set(certificate.kind, kindRows);
 		}
-		groups.set(projectId, {
+		groups.set(rowProjectId, {
 			name: rows[0]!.project.name,
 			url: rows[0]!.project.url,
-			summary,
+			summary: buildWorkloadSummary(rows),
 			kinds,
 		});
 	}
+
+	// Sem resposta (carregando ou falhou) a aba fica: o cartão de emissão tem
+	// o próprio estado de erro, e sumir com a aba por uma falha de rede seria
+	// pior do que mostrar o cartão vazio.
+	const issuanceMode = offer.data?.event.issuanceMode;
+	const canEmit =
+		Boolean(projectId) &&
+		(issuanceMode === undefined || issuanceMode === "on_demand");
+	const activeTab = canEmit ? (tab ?? "emit") : "certificates";
 
 	const hasNoCertificates = certificates.data.length === 0;
 	const hasNoMatches = !hasNoCertificates && visibleCertificates.length === 0;
 
 	return (
 		<main className="container-p py-container-v flex flex-col gap-6">
-			<div>
-				<h1 className="text-2xl font-semibold">Meus certificados</h1>
-				<p className="text-muted-foreground text-sm">
-					Certificados emitidos para você, agrupados por evento
-				</p>
-			</div>
-
-			{eventFilter && !hasNoMatches ? (
-				<div className="bg-muted/50 flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm">
-					<span className="text-muted-foreground">
-						Mostrando apenas os certificados deste evento.
-					</span>
-					<Link
-						className="text-primary underline"
-						href="/certificados"
-					>
-						Ver todos
-					</Link>
+			<Tabs value={activeTab} onValueChange={setTab} className="gap-6">
+				<div className="flex flex-wrap items-center justify-between gap-4">
+					<div>
+						<h1 className="text-2xl font-semibold">
+							{eventName ?? "Meus certificados"}
+						</h1>
+						<p className="text-muted-foreground text-sm">
+							{eventName
+								? canEmit
+									? "Emita ou baixe seus certificados deste evento"
+									: "Os certificados deste evento aparecem aqui assim que a organização emitir"
+								: "Certificados emitidos para você, agrupados por evento"}
+						</p>
+					</div>
+					{canEmit ? (
+						<TabsList className="w-full sm:w-fit">
+							<TabsTrigger value="emit">
+								<FileBadge />
+								Emitir
+							</TabsTrigger>
+							<TabsTrigger value="certificates">
+								<Award />
+								Seus certificados
+							</TabsTrigger>
+						</TabsList>
+					) : null}
 				</div>
-			) : null}
 
-			{groups.size === 0 ? (
-				<Card>
-					<CardContent className="text-muted-foreground flex flex-col gap-3 p-6 text-sm">
-						{hasNoMatches ? (
-							<>
-								<p>
-									Nenhum certificado encontrado para este
-									evento.
-								</p>
-								<Link
-									className="text-primary underline"
-									href="/certificados"
-								>
-									Ver todos os certificados
-								</Link>
-							</>
-						) : (
-							<p>Você ainda não tem certificados emitidos.</p>
-						)}
-					</CardContent>
-				</Card>
-			) : (
-				[...groups.entries()].map(([projectId, group]) => (
-					<Card key={projectId}>
-						<CardHeader>
-							<CardTitle className="flex items-center justify-between gap-3">
-								<span>{group.name}</span>
-								<Link
-									className="text-primary text-sm font-normal underline"
-									href={`/${group.url}`}
-								>
-									Ver evento
-								</Link>
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="flex flex-col gap-4">
-							{[...group.kinds.entries()].map(
-								([kind, kindGroup]) => {
-									const ordered = [...kindGroup.items].sort(
-										(a, b) =>
-											(a.scope === "event" ? 0 : 1) -
-											(b.scope === "event" ? 0 : 1),
-									);
-									const onlyActivities =
-										kindGroup.summary.eventCertificateId ===
-											null && kindGroup.items.length > 1;
-									return (
-										<div
-											key={kind}
-											className="flex flex-col gap-2 rounded-md border p-3"
+				{projectId && !hasNoMatches ? (
+					<div className="bg-muted/50 flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm">
+						<span className="text-muted-foreground">
+							Mostrando apenas os certificados deste evento.
+						</span>
+						<Link
+							className="text-primary underline"
+							href="/certificados"
+						>
+							Ver todos
+						</Link>
+					</div>
+				) : null}
+
+				{projectId && canEmit ? (
+					<TabsContent value="emit" className="flex flex-col gap-6">
+						<IssueCertificateCard projectId={projectId} />
+						<RequestReviewCard projectId={projectId} />
+					</TabsContent>
+				) : null}
+
+				<TabsContent
+					value="certificates"
+					className="flex flex-col gap-6"
+				>
+					{groups.size === 0 ? (
+						<Card className="rounded-lg">
+							<CardContent className="text-muted-foreground flex flex-col gap-3 px-6 text-sm">
+								{hasNoMatches ? (
+									<>
+										<p>
+											Nenhum certificado encontrado para
+											este evento.
+										</p>
+										<Link
+											className="text-primary underline"
+											href="/certificados"
 										>
-											<div className="flex flex-wrap items-center justify-between gap-2">
-												<span className="font-medium">
-													{KIND_LABELS[kind] ?? kind}
-												</span>
-												<span className="text-sm">
-													{kindGroup.summary
-														.eventCertificateId
-														? "Carga oficial do evento"
-														: "Carga total certificada"}{" "}
-													{formatWorkloadMinutes(
-														kindGroup.summary
-															.officialMinutes,
-													)}
-												</span>
-											</div>
-
-											{ordered.map((certificate) => {
-												const info =
-													group.summary
-														.byCertificateId[
-														certificate.id
-													];
-												const breakdown =
-													certificate.scope ===
-													"event"
-														? buildWorkloadBreakdown(
-																certificate.snapshot,
-															)
-														: [];
-												const activityLabel =
-													certificate.activity
-														?.name ??
-													certificate.snapshot
-														.activities[0]?.title;
-												return (
-													<div
-														key={certificate.id}
-														className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-start sm:justify-between"
-													>
-														<div className="flex flex-col gap-0.5">
-															<span className="font-medium">
-																{certificate.scope ===
-																"event"
-																	? "Certificado geral"
-																	: (activityLabel ??
-																		"Atividade")}
-															</span>
-															<span className="text-muted-foreground text-sm">
-																{formatWorkloadMinutes(
-																	certificate
-																		.snapshot
-																		.workloadMinutes,
-																)}{" "}
-																· código{" "}
-																{
-																	certificate.code
-																}
-																{info?.relationship ===
-																"part"
-																	? " · já incluída no total do evento"
-																	: ""}
-																{info?.relationship ===
-																"additional"
-																	? " · fora do certificado geral"
-																	: ""}
-															</span>
-															{certificate
-																.snapshot
-																.overrides
-																?.workloadMinutes !==
-															undefined ? (
-																<span className="text-muted-foreground text-xs">
-																	Total
-																	ajustado
-																	pela
-																	organização.
-																</span>
-															) : null}
-															{certificate.scope ===
-																"event" &&
-															breakdown.length >
-																0 ? (
-																<details className="mt-1">
-																	<summary className="text-primary cursor-pointer text-xs">
-																		Como a
-																		carga
-																		foi
-																		calculada
-																	</summary>
-																	<ul className="mt-1 flex flex-col gap-0.5">
-																		{breakdown.map(
-																			(
-																				line,
-																			) => (
-																				<li
-																					key={
-																						line.key
-																					}
-																					className="text-muted-foreground text-xs"
-																				>
-																					{
-																						line.label
-																					}{" "}
-																					—{" "}
-																					{formatWorkloadMinutes(
-																						line.minutes,
-																					)}
-																					{line.meta
-																						? ` (${line.meta})`
-																						: ""}
-																				</li>
-																			),
-																		)}
-																	</ul>
-																</details>
-															) : null}
-														</div>
-														<div className="flex gap-3 text-sm">
-															<Link
-																className="text-primary underline"
-																href={`/validar/${certificate.code}`}
-															>
-																Verificar
-															</Link>
-															<a
-																className="text-primary underline"
-																href={`/api/certificates/${certificate.id}/pdf`}
-															>
-																Baixar PDF
-															</a>
-														</div>
-													</div>
-												);
-											})}
-
-											{onlyActivities ? (
-												<p className="text-muted-foreground text-xs">
-													Sem certificado geral: a
-													carga oficial é a soma das
-													atividades certificadas.
-												</p>
-											) : null}
-										</div>
-									);
-								},
-							)}
-						</CardContent>
-					</Card>
-				))
-			)}
+											Ver todos os certificados
+										</Link>
+									</>
+								) : (
+									<p>
+										Você ainda não tem certificados
+										emitidos.
+									</p>
+								)}
+							</CardContent>
+						</Card>
+					) : (
+						[...groups.entries()].map(([groupId, group]) => (
+							<Card key={groupId}>
+								<CardHeader>
+									<CardTitle className="flex items-center justify-between gap-3">
+										<span>{group.name}</span>
+										{/* Na rota do evento o link levaria à própria página. */}
+										{projectId ? null : (
+											<Button
+												asChild
+												size="sm"
+												variant="ghost"
+											>
+												<Link
+													href={`/certificados/${group.url}`}
+												>
+													Só deste evento
+													<ArrowUpRight />
+												</Link>
+											</Button>
+										)}
+									</CardTitle>
+								</CardHeader>
+								<CardContent className="flex flex-col gap-4">
+									{[...group.kinds.entries()].map(
+										([kind, items]) => (
+											<KindSection
+												key={kind}
+												kind={kind}
+												items={items}
+												summary={group.summary}
+												// Quem só participou não precisa saber
+												// que o tipo é "participação".
+												showTitle={
+													group.kinds.size > 1 ||
+													kind !== "participant"
+												}
+												downloading={downloading}
+												onDownload={downloadPdf}
+											/>
+										),
+									)}
+									<RequestReviewCard projectId={groupId} />
+								</CardContent>
+							</Card>
+						))
+					)}
+					{/* Sem a aba de emissão, o pedido de revisão vive aqui, abaixo
+					    da lista: ele não depende de quem emite o documento. */}
+					{projectId && !canEmit && groups.size === 0 ? (
+						<RequestReviewCard projectId={projectId} />
+					) : null}
+				</TabsContent>
+			</Tabs>
 		</main>
 	);
 }

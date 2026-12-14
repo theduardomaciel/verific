@@ -220,6 +220,19 @@ describe("idempotency keys", () => {
 			confirmed.buildIdempotencyKey(replay),
 		);
 	});
+
+	it("reenvio manual de certificado usa uma chave nova", () => {
+		const definition = notificationRegistry.certificate_available;
+		const base = { projectId: "e1", userId: "u1", issuanceBatchId: "b1" };
+		expect(definition.buildIdempotencyKey(base)).toBe(
+			"certificate_available:e1:u1:b1",
+		);
+		// Reenviar precisa de chave própria: com a mesma, o
+		// `onConflictDoNothing` engoliria o segundo envio.
+		expect(
+			definition.buildIdempotencyKey({ ...base, resendId: "r1" }),
+		).toBe("certificate_available:e1:u1:b1:r1");
+	});
 });
 
 /** Refs each `validate` needs to reach its first database read. */
@@ -285,9 +298,37 @@ const VALIDATE_REFS: Record<
 		userId: "user-1",
 		issuanceBatchId: "batch-1",
 	},
+	certificate_ready_to_issue: {
+		projectId: "event-1",
+		userId: "user-1",
+		invitationBatchId: "batch-1",
+	},
+	certificate_request_received: {
+		projectId: "event-1",
+		requestId: "request-1",
+		userId: "user-1",
+	},
 	certificate_minimum_not_met: {
 		projectId: "event-1",
 		userId: "user-1",
+	},
+	// Um UUID válido de verdade: o `validate` do código de assinatura compara a
+	// expiração dos refs com a da linha, e um instante inválido lançaria antes
+	// de chegar ao banco.
+	certificate_signature_requested: {
+		requestId: "11111111-1111-4111-8111-111111111111",
+		tokenVersion: 0,
+	},
+	certificate_signature_otp: {
+		requestId: "11111111-1111-4111-8111-111111111111",
+		otpExpiresAt: "2026-04-12T13:00:00.000Z",
+	},
+	certificate_signature_reminder: {
+		requestId: "11111111-1111-4111-8111-111111111111",
+		tokenVersion: 0,
+	},
+	certificate_signature_completed: {
+		requestId: "11111111-1111-4111-8111-111111111111",
 	},
 };
 
@@ -337,6 +378,25 @@ describe("validate", () => {
 
 		queue.push([{ id: "a1" }], [{ status: "offered" }]);
 		await expect(revoked.validate(refs)).resolves.toEqual({
+			ok: false,
+			reason: "state_changed",
+		});
+	});
+
+	it("avisa enquanto o pedido de revisão está aberto", async () => {
+		const definition = notificationRegistry.certificate_request_received;
+		const refs = {
+			projectId: "event-1",
+			requestId: "request-1",
+			userId: "user-1",
+		};
+
+		queue.push([{ status: "open" }], [{ id: "user-1" }]);
+		await expect(definition.validate(refs)).resolves.toEqual({ ok: true });
+
+		// Resolvido entre a abertura e o envio: o aviso não sai.
+		queue.push([{ status: "resolved" }]);
+		await expect(definition.validate(refs)).resolves.toEqual({
 			ok: false,
 			reason: "state_changed",
 		});

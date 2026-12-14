@@ -11,6 +11,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { activity } from "./activity";
+import { certificateRequest } from "./certificate-request";
 import { instant } from "./columns";
 import { formAnswer } from "./form-answer";
 import { formField } from "./form-field";
@@ -77,6 +78,15 @@ export const project = pgTable(
 		/** Configuração de certificados (emissor, recepção, regras públicas). */
 		certificateSettings: jsonb("certificate_settings"),
 
+		/**
+		 * Selo de certificação: instante da primeira emissão. Enquanto for
+		 * nulo, as regras que definem o que um certificado certifica podem
+		 * mudar; depois disso ficam congeladas (ver
+		 * `packages/api/certificates/seal.ts`). Só a reabertura volta para
+		 * nulo, e ela revoga os certificados ativos na mesma transação.
+		 */
+		certificationSealedAt: instant("certification_sealed_at"),
+
 		startDate: instant("start_date").notNull(),
 		endDate: instant("end_date").notNull(),
 
@@ -100,6 +110,7 @@ export const projectRelations = relations(project, ({ many, one }) => ({
 	formVersions: many(formVersion),
 	formFields: many(formField),
 	formAnswers: many(formAnswer),
+	certificateRequests: many(certificateRequest),
 	owner: one(user, {
 		fields: [project.ownerId],
 		references: [user.id],

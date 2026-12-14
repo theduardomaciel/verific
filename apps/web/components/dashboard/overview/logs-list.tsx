@@ -11,15 +11,18 @@ import {
 	CalendarCheck,
 	CalendarX,
 	CheckCircle2,
+	ClipboardCheck,
 	Clock,
 	Download,
 	FileBadge,
 	ListOrdered,
+	LockOpen,
 	LogOut,
 	Pencil,
 	RefreshCw,
 	ScanLine,
 	Search,
+	Send,
 	Settings2,
 	UserCog,
 	UserMinus,
@@ -100,10 +103,26 @@ const TYPE_META: Record<
 		icon: FileBadge,
 	},
 	"certificate.issued": { label: "Certificados emitidos", icon: Award },
+	"certificate.invitations_sent": {
+		label: "Convites para emissão enviados",
+		icon: Send,
+	},
+	"certificate.notifications_sent": {
+		label: "Avisos de certificados enviados",
+		icon: Send,
+	},
 	"certificate.revoked": { label: "Certificado revogado", icon: Ban },
 	"certificate.reissued": {
 		label: "Certificado reemitido",
 		icon: RefreshCw,
+	},
+	"participant.certificate_data_confirmed": {
+		label: "Dados do certificado confirmados",
+		icon: ClipboardCheck,
+	},
+	"certificate.seal_reopened": {
+		label: "Emissão reaberta",
+		icon: LockOpen,
 	},
 	"certificate.bulk_export": {
 		label: "Exportação de certificados",
@@ -112,6 +131,26 @@ const TYPE_META: Record<
 	"certificate.backfill_run": {
 		label: "Backfill de recepção",
 		icon: Clock,
+	},
+	"certificate.signature_requested": {
+		label: "Convite de assinatura enviado",
+		icon: Send,
+	},
+	"certificate.signature_collected": {
+		label: "Assinatura coletada",
+		icon: Pencil,
+	},
+	"certificate.signature_declined": {
+		label: "Assinatura recusada",
+		icon: Ban,
+	},
+	"certificate.signature_revoked": {
+		label: "Convite de assinatura cancelado",
+		icon: Ban,
+	},
+	"certificate.pdf_sealed": {
+		label: "PDF selado digitalmente",
+		icon: FileBadge,
 	},
 };
 

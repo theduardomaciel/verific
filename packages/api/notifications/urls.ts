@@ -43,3 +43,24 @@ export function activityUrl(projectUrl: string, activityId: string): string {
 export function adminEmailsUrl(): string {
 	return emailUrl("/dashboard/emails");
 }
+
+/**
+ * Link privado de assinatura.
+ *
+ * O token vai no path e é derivado (ver `signatures/tokens.ts`), então esta
+ * função é pura: o mesmo pedido sempre produz o mesmo link, o que é o que
+ * permite reenviar o e-mail e reconstruir as props depois de um retry.
+ */
+export function signatureRequestUrl(token: string): string {
+	return emailUrl(`/assinar/${token}`);
+}
+
+/** Código de passagem para o celular (`/assinar/h/<code>`). */
+export function signatureHandoffUrl(code: string): string {
+	return emailUrl(`/assinar/h/${code}`);
+}
+
+/** Painel de assinaturas do evento. */
+export function signatureRequestsDashboardUrl(): string {
+	return emailUrl("/dashboard/certificates/signatures");
+}

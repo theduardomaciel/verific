@@ -1,10 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { estimateFontSizeForBox, layoutCertificateText } from "./text-layout";
+import {
+	collectTextWeights,
+	estimateFontSizeForBox,
+	layoutCertificateText,
+	parseRichRuns,
+	resolveRunWeight,
+} from "./text-layout";
 
-/** Medidor determinístico: 0.5em por caractere, negrito 0.55em. */
-function measure(text: string, bold: boolean, size: number): number {
-	return text.length * size * (bold ? 0.55 : 0.5);
+/**
+ * Medidor determinístico: 0.5em por caractere, e 0.55em a partir do peso 600
+ * (o mesmo corte que o navegador usa para chamar uma face de "negrito").
+ */
+function measure(text: string, weight: number, size: number): number {
+	return text.length * size * (weight >= 600 ? 0.55 : 0.5);
 }
 
 describe("layoutCertificateText", () => {
@@ -364,5 +373,62 @@ describe("layoutCertificateText", () => {
 		});
 		expect(result.lines).toHaveLength(6);
 		expect(result.truncated).toBe(false);
+	});
+});
+
+describe("peso explícito", () => {
+	it("lê o token `{600}` e mantém o resto do texto", () => {
+		const runs = parseRichRuns("a {300}b{/} c");
+		expect(runs.map((run) => [run.text, run.weight ?? null])).toEqual([
+			["a ", null],
+			["b", 300],
+			[" c", null],
+		]);
+	});
+
+	it("`**` continua relativo ao peso do bloco", () => {
+		expect(resolveRunWeight({ bold: true }, 300)).toBe(700);
+		expect(resolveRunWeight({ bold: true }, 700)).toBe(900);
+		expect(resolveRunWeight({ weight: 500, bold: true }, 300)).toBe(500);
+		expect(resolveRunWeight({}, 400)).toBe(400);
+	});
+
+	it("token sem fechamento vira texto literal", () => {
+		// Como o `**` sem par: o token fica no texto e nada é aplicado.
+		const runs = parseRichRuns("{600}sem fim");
+		expect(runs.map((run) => run.text).join("")).toBe("{600}sem fim");
+		expect(runs.every((run) => run.weight === undefined)).toBe(true);
+	});
+
+	it("mede e imprime cada trecho com o peso pedido", () => {
+		const seen: number[] = [];
+		const measure = (text: string, weight: number, size: number) => {
+			seen.push(weight);
+			return text.length * size * (weight >= 600 ? 0.55 : 0.5);
+		};
+		const result = layoutCertificateText({
+			text: "{300}leve{/} **forte**",
+			weight: 400,
+			size: 20,
+			minSize: 8,
+			maxWidth: 400,
+			maxHeight: 200,
+			maxLines: 2,
+			measure,
+		});
+		expect(seen).toContain(300);
+		expect(seen).toContain(700);
+		expect(
+			result.lines.flatMap((line) =>
+				line.runs
+					.filter((run) => run.text.trim().length > 0)
+					.map((run) => run.weight),
+			),
+		).toEqual([300, 700]);
+	});
+
+	it("lista as faces que o texto precisa", () => {
+		expect(collectTextWeights("a {300}b{/} c", 400)).toEqual([300, 400]);
+		expect(collectTextWeights("**negrito**", 400)).toEqual([400, 700]);
 	});
 });

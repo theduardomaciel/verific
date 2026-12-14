@@ -26,7 +26,7 @@ const archiver = archiverModule as unknown as (
 
 export interface CertificateExportFilter {
 	kind?: "participant" | "monitor" | "speaker";
-	scope?: "event" | "activity";
+	scope?: "event" | "activity" | "reception";
 	activityId?: string;
 	search?: string;
 }
@@ -298,8 +298,8 @@ export async function getCertificateExportDownloadUrl(
 	return storage.createPresignedGet(exportRow.zipKey, 3600);
 }
 
-function csvCell(value: unknown): string {
-	const text = value === null || value === undefined ? "" : String(value);
+function csvCell(value: string | number): string {
+	const text = String(value);
 	return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

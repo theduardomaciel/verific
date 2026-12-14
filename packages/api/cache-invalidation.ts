@@ -304,6 +304,36 @@ export const mutationCacheRules: Record<string, MutationCacheRule> = {
 		},
 	},
 
+	/**
+	 * Reabrir o selo revoga todos os certificados ativos do evento, então cada
+	 * verificação pública do evento vira "revogado".
+	 */
+	reopenCertificationSeal: {
+		snapshot: async (input) => {
+			const projectId = readString(input, "projectId");
+			if (!projectId) return undefined;
+			const rows = await db
+				.select({
+					code: eventCertificate.code,
+					revokedAt: eventCertificate.revokedAt,
+				})
+				.from(eventCertificate)
+				.where(eq(eventCertificate.projectId, projectId));
+			return {
+				codes: rows
+					.filter((row) => !row.revokedAt)
+					.map((row) => row.code),
+			};
+		},
+		tags: ({ snapshot }) => {
+			const codes = record(snapshot)["codes"];
+			if (!Array.isArray(codes)) return [];
+			return codes.map((code) =>
+				certificateVerificationTag(String(code)),
+			);
+		},
+	},
+
 	updateProject: {
 		snapshot: async (input) => {
 			const id = readString(input, "id");

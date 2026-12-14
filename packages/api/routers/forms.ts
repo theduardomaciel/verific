@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 
 import { db } from "@verific/drizzle";
+import { parseCertificateSettings } from "@verific/drizzle/certificate-settings";
 import { normalizeDisplayName } from "@verific/drizzle/normalize-name";
 import {
 	and,
@@ -30,11 +31,14 @@ import {
 import { isDayKey } from "@verific/drizzle/time";
 import { z } from "@verific/zod";
 
+import { canCorrectInConfirmation } from "../certificates/confirmation";
 import {
 	answerToValue,
 	eventAnswerRows,
+	hasMeaningfulAnswer,
 	latestByKey,
 } from "../lib/event-answers";
+import { recordEvent } from "../lib/event-log";
 import { containsPattern } from "../lib/like";
 import {
 	dropVisibilityForFields,
@@ -64,6 +68,8 @@ import {
 	type FormFieldForValidation,
 } from "../schemas";
 import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
+
+import type { Tx } from "../seats";
 
 /** Matches versions of one scope: event form (null) or a specific activity. */
 function versionScope(activityId?: string | null) {
@@ -216,6 +222,22 @@ export async function getPublishedVersionWithFields(
 		}),
 	]);
 	return { version, fields, sections };
+}
+
+/**
+ * Chaves do formulário que a organização liberou para o titular corrigir na
+ * conferência antes de emitir o certificado
+ * (`confirmation.editableFieldKeys`).
+ */
+async function confirmationEditableFieldKeys(
+	projectId: string,
+): Promise<string[]> {
+	const row = await db.query.project.findFirst({
+		where: eq(project.id, projectId),
+		columns: { certificateSettings: true },
+	});
+	return parseCertificateSettings(row?.certificateSettings).confirmation
+		.editableFieldKeys;
 }
 
 /**
@@ -440,6 +462,153 @@ async function cloneVersionContents(
 				.where(eq(formField.formVersionId, newVersionId));
 		}
 	}
+}
+
+type EventFormField = Awaited<
+	ReturnType<typeof getPublishedVersionWithFields>
+>["fields"][number];
+type EventFormSection = Awaited<
+	ReturnType<typeof getPublishedVersionWithFields>
+>["sections"][number];
+
+/**
+ * Grava respostas do formulário do evento e devolve as chaves que mudaram.
+ *
+ * `fillable` decide o que pode ser escrito, e é a única diferença entre os dois
+ * fluxos: a edição pelo perfil usa `editableAfterSignup`; a confirmação antes
+ * de emitir o certificado também aceita perguntas ainda sem resposta, porque o
+ * organizador pode ter criado um campo obrigatório depois da inscrição e o
+ * titular precisa conseguir preenchê-lo. Validação, visibilidade por seção e
+ * limpeza das respostas de versões antigas são o mesmo caminho nos dois casos.
+ */
+async function writeEventAnswers(
+	input: {
+		participantId: string;
+		projectId: string;
+		versionId: string;
+		fields: EventFormField[];
+		sections: EventFormSection[];
+		answers: Record<string, unknown>;
+		fillable: (
+			field: EventFormField,
+			answeredKeys: ReadonlySet<string>,
+		) => boolean;
+	},
+	tx: Tx,
+): Promise<{ changedKeys: string[] }> {
+	const stored = await eventAnswerRows(input.participantId, tx);
+	const latest = latestByKey(stored);
+	const answeredKeys = new Set(
+		[...latest.entries()]
+			.filter(([, value]) => hasMeaningfulAnswer(value))
+			.map(([key]) => key),
+	);
+	const fillable = input.fields.filter(
+		(field) => field.isVisible && input.fillable(field, answeredKeys),
+	);
+	const fillableKeys = new Set(fillable.map((field) => field.key));
+	// As regras de seção podem depender de campos não editáveis: valem as
+	// respostas guardadas deles, inclusive as vazias.
+	const fixedAnswers = Object.fromEntries(
+		[...latest].filter(([key]) => !fillableKeys.has(key)),
+	);
+	const ruleFields = toValidationFields(input.fields);
+	const visibilitySections = toVisibilitySections(input.sections);
+	const validation = validateAnswers(
+		toValidationFields(fillable),
+		{ ...fixedAnswers, ...input.answers },
+		visibilitySections,
+		ruleFields,
+	);
+	if (!validation.success) {
+		throw new TRPCError({
+			code: "BAD_REQUEST",
+			message: "Respostas inválidas.",
+			cause: validation.errors,
+		});
+	}
+	const data = (validation.data ?? {}) as Record<string, unknown>;
+	const visibleFillableKeys = new Set(
+		filterVisibleFields(
+			toValidationFields(fillable),
+			visibilitySections,
+			{ ...fixedAnswers, ...data },
+			ruleFields,
+		).map((field) => field.key),
+	);
+
+	// Cada pergunta fica com uma resposta só: a desta versão. As de versões
+	// anteriores com a mesma chave saem junto.
+	const storedFieldIds = (key: string) =>
+		stored.filter((row) => row.key === key).map((row) => row.fieldId);
+	const doomed: string[] = [];
+	const clearedKeys: string[] = [];
+	const writes: Array<{
+		field: EventFormField;
+		mapped: NonNullable<ReturnType<typeof mapValueToColumns>>;
+	}> = [];
+	for (const field of fillable) {
+		const raw = data[field.key];
+		// Seção escondida ou campo opcional esvaziado
+		if (
+			!visibleFillableKeys.has(field.key) ||
+			(raw === undefined && !field.required)
+		) {
+			doomed.push(...storedFieldIds(field.key));
+			clearedKeys.push(field.key);
+			continue;
+		}
+		if (raw === undefined) continue;
+		const mapped = mapValueToColumns(field.type, raw);
+		if (!mapped) continue;
+		writes.push({ field, mapped });
+		doomed.push(
+			...storedFieldIds(field.key).filter((id) => id !== field.id),
+		);
+	}
+
+	if (doomed.length > 0) {
+		await tx
+			.delete(formAnswer)
+			.where(
+				and(
+					eq(formAnswer.participantId, input.participantId),
+					inArray(formAnswer.fieldId, doomed),
+				),
+			);
+	}
+	for (const { field, mapped } of writes) {
+		await tx
+			.insert(formAnswer)
+			.values({
+				participantId: input.participantId,
+				fieldId: field.id,
+				formVersionId: input.versionId,
+				projectId: input.projectId,
+				fieldSnapshot: {
+					key: field.key,
+					label: field.label,
+					type: field.type,
+					required: field.required,
+					options: field.options,
+					allowOther: field.allowOther,
+				},
+				...mapped,
+			})
+			.onConflictDoUpdate({
+				target: [formAnswer.participantId, formAnswer.fieldId],
+				set: { ...mapped, formVersionId: input.versionId },
+			});
+	}
+
+	return {
+		changedKeys: [
+			...new Set([
+				...writes.map((write) => write.field.key),
+				...clearedKeys,
+			]),
+		],
+	};
 }
 
 export const formsRouter = createTRPCRouter({
@@ -1911,141 +2080,181 @@ export const formsRouter = createTRPCRouter({
 					code: "NOT_FOUND",
 					message: "Inscrição não encontrada.",
 				});
-			const version = await db.query.formVersion.findFirst({
-				where: and(
-					eq(formVersion.projectId, input.projectId),
-					isNull(formVersion.activityId),
-					eq(formVersion.isPublished, true),
-				),
-				orderBy: desc(formVersion.version),
-			});
+			const { version, fields, sections } =
+				await getPublishedVersionWithFields(input.projectId);
 			if (!version)
 				throw new TRPCError({
 					code: "NOT_FOUND",
 					message: "Formulário não publicado.",
 				});
-			const fields = await db.query.formField.findMany({
-				where: and(
-					eq(formField.formVersionId, version.id),
-					eq(formField.isActive, true),
-				),
-				orderBy: asc(formField.order),
-			});
-			const sections = await db.query.formSection.findMany({
-				where: eq(formSection.formVersionId, version.id),
-				orderBy: asc(formSection.order),
-			});
-			const editable = fields.filter(
-				(f) => f.editableAfterSignup && f.isVisible,
-			);
-			const editableKeys = new Set(editable.map((f) => f.key));
-			// As regras de seção podem depender de campos não editáveis: valem
-			// as respostas guardadas deles
-			const stored = await eventAnswerRows(participantRow.id);
-			const fixedAnswers = Object.fromEntries(
-				[...latestByKey(stored)].filter(
-					([key]) => !editableKeys.has(key),
-				),
-			);
-			const ruleFields = toValidationFields(fields);
-			const visibilitySections = toVisibilitySections(sections);
-			const validation = validateAnswers(
-				toValidationFields(editable),
-				{ ...fixedAnswers, ...input.answers },
-				visibilitySections,
-				ruleFields,
-			);
-			if (!validation.success) {
-				throw new TRPCError({
-					code: "BAD_REQUEST",
-					message: "Respostas inválidas.",
-					cause: validation.errors,
-				});
-			}
-			const data = (validation.data ?? {}) as Record<string, unknown>;
-			const visibleEditableKeys = new Set(
-				filterVisibleFields(
-					toValidationFields(editable),
-					visibilitySections,
-					{ ...fixedAnswers, ...data },
-					ruleFields,
-				).map((f) => f.key),
-			);
-
-			// Cada pergunta fica com uma resposta só: a desta versão. As de
-			// versões anteriores com a mesma chave saem junto.
-			const storedFieldIds = (key: string) =>
-				stored
-					.filter((row) => row.key === key)
-					.map((row) => row.fieldId);
-			const doomed: string[] = [];
-			const writes: Array<{
-				field: (typeof editable)[number];
-				mapped: NonNullable<ReturnType<typeof mapValueToColumns>>;
-			}> = [];
-			for (const field of editable) {
-				const raw = data[field.key];
-				// Seção escondida ou campo opcional esvaziado
-				if (
-					!visibleEditableKeys.has(field.key) ||
-					(raw === undefined && !field.required)
-				) {
-					doomed.push(...storedFieldIds(field.key));
-					continue;
-				}
-				if (raw === undefined) continue;
-				const mapped = mapValueToColumns(field.type, raw);
-				if (!mapped) continue;
-				writes.push({ field, mapped });
-				doomed.push(
-					...storedFieldIds(field.key).filter(
-						(id) => id !== field.id,
-					),
-				);
-			}
-
 			await db.transaction(async (tx) => {
-				if (doomed.length > 0) {
-					await tx
-						.delete(formAnswer)
-						.where(
-							and(
-								eq(formAnswer.participantId, participantRow.id),
-								inArray(formAnswer.fieldId, doomed),
-							),
-						);
-				}
-				for (const { field, mapped } of writes) {
-					await tx
-						.insert(formAnswer)
-						.values({
-							participantId: participantRow.id,
-							fieldId: field.id,
-							formVersionId: version.id,
-							projectId: input.projectId,
-							fieldSnapshot: {
-								key: field.key,
-								label: field.label,
-								type: field.type,
-								required: field.required,
-								options: field.options,
-								allowOther: field.allowOther,
-							},
-							...mapped,
-						})
-						.onConflictDoUpdate({
-							target: [
-								formAnswer.participantId,
-								formAnswer.fieldId,
-							],
-							set: {
-								...mapped,
-								formVersionId: version.id,
-							},
-						});
-				}
+				await writeEventAnswers(
+					{
+						participantId: participantRow.id,
+						projectId: input.projectId,
+						versionId: version.id,
+						fields,
+						sections,
+						answers: input.answers,
+						fillable: (field) => field.editableAfterSignup,
+					},
+					tx,
+				);
 			});
 			return { success: true };
+		}),
+
+	/**
+	 * Dados que vão ser impressos no certificado, para o titular conferir antes
+	 * de emitir. Diz também o que ele consegue preencher agora: as perguntas que
+	 * a organização liberou na conferência (`confirmation.editableFieldKeys`) e
+	 * as que ainda estão sem resposta.
+	 */
+	getMyCertificateData: protectedProcedure
+		.input(z.object({ projectId: z.uuid() }))
+		.query(async ({ input, ctx }) => {
+			const participantRow = await db.query.participant.findFirst({
+				where: and(
+					eq(participant.projectId, input.projectId),
+					eq(participant.userId, ctx.session.user.id),
+				),
+				columns: { id: true, displayName: true },
+				with: { user: { columns: { name: true } } },
+			});
+			if (!participantRow) {
+				return {
+					enrolled: false as const,
+					holderName: null,
+					formVersionId: null,
+					fields: [],
+					sections: [],
+				};
+			}
+			const [{ version, fields, sections }, editableFieldKeys, answers] =
+				await Promise.all([
+					getPublishedVersionWithFields(input.projectId),
+					confirmationEditableFieldKeys(input.projectId),
+					eventAnswerRows(participantRow.id),
+				]);
+			const latest = latestByKey(answers);
+			const answeredKeys = new Set(
+				[...latest.entries()]
+					.filter(([, value]) => hasMeaningfulAnswer(value))
+					.map(([key]) => key),
+			);
+			return {
+				enrolled: true as const,
+				holderName:
+					participantRow.displayName?.trim() ||
+					participantRow.user.name,
+				formVersionId: version?.id ?? null,
+				// A linha inteira do campo vai junto: o diálogo entrega o
+				// objeto direto ao `DynamicField`, que espera o formato de
+				// `getPublishedForm`.
+				fields: fields.map((field) => ({
+					...field,
+					value: latest.get(field.key) ?? null,
+					answeredBefore: answeredKeys.has(field.key),
+					fillable: canCorrectInConfirmation({
+						key: field.key,
+						isVisible: field.isVisible,
+						answered: answeredKeys.has(field.key),
+						editableFieldKeys,
+					}),
+				})),
+				sections,
+			};
+		}),
+
+	/**
+	 * Confirmação do titular antes de emitir o próprio certificado.
+	 *
+	 * Diferente da edição de perfil, roda com o evento arquivado (a emissão exige
+	 * arquivamento), aceita as perguntas que a organização liberou para a
+	 * conferência e aceita preencher as que ainda estão sem resposta, inclusive
+	 * obrigatórias: um campo novo obrigatório travaria a emissão para sempre.
+	 */
+	confirmMyCertificateData: protectedProcedure
+		.input(
+			z.object({
+				projectId: z.uuid(),
+				name: z.string().trim().min(2).max(240).optional(),
+				answers: z.record(z.string(), answerValueSchema).optional(),
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			const participantRow = await db.query.participant.findFirst({
+				where: and(
+					eq(participant.projectId, input.projectId),
+					eq(participant.userId, ctx.session.user.id),
+				),
+				columns: { id: true, displayName: true },
+				with: { user: { columns: { name: true } } },
+			});
+			if (!participantRow)
+				throw new TRPCError({
+					code: "NOT_FOUND",
+					message: "Inscrição não encontrada.",
+				});
+			const [{ version, fields, sections }, editableFieldKeys] =
+				await Promise.all([
+					getPublishedVersionWithFields(input.projectId),
+					confirmationEditableFieldKeys(input.projectId),
+				]);
+			const currentName =
+				participantRow.displayName?.trim() || participantRow.user.name;
+			// O nome impresso é o do evento (`displayName`), não o da conta.
+			const holderName = input.name
+				? normalizeDisplayName(input.name)
+				: currentName;
+
+			const { changedKeys } = await db.transaction(async (tx) => {
+				if (holderName !== participantRow.displayName) {
+					await tx
+						.update(participant)
+						.set({ displayName: holderName })
+						.where(eq(participant.id, participantRow.id));
+				}
+				const changed =
+					version && fields.length > 0
+						? await writeEventAnswers(
+								{
+									participantId: participantRow.id,
+									projectId: input.projectId,
+									versionId: version.id,
+									fields,
+									sections,
+									answers: input.answers ?? {},
+									fillable: (field, answeredKeys) =>
+										canCorrectInConfirmation({
+											key: field.key,
+											isVisible: field.isVisible,
+											answered: answeredKeys.has(
+												field.key,
+											),
+											editableFieldKeys,
+										}),
+								},
+								tx,
+							)
+						: { changedKeys: [] as string[] };
+
+				// Auditoria sem valores: quais chaves mudaram, nada de dado
+				// pessoal no log.
+				await recordEvent(tx, {
+					projectId: input.projectId,
+					participantId: participantRow.id,
+					actorUserId: ctx.session.user.id,
+					type: "participant.certificate_data_confirmed",
+					metadata: {
+						renamed: holderName !== participantRow.displayName,
+						changedKeys: changed.changedKeys,
+					},
+				});
+				return changed;
+			});
+
+			return { holderName, changedKeys };
 		}),
 
 	getParticipantAnswers: protectedProcedure

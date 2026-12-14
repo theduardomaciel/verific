@@ -30,7 +30,7 @@ export function certificateWarnings(input: {
 
 	if (!hasVerificationElements(layout.elements)) {
 		warnings.push(
-			"Sem verificação: salve como rascunho, mas o modelo só fica pronto com QR e/ou código.",
+			"Sem verificação. O modelo pode ser salvo como rascunho, mas só fica pronto com QR e/ou código.",
 		);
 	}
 

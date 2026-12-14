@@ -21,7 +21,7 @@ export type CertificateMinimumNotMetProps = z.infer<
 >;
 
 export const certificateMinimumNotMetSubject = (props: { eventName: string }) =>
-	`Sobre o certificado de ${props.eventName}`;
+	`Certificado de ${props.eventName}: carga mínima não atingida`;
 
 export function CertificateMinimumNotMetEmail(
 	props: CertificateMinimumNotMetProps,
@@ -41,13 +41,14 @@ export function CertificateMinimumNotMetEmail(
 				Olá, {props.participantName}!
 			</Text>
 			<Text style={emailStyles.paragraph}>
-				Após a conferência da organização, sua participação em{" "}
-				{props.eventName} não atingiu a carga horária mínima definida
-				para a emissão do certificado.
+				Sua participação em {props.eventName} não atingiu a carga
+				horária mínima definida para a emissão do certificado.
 			</Text>
 			<Text style={emailStyles.paragraph}>
-				Se você acredita que houve um erro no registro de presença, fale
-				com a organização do evento.
+				O certificado considera a presença registrada nas atividades do
+				evento. Se você participou de algo que não entrou na conta, peça
+				uma revisão pela página de certificados: a organização confere a
+				chamada e corrige a presença se for o caso.
 			</Text>
 			<EmailCta href={props.accessUrl} label="Abrir o evento" />
 		</EmailLayout>
@@ -76,5 +77,5 @@ export const certificateMinimumNotMetPreviewProps: CertificateMinimumNotMetProps
 	{
 		participantName: "Ana Paula de Souza",
 		eventName: "Semana de Computação",
-		accessUrl: "https://example.com/evento",
+		accessUrl: "https://example.com/certificados/semana-de-computacao",
 	};

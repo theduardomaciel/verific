@@ -1,4 +1,5 @@
-import { PDF, measureText, rgb } from "@libpdf/core";
+import { PDF, measureText, ops, rgb } from "@libpdf/core";
+import sharp from "sharp";
 
 import {
 	FontLoader,
@@ -6,16 +7,25 @@ import {
 	createStaticTtfFetcher,
 	encodeQrModules,
 	mmToPt,
+	resolveFontWeight,
 } from "@verific/document-editor";
-import { DEFAULT_CERTIFICATE_ROLE_MAP } from "@verific/drizzle/certificate-settings";
 import {
+	DEFAULT_CERTIFICATE_ROLE_MAP,
+	type ActivityCategory,
+} from "@verific/drizzle/certificate-settings";
+import {
+	CERTIFICATE_RECEPTION_ACTIVITY_ID,
 	DEFAULT_VERIFICATION_MESSAGE,
 	parseCertificateTemplateLayout,
+	type CertificateArtFit,
 	type CertificateSnapshot,
 	type CertificateTemplateLayout,
 } from "@verific/drizzle/certificate-template";
+import { activityCategoryLabels } from "@verific/drizzle/enum/category";
 import { DEFAULT_TIME_ZONE, formatInstant } from "@verific/drizzle/time";
+import { getFont as getCatalogFont } from "@verific/fonts/catalog";
 
+import { formatCpf } from "../cpf";
 import { groupCertificateCode } from "./codes";
 import {
 	formatDateRange,
@@ -25,6 +35,7 @@ import {
 import {
 	CERTIFICATE_FALLBACK_ASCENT,
 	CERTIFICATE_FALLBACK_DESCENT,
+	collectTextWeights,
 	layoutCertificateText,
 } from "./text-layout";
 
@@ -32,6 +43,19 @@ const loader = new FontLoader(
 	createMemoryFontStore(),
 	createStaticTtfFetcher(),
 );
+
+/**
+ * Peso que a família realmente tem, pela regra de correspondência do CSS
+ * Fonts 4 (a mesma face que o navegador escolheria).
+ *
+ * O catálogo nem sempre tem todos os passos: pedir 500 a uma família que só
+ * embarca 400 e 700 falhava o download e derrubava o PDF inteiro. Com o
+ * encaixe, o pior caso é imprimir um degrau vizinho.
+ */
+function availableFace(family: string, requested: number): number {
+	const entry = getCatalogFont(family);
+	return resolveFontWeight(requested, entry?.weights ?? [400, 700]);
+}
 
 function hexToRgb(hex: string) {
 	return rgb(
@@ -104,43 +128,45 @@ async function drawRichTextBlock(
 	},
 ) {
 	const family = input.family.trim() || "Poppins";
-	const normalFont = await input.getFont(family, input.weight);
-	const boldFont = await input.getFont(
-		family,
-		Math.max(700, Math.min(900, input.weight + 300)),
-	);
-	const boldWeight = Math.max(700, Math.min(900, input.weight + 300));
+	const baseWeight = input.weight;
 	const wantsItalic = input.text.includes("^^");
-	const italicFont = wantsItalic
-		? await input
-				.getFont(family, input.weight, "italic")
-				.catch(() => normalFont)
-		: normalFont;
-	const boldItalicFont = wantsItalic
-		? await input
-				.getFont(family, boldWeight, "italic")
-				.catch(() => boldFont)
-		: boldFont;
-	const fontFor = (bold: boolean, italic: boolean) =>
-		italic
-			? bold
-				? boldItalicFont
-				: italicFont
-			: bold
-				? boldFont
-				: normalFont;
-	const measure = (text: string, bold: boolean, size: number) =>
-		measureText(text, bold ? boldFont : normalFont, size);
-	const normalMetrics = verticalMetrics(
-		normalFont as unknown as PdfMeasureFont,
-	);
-	const boldMetrics = verticalMetrics(boldFont as unknown as PdfMeasureFont);
-	const metrics = {
-		ascent: Math.max(normalMetrics.ascent, boldMetrics.ascent),
-		descent: Math.max(normalMetrics.descent, boldMetrics.descent),
-	};
+	type Face = Awaited<ReturnType<typeof input.getFont>>;
+	// Uma face por peso usado no texto: o bloco pode ter 300, 700 e um trecho
+	// em 500, e cada um imprime com o arquivo certo (ou o mais próximo que a
+	// família tiver).
+	const regular = new Map<number, Face>();
+	const italics = new Map<number, Face>();
+	for (const weight of collectTextWeights(input.text, baseWeight)) {
+		const face = availableFace(family, weight);
+		regular.set(
+			weight,
+			await input
+				.getFont(family, face)
+				.catch(async () => input.getFont(family, baseWeight)),
+		);
+		if (wantsItalic) {
+			italics.set(
+				weight,
+				await input
+					.getFont(family, face, "italic")
+					.catch(() => regular.get(weight)!),
+			);
+		}
+	}
+	const baseFace = regular.get(baseWeight) ?? [...regular.values()][0]!;
+	const faceFor = (weight: number, italic: boolean): Face =>
+		(italic ? italics.get(weight) : regular.get(weight)) ?? baseFace;
+	const measure = (text: string, weight: number, size: number) =>
+		measureText(text, faceFor(weight, false), size);
+	const metrics = { ascent: 0, descent: 0 };
+	for (const face of new Set([...regular.values(), ...italics.values()])) {
+		const faceMetrics = verticalMetrics(face as unknown as PdfMeasureFont);
+		metrics.ascent = Math.max(metrics.ascent, faceMetrics.ascent);
+		metrics.descent = Math.max(metrics.descent, faceMetrics.descent);
+	}
 	const fitted = layoutCertificateText({
 		text: input.text,
+		weight: baseWeight,
 		size:
 			input.boxMode === "scale"
 				? input.size
@@ -187,7 +213,7 @@ async function drawRichTextBlock(
 				x,
 				y,
 				size: fitted.size,
-				font: fontFor(run.bold, Boolean(run.italic)),
+				font: faceFor(run.weight, Boolean(run.italic)),
 				color,
 			});
 			if (run.underline) {
@@ -214,10 +240,34 @@ async function drawRichTextBlock(
 }
 
 function activityTypeGender(snapshot: CertificateSnapshot): "m" | "f" {
-	const type = snapshot.activities[0]?.type as
-		| keyof typeof DEFAULT_CERTIFICATE_ROLE_MAP
-		| undefined;
-	return type ? DEFAULT_CERTIFICATE_ROLE_MAP[type].gender : "m";
+	const type = snapshot.activities[0]?.type;
+	// O certificado de recepção carrega um tipo sintético ("reception") que não
+	// está no mapa de papéis, e um modelo publicado pode usar `{{activity_type}}`
+	// em qualquer lugar. Tipo desconhecido cai no masculino em vez de derrubar
+	// a renderização de um PDF já emitido.
+	if (!type || !(type in DEFAULT_CERTIFICATE_ROLE_MAP)) return "m";
+	return DEFAULT_CERTIFICATE_ROLE_MAP[
+		type as keyof typeof DEFAULT_CERTIFICATE_ROLE_MAP
+	].gender;
+}
+
+/**
+ * Rótulo impresso em `{{activity_type}}`.
+ *
+ * O snapshot guarda a chave do enum (`lecture`, `round-table`), que não é o que
+ * se lê num certificado: o placeholder imprime a palavra em português. A
+ * inicial fica minúscula porque o texto padrão o coloca depois de preposição
+ * ("na palestra", "na mesa redonda"), mesmo registro de `{{role}}`. A recepção
+ * não tem categoria — o documento cobre as horas no evento —, e `reception`
+ * sozinho não quer dizer nada para quem lê.
+ */
+function activityTypeLabel(snapshot: CertificateSnapshot): string {
+	const type = snapshot.activities[0]?.type;
+	if (!type) return "";
+	if (type === CERTIFICATE_RECEPTION_ACTIVITY_ID) return "evento";
+	const label = activityCategoryLabels[type as ActivityCategory];
+	if (!label) return "";
+	return label.charAt(0).toLowerCase() + label.slice(1);
 }
 
 export function resolveCertificatePlaceholders(
@@ -263,7 +313,7 @@ export function resolveCertificatePlaceholders(
 			DEFAULT_TIME_ZONE,
 		),
 		activity_title: snapshot.activities[0]?.title ?? "",
-		activity_type: snapshot.activities[0]?.type ?? "",
+		activity_type: activityTypeLabel(snapshot),
 		activity_date: snapshot.activities[0]
 			? formatDateRange(
 					snapshot.activities[0].dateStart,
@@ -374,9 +424,7 @@ async function getMeasureFont(family: string, weight: number) {
 	const cached = measureFonts.get(key);
 	if (cached) return cached;
 	const bytes = await loader.getFontBytes(family, weight);
-	const font = (await measureDocument.embedFont(
-		bytes,
-	)) as unknown as PdfMeasureFont;
+	const font = measureDocument.embedFont(bytes) as unknown as PdfMeasureFont;
 	measureFonts.set(key, font);
 	return font;
 }
@@ -395,15 +443,23 @@ async function measureBlock(input: {
 	boxMode?: "fit" | "scale";
 }): Promise<boolean> {
 	const family = input.family.trim() || "Poppins";
-	const normal = await getMeasureFont(family, input.weight);
-	const bold = await getMeasureFont(
-		family,
-		Math.max(700, Math.min(900, input.weight + 300)),
-	);
-	const normalMetrics = verticalMetrics(normal);
-	const boldMetrics = verticalMetrics(bold);
+	const faces = new Map<string, PdfMeasureFont>();
+	for (const weight of collectTextWeights(input.text, input.weight)) {
+		faces.set(
+			String(weight),
+			await getMeasureFont(family, availableFace(family, weight)),
+		);
+	}
+	const baseFace = faces.get(String(input.weight)) ?? [...faces.values()][0]!;
+	const metrics = { ascent: 0, descent: 0 };
+	for (const face of faces.values()) {
+		const faceMetrics = verticalMetrics(face);
+		metrics.ascent = Math.max(metrics.ascent, faceMetrics.ascent);
+		metrics.descent = Math.max(metrics.descent, faceMetrics.descent);
+	}
 	const fitted = layoutCertificateText({
 		text: input.text,
+		weight: input.weight,
 		size:
 			input.boxMode === "scale"
 				? input.size
@@ -413,11 +469,14 @@ async function measureBlock(input: {
 		maxHeight: input.maxHeight,
 		maxLines: input.boxMode === "scale" ? null : input.maxLines,
 		lineHeight: input.lineHeight,
-		ascent: Math.max(normalMetrics.ascent, boldMetrics.ascent),
-		descent: Math.max(normalMetrics.descent, boldMetrics.descent),
+		ascent: metrics.ascent,
+		descent: metrics.descent,
 		overflow: input.overflow,
-		measure: (text, isBold, size) =>
-			(isBold ? bold : normal).widthOfTextAtSize(text, size),
+		measure: (text, weight, size) =>
+			(faces.get(String(weight)) ?? baseFace).widthOfTextAtSize(
+				text,
+				size,
+			),
 	});
 	return fitted.truncated;
 }
@@ -443,7 +502,7 @@ export async function preflightCertificateLayout(input: {
 
 	for (const element of layout.elements) {
 		if (!element.enabled) continue;
-		if (element.type === "image") {
+		if (element.type === "image" || element.type === "signature") {
 			results.push({ elementId: element.id, truncated: false });
 			continue;
 		}
@@ -514,6 +573,486 @@ export async function preflightCertificateLayout(input: {
 }
 
 /**
+ * Assinatura pronta para desenhar.
+ *
+ * `signedAt` e `authMethodLabel` só existem quando a assinatura foi coletada
+ * pelo link: é isso que autoriza o certificado a dizer "assinado
+ * eletronicamente". Um PNG que a organização subiu não tem esses campos e não
+ * imprime a linha — a distinção é o motivo da funcionalidade existir.
+ */
+export interface ResolvedSignatureArt {
+	imageUrl: string;
+	name: string;
+	title: string | null;
+	signedAt: Date | null;
+	authMethodLabel: string | null;
+}
+
+/** Instante da assinatura no fuso do evento, para imprimir no bloco. */
+function formatSignatureInstant(value: Date | string): string {
+	const date = value instanceof Date ? value : new Date(value);
+	if (Number.isNaN(date.getTime())) return "";
+	return formatInstant(date, DEFAULT_TIME_ZONE, {
+		day: "2-digit",
+		month: "2-digit",
+		year: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+	});
+}
+
+/**
+ * Inverte o traço de uma imagem preservando a transparência.
+ *
+ * `negate({ alpha: false })` troca a cor e mantém o canal alfa — exatamente o
+ * que uma assinatura preta em PNG transparente precisa para aparecer sobre
+ * fundo escuro. O resultado sai sempre em PNG: inverter um JPEG transformaria
+ * o branco do papel num retângulo preto sólido, e aqui o alvo é traço, não
+ * fotografia.
+ */
+export async function invertArtBytes(bytes: Uint8Array): Promise<Uint8Array> {
+	const inverted = await sharp(Buffer.from(bytes), { failOn: "error" })
+		.negate({ alpha: false })
+		.png()
+		.toBuffer();
+	return new Uint8Array(inverted);
+}
+
+/**
+ * Caixa em que a arte é desenhada dentro do bloco.
+ *
+ * `contain` reduz até caber inteira, `cover` amplia até cobrir (quem desenha
+ * recorta no bloco) e `stretch` devolve o bloco intacto. O encaixe é sempre
+ * centralizado, que é o mesmo que o canvas faz com `preserveAspectRatio`.
+ * Puro e exportado para teste: é a parte que decide a proporção impressa.
+ */
+export function fitArtRect(
+	box: { x: number; y: number; width: number; height: number },
+	natural: { width: number; height: number },
+	fit: CertificateArtFit,
+): { x: number; y: number; width: number; height: number } {
+	if (fit === "stretch" || natural.width <= 0 || natural.height <= 0) {
+		return box;
+	}
+	const scaleX = box.width / natural.width;
+	const scaleY = box.height / natural.height;
+	const scale =
+		fit === "cover" ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY);
+	const width = natural.width * scale;
+	const height = natural.height * scale;
+	return {
+		x: box.x + (box.width - width) / 2,
+		y: box.y + (box.height - height) / 2,
+		width,
+		height,
+	};
+}
+
+/**
+ * Baixa e desenha uma imagem numa caixa em pontos (origem no canto inferior
+ * esquerdo, o do PDF). Falha em silêncio: imagem é opcional no layout, e um
+ * objeto de storage fora do ar não pode impedir a emissão de um certificado.
+ */
+async function drawImageAt(
+	pdf: ReturnType<typeof PDF.create>,
+	page: ReturnType<ReturnType<typeof PDF.create>["addPage"]>,
+	url: string,
+	box: { x: number; y: number; width: number; height: number },
+	options?: { tone?: "normal" | "invert"; fit?: CertificateArtFit },
+) {
+	const fit = options?.fit ?? "contain";
+	let clipped = false;
+	try {
+		const response = await fetch(url);
+		if (!response.ok) return;
+		const bytes = new Uint8Array(await response.arrayBuffer());
+		const type = response.headers.get("content-type") ?? "";
+		const image =
+			options?.tone === "invert"
+				? pdf.embedPng(await invertArtBytes(bytes))
+				: type.includes("jpeg") || type.includes("jpg")
+					? pdf.embedJpeg(bytes)
+					: pdf.embedPng(bytes);
+		if (fit === "cover") {
+			// A arte passa do bloco de propósito; o recorte é o que a mantém
+			// dentro dele. Mesmo efeito do `preserveAspectRatio="… slice"` no
+			// canvas.
+			page.drawOperators([
+				ops.pushGraphicsState(),
+				ops.rectangle(box.x, box.y, box.width, box.height),
+				ops.clip(),
+				ops.endPath(),
+			]);
+			clipped = true;
+		}
+		page.drawImage(image, fitArtRect(box, image, fit));
+	} catch {
+		// Imagem opcional.
+	} finally {
+		if (clipped) page.drawOperators([ops.popGraphicsState()]);
+	}
+}
+
+/**
+ * Uma assinatura como a página de registro a imprime.
+ *
+ * Vem de `signature_requests` (identidade e instantes) e da cabeça da trilha
+ * de evidências. O que é dado pessoal — e-mail, CPF, IP — só entra se a
+ * organização habilitar: o PDF circula, e a trilha completa continua em
+ * `/validar` de qualquer forma.
+ */
+export interface SignatureLogEntry {
+	signerName: string;
+	signerTitle: string | null;
+	signerRole: string | null;
+	email: string | null;
+	cpf: string | null;
+	ip: string | null;
+	authMethodLabel: string | null;
+	signedAt: Date | null;
+	/** `hash` do último elo da trilha: o que o registro compromete. */
+	evidenceHead: string | null;
+	steps: Array<{ label: string; at: Date }>;
+}
+
+export interface SignatureLogOptions {
+	showEmail: boolean;
+	showCpf: boolean;
+	showIp: boolean;
+}
+
+/**
+ * Texto de uma entrada do registro. Puro e exportado para teste: é a parte
+ * que decide o que aparece, e errar aqui significa imprimir CPF de quem não
+ * autorizou.
+ */
+export function formatSignatureLogEntry(
+	entry: SignatureLogEntry,
+	options: SignatureLogOptions,
+): {
+	heading: string;
+	details: string[];
+	steps: string;
+	chain: string | null;
+} {
+	const identity = [entry.signerTitle, entry.signerRole]
+		.map((value) => value?.trim())
+		.filter((value): value is string => Boolean(value));
+
+	const details: string[] = [];
+	if (identity.length > 0) details.push(identity.join(" · "));
+
+	const signed = entry.signedAt
+		? formatSignatureInstant(entry.signedAt)
+		: null;
+	const method = [
+		entry.authMethodLabel,
+		signed ? `assinou em ${signed}` : null,
+	]
+		.filter((value): value is string => Boolean(value))
+		.join(" · ");
+	if (method) details.push(method);
+
+	const exposed: string[] = [];
+	if (options.showEmail && entry.email) exposed.push(`e-mail ${entry.email}`);
+	if (options.showCpf && entry.cpf)
+		exposed.push(`CPF ${formatCpf(entry.cpf)}`);
+	if (options.showIp && entry.ip) exposed.push(`IP ${entry.ip}`);
+	if (exposed.length > 0) details.push(exposed.join(" · "));
+
+	return {
+		heading: entry.signerName,
+		details,
+		steps: entry.steps
+			.map((step) => `${step.label}: ${formatSignatureInstant(step.at)}`)
+			.join(" · "),
+		chain: entry.evidenceHead
+			? `Trilha de evidências (SHA-256): ${entry.evidenceHead}`
+			: null,
+	};
+}
+
+type PdfFont = Awaited<ReturnType<ReturnType<typeof PDF.create>["embedFont"]>>;
+
+/**
+ * Escreve um parágrafo com quebra de linha simples e devolve o `y` seguinte.
+ *
+ * O bloco de texto do layout (`drawRichTextBlock`) resolve caixa, negrito
+ * inline e encolhimento; aqui não há caixa a respeitar — é um fluxo de cima
+ * para baixo, e reaproveitar aquele código só traria opções que o registro não
+ * usa.
+ */
+function drawLogParagraph(
+	page: ReturnType<ReturnType<typeof PDF.create>["addPage"]>,
+	input: {
+		text: string;
+		x: number;
+		y: number;
+		maxWidth: number;
+		size: number;
+		font: PdfFont;
+		color: string;
+		lineHeight?: number;
+	},
+): number {
+	const words = input.text.split(/\s+/).filter(Boolean);
+	if (words.length === 0) return input.y;
+
+	const lineHeight = input.size * (input.lineHeight ?? 1.4);
+	const color = hexToRgb(input.color);
+	let y = input.y;
+	let line = "";
+
+	const flush = () => {
+		page.drawText(line, {
+			x: input.x,
+			y,
+			size: input.size,
+			font: input.font,
+			color,
+		});
+		y -= lineHeight;
+		line = "";
+	};
+
+	for (const word of words) {
+		const candidate = line ? `${line} ${word}` : word;
+		if (
+			measureText(candidate, input.font, input.size) > input.maxWidth &&
+			line
+		) {
+			flush();
+			line = word;
+		} else {
+			line = candidate;
+		}
+	}
+	if (line) flush();
+	return y;
+}
+
+/**
+ * Página de registro de assinaturas, anexada ao certificado.
+ *
+ * Existe porque o certificado sozinho prova o que está impresso nele, não
+ * quem assinou: o dossiê ficava só no nosso banco e no site de verificação.
+ * Aqui ele viaja junto com o arquivo — quem recebe um PDF encaminhado
+ * consegue ler quem assinou, quando, como, e conferir a cabeça da trilha.
+ *
+ * Página própria e sem a arte do evento: sobre fundo escuro a leitura some, e
+ * o registro é a parte que precisa ser lida, não admirada.
+ *
+ * O que é dado pessoal (e-mail, CPF, IP) só sai com `options` ligado. O padrão
+ * do evento é o mínimo; a trilha completa continua em `/validar`.
+ */
+async function drawSignatureLogPage(
+	pdf: ReturnType<typeof PDF.create>,
+	input: {
+		pageWidthPt: number;
+		pageHeightPt: number;
+		eventName: string;
+		code: string;
+		verificationUrl: string;
+		issuedAt: Date | string;
+		entries: SignatureLogEntry[];
+		options: SignatureLogOptions;
+		getFont: (
+			family: string,
+			weight: number,
+			style?: "normal" | "italic",
+		) => Promise<PdfFont>;
+	},
+): Promise<void> {
+	const margin = 48;
+	const contentWidth = input.pageWidthPt - margin * 2;
+	const regular = await input.getFont("Poppins", 400);
+	const bold = await input.getFont("Poppins", 700);
+	const primary = "#111111";
+	const muted = "#4B5563";
+	const rule = "#D1D5DB";
+
+	const newPage = () => {
+		const page = pdf.addPage({
+			width: input.pageWidthPt,
+			height: input.pageHeightPt,
+		});
+		// Rodapé com código e URL, e sem numeração: o certificado é a peça que a
+		// organização desenhou, e um "Página 2" impresso por nós aparece como
+		// elemento de layout que ninguém escolheu. A continuação já se anuncia
+		// no topo.
+		page.drawText(`${input.code} · ${input.verificationUrl}`, {
+			x: margin,
+			y: margin - 14,
+			size: 7.5,
+			font: regular,
+			color: hexToRgb(muted),
+		});
+		return page;
+	};
+
+	let page = newPage();
+	let y = input.pageHeightPt - margin;
+	const bottomLimit = margin + 8;
+
+	// Cabeçalho.
+	page.drawText("Registro de assinaturas", {
+		x: margin,
+		y: y - 20,
+		size: 20,
+		font: bold,
+		color: hexToRgb(primary),
+	});
+	y -= 34;
+	y = drawLogParagraph(page, {
+		text: `${input.eventName} · certificado ${groupCertificateCode(input.code)}`,
+		x: margin,
+		y,
+		maxWidth: contentWidth,
+		size: 10,
+		font: regular,
+		color: primary,
+	});
+	y = drawLogParagraph(page, {
+		text: `Emitido em ${formatSignatureInstant(input.issuedAt)}. A autenticidade deste arquivo é verificada em ${input.verificationUrl}.`,
+		x: margin,
+		y,
+		maxWidth: contentWidth,
+		size: 8.5,
+		font: regular,
+		color: muted,
+	});
+	y -= 6;
+	page.drawRectangle({
+		x: margin,
+		y,
+		width: contentWidth,
+		height: 0.7,
+		color: hexToRgb(rule),
+	});
+	y -= 22;
+
+	const section = (title: string) => {
+		page.drawText(title, {
+			x: margin,
+			y,
+			size: 10,
+			font: bold,
+			color: hexToRgb(primary),
+		});
+		y -= 20;
+	};
+
+	/**
+	 * Cabeçalho mínimo das páginas seguintes. Sem ele uma continuação parece
+	 * uma folha solta dentro do arquivo.
+	 */
+	const continuation = () => {
+		page.drawText("Registro de assinaturas · continuação", {
+			x: margin,
+			y: y - 20,
+			size: 12,
+			font: bold,
+			color: hexToRgb(primary),
+		});
+		y -= 34;
+		page.drawRectangle({
+			x: margin,
+			y,
+			width: contentWidth,
+			height: 0.7,
+			color: hexToRgb(rule),
+		});
+		y -= 20;
+	};
+
+	section("Assinaturas");
+
+	for (const entry of input.entries) {
+		const formatted = formatSignatureLogEntry(entry, input.options);
+		// Uma entrada ocupa ~90pt no pior caso; quebra antes de começar para
+		// não partir um nome no meio.
+		if (y - 90 < bottomLimit) {
+			page = newPage();
+			y = input.pageHeightPt - margin;
+			continuation();
+		}
+
+		page.drawText(formatted.heading, {
+			x: margin,
+			y,
+			size: 11.5,
+			font: bold,
+			color: hexToRgb(primary),
+		});
+		y -= 15;
+
+		for (const detail of formatted.details) {
+			y = drawLogParagraph(page, {
+				text: detail,
+				x: margin,
+				y,
+				maxWidth: contentWidth,
+				size: 9,
+				font: regular,
+				color: primary,
+			});
+		}
+
+		if (formatted.steps) {
+			y = drawLogParagraph(page, {
+				text: formatted.steps,
+				x: margin,
+				y,
+				maxWidth: contentWidth,
+				size: 8.5,
+				font: regular,
+				color: muted,
+			});
+		}
+
+		if (formatted.chain) {
+			y = drawLogParagraph(page, {
+				text: formatted.chain,
+				x: margin,
+				y,
+				maxWidth: contentWidth,
+				size: 7.5,
+				font: regular,
+				color: muted,
+			});
+		}
+
+		y -= 10;
+	}
+
+	if (y - 60 < bottomLimit) {
+		page = newPage();
+		y = input.pageHeightPt - margin;
+		continuation();
+	}
+
+	y -= 6;
+	page.drawRectangle({
+		x: margin,
+		y,
+		width: contentWidth,
+		height: 0.7,
+		color: hexToRgb(rule),
+	});
+	y -= 20;
+
+	y = drawLogParagraph(page, {
+		text: "Este registro acompanha o certificado e lista as assinaturas coletadas por link, com os instantes de cada passo e a cabeça da trilha de evidências. Os dados completos — inclusive os endereços de acesso — ficam na página pública de verificação indicada acima.",
+		x: margin,
+		y,
+		maxWidth: contentWidth,
+		size: 8,
+		font: regular,
+		color: muted,
+	});
+}
+
+/**
  * Renderer puro: layout + snapshot + fontes → bytes do PDF.
  * Não lê banco, storage ou env; o chamador injeta a URL pública.
  */
@@ -523,6 +1062,23 @@ export async function renderCertificatePdf(input: {
 	code: string;
 	verificationUrl: string;
 	issuedAt: Date | string;
+	/**
+	 * Assinaturas resolvidas por id, injetadas pelo chamador.
+	 *
+	 * O renderer continua puro: não lê banco nem assina URL. Quem chama
+	 * (`certificate-pdf.ts`) resolve a linha de `event_signatures`, a origem
+	 * (painel ou link) e a URL — assinada, quando o objeto é privado.
+	 */
+	signatures?: Map<string, ResolvedSignatureArt>;
+	/**
+	 * Página de registro (evidências) anexada depois do certificado. `null`
+	 * ou vazio mantém o PDF de uma página só — é o caso da amostra do editor,
+	 * que ainda não tem assinatura para registrar.
+	 */
+	signatureLog?: {
+		entries: SignatureLogEntry[];
+		options: SignatureLogOptions;
+	} | null;
 }): Promise<Uint8Array> {
 	const layout = parseCertificateTemplateLayout(input.layout);
 	const pdf = PDF.create();
@@ -535,10 +1091,7 @@ export async function renderCertificatePdf(input: {
 
 	await drawBackground(pdf, layout, page, pageWidthPt, pageHeightPt);
 
-	const fontCache = new Map<
-		string,
-		Awaited<ReturnType<typeof pdf.embedFont>>
-	>();
+	const fontCache = new Map<string, ReturnType<typeof pdf.embedFont>>();
 	const getFont = async (
 		family: string,
 		weight: number,
@@ -548,7 +1101,7 @@ export async function renderCertificatePdf(input: {
 		const cached = fontCache.get(key);
 		if (cached) return cached;
 		const bytes = await loader.getFontBytes(family, weight, style);
-		const font = await pdf.embedFont(bytes);
+		const font = pdf.embedFont(bytes);
 		fontCache.set(key, font);
 		return font;
 	};
@@ -556,23 +1109,77 @@ export async function renderCertificatePdf(input: {
 	for (const element of layout.elements) {
 		if (!element.enabled) continue;
 		if (element.type === "image" && element.imageUrl) {
-			try {
-				const response = await fetch(element.imageUrl);
-				if (!response.ok) continue;
-				const bytes = new Uint8Array(await response.arrayBuffer());
-				const type = response.headers.get("content-type") ?? "";
-				const image =
-					type.includes("jpeg") || type.includes("jpg")
-						? pdf.embedJpeg(bytes)
-						: pdf.embedPng(bytes);
-				page.drawImage(image, {
-					x: element.x * pageWidthPt,
-					y: pageHeightPt - (element.y + element.h) * pageHeightPt,
-					width: element.w * pageWidthPt,
-					height: element.h * pageHeightPt,
+			await drawImageAt(
+				pdf,
+				page,
+				element.imageUrl,
+				linkRects(pageWidthPt, pageHeightPt, element),
+				{ tone: element.tone, fit: element.fit },
+			);
+			continue;
+		}
+
+		if (element.type === "signature") {
+			const art = input.signatures?.get(element.signatureId ?? "");
+			if (!art) continue;
+			const rect = linkRects(pageWidthPt, pageHeightPt, element);
+
+			// O que o bloco imprime. A linha "assinado eletronicamente" só
+			// aparece quando houve coleta por link: `signedAt` nulo significa
+			// PNG subido pelo painel, e aí não houve assinatura nenhuma.
+			const caption: string[] = [];
+			if (element.showSignerName !== false) caption.push(art.name);
+			if (element.showSignerTitle !== false && art.title) {
+				caption.push(art.title);
+			}
+			if (element.showSignerTimestamp !== false && art.signedAt) {
+				caption.push(
+					`Assinado eletronicamente em ${formatSignatureInstant(art.signedAt)}`,
+				);
+			}
+			if (element.showSignerEvidence !== false && art.authMethodLabel) {
+				caption.push(
+					`${art.authMethodLabel} · verificável em ${input.verificationUrl}`,
+				);
+			}
+
+			const captionHeight = caption.length > 0 ? rect.height * 0.42 : 0;
+			const imageHeight = rect.height - captionHeight;
+			await drawImageAt(
+				pdf,
+				page,
+				art.imageUrl,
+				{
+					x: rect.x,
+					y: rect.y + captionHeight,
+					width: rect.width,
+					height: imageHeight,
+				},
+				{ tone: element.tone, fit: element.fit },
+			);
+
+			if (caption.length > 0) {
+				await drawRichTextBlock(page, {
+					text: caption.join("\n"),
+					rect: {
+						x: rect.x,
+						y: rect.y,
+						width: rect.width,
+						height: captionHeight,
+					},
+					size: Math.min(element.fontSizePt, 11),
+					minSize: 5,
+					maxLines: null,
+					lineHeight: 1.25,
+					overflow: "shrink",
+					boxMode: "fit",
+					color: element.color,
+					align: element.align,
+					anchor: "bottom",
+					family: element.family,
+					weight: element.weight,
+					getFont,
 				});
-			} catch {
-				// Imagem opcional.
 			}
 			continue;
 		}
@@ -724,6 +1331,21 @@ export async function renderCertificatePdf(input: {
 			anchor: element.anchor,
 			family: element.family,
 			weight: element.weight,
+			getFont,
+		});
+	}
+
+	const log = input.signatureLog;
+	if (log && log.entries.length > 0) {
+		await drawSignatureLogPage(pdf, {
+			pageWidthPt,
+			pageHeightPt,
+			eventName: input.snapshot.event.name,
+			code: input.code,
+			verificationUrl: input.verificationUrl,
+			issuedAt: input.issuedAt,
+			entries: log.entries,
+			options: log.options,
 			getFont,
 		});
 	}

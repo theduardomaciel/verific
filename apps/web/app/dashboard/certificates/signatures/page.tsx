@@ -7,7 +7,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
+import { SignatureArt } from "@/components/certificates/signature-art";
 import { SignatureForm } from "@/components/certificates/signature-form";
+import { SignatureRequestsCard } from "@/components/certificates/signature-requests-card";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
 
 import { trpc } from "@/lib/trpc/react";
@@ -30,8 +32,9 @@ export default function SignaturesPage() {
 				<div>
 					<h1 className="text-2xl font-semibold">Assinaturas</h1>
 					<p className="text-muted-foreground text-sm">
-						Biblioteca de assinaturas para os certificados. PNG com
-						fundo transparente, inserida como imagem no modelo.
+						Assinaturas usadas nos modelos de certificado. Envie uma
+						imagem com fundo transparente e insira o bloco de
+						assinatura no editor.
 					</p>
 				</div>
 				<Link
@@ -42,9 +45,20 @@ export default function SignaturesPage() {
 				</Link>
 			</div>
 
+			{/* Convites por link primeiro: é o caminho que produz assinatura
+			    com rastro. O upload manual continua abaixo, para quem só tem o
+			    PNG. */}
+			<SignatureRequestsCard projectId={projectId} />
+
 			<Card>
 				<CardHeader>
-					<CardTitle>Nova assinatura</CardTitle>
+					<CardTitle>Assinatura enviada pelo painel</CardTitle>
+					<p className="text-muted-foreground text-sm">
+						Imagem enviada pela organização. O certificado imprime a
+						imagem e o nome, mas não a declaração de assinatura
+						eletrônica: essa imagem não foi conferida com quem ela
+						representa.
+					</p>
 				</CardHeader>
 				<CardContent>
 					<SignatureForm projectId={projectId} />
@@ -61,11 +75,10 @@ export default function SignaturesPage() {
 							key={signature.id}
 							className="flex items-center gap-3 rounded-md border p-3"
 						>
-							{/* oxlint-disable-next-line next/no-img-element -- assinatura hospedada fora do next/image */}
-							<img
+							<SignatureArt
 								src={signature.imageUrl}
 								alt={signature.name}
-								className="h-12 w-32 bg-white object-contain"
+								className="h-12 w-32"
 							/>
 							<div className="min-w-0 flex-1">
 								<p className="truncate text-sm font-medium">
@@ -76,6 +89,11 @@ export default function SignaturesPage() {
 										{signature.title}
 									</p>
 								) : null}
+								<p className="text-muted-foreground truncate text-xs">
+									{signature.origin === "remote"
+										? "Coletada por link"
+										: "Enviada pelo painel"}
+								</p>
 							</div>
 							<Button
 								size="sm"

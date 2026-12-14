@@ -77,7 +77,13 @@ export function ProjectBrandingForm({ project }: Props) {
 			toast.success("Configurações de marca atualizadas!");
 			form.reset(data);
 		} catch (error) {
-			toast.error("Erro ao atualizar configurações de marca.");
+			// O motivo vem do servidor (evento arquivado, por exemplo): mostrar
+			// "erro ao atualizar" esconde a única informação que resolve.
+			toast.error(
+				error instanceof Error
+					? error.message
+					: "Erro ao atualizar configurações de marca.",
+			);
 			console.error("Error updating branding:", error);
 		}
 	};
@@ -106,6 +112,7 @@ export function ProjectBrandingForm({ project }: Props) {
 								label="Logo quadrada"
 								aspect="aspect-square max-h-48"
 								fit="contain"
+								padding="p-3"
 								purpose="event-logo"
 								projectId={project.id}
 								value={field.value}
@@ -122,6 +129,7 @@ export function ProjectBrandingForm({ project }: Props) {
 								hint="Opcional; se vazia, usa o logo padrão"
 								aspect="aspect-square max-h-48"
 								fit="contain"
+								padding="p-3"
 								purpose="event-logo"
 								projectId={project.id}
 								value={field.value}
@@ -140,6 +148,7 @@ export function ProjectBrandingForm({ project }: Props) {
 								label="Logo horizontal"
 								aspect="aspect-[2/1] max-h-48"
 								fit="contain"
+								padding="p-3"
 								purpose="event-logo-wide"
 								projectId={project.id}
 								value={field.value}
@@ -159,6 +168,7 @@ export function ProjectBrandingForm({ project }: Props) {
 								hint="Opcional; se vazio, usa o logo horizontal padrão"
 								aspect="aspect-[2/1] max-h-48"
 								fit="contain"
+								padding="p-3"
 								purpose="event-logo-wide"
 								projectId={project.id}
 								value={field.value}
@@ -194,6 +204,7 @@ export function ProjectBrandingForm({ project }: Props) {
 								hint="Cartões e prévia social."
 								aspect="aspect-[2/1] max-h-48"
 								fit="contain"
+								padding="p-3"
 								purpose="event-thumbnail"
 								projectId={project.id}
 								value={field.value}

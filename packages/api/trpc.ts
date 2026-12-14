@@ -14,6 +14,13 @@ import {
 
 type TRPCContext = {
 	session: Session | null;
+	/**
+	 * Origem do acesso, quando o adaptador HTTP a informa. Opcional porque os
+	 * testes e os callers de servidor montam o contexto à mão; o fluxo público
+	 * de assinatura degrada para `null` sem quebrar.
+	 */
+	ip?: string | null;
+	userAgent?: string | null;
 };
 
 const t = initTRPC.context<TRPCContext>().create({

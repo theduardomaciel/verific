@@ -26,6 +26,36 @@ export const certificateKindSchema = z.enum([
 export const certificateScopeSchema = z.enum(["event", "activity"]);
 
 /**
+ * Escopo do DOCUMENTO emitido. `reception` é uma parte como o por atividade: o
+ * certificado cobre apenas as horas de presença no evento (o credenciamento),
+ * com o texto do certificado do evento — a recepção não é uma atividade. O
+ * modelo usado é o do evento, ver `templateScopeForIssueScope`.
+ * `documentTemplate.scope` continua com dois valores.
+ */
+export const certificateIssueScopeSchema = z.enum([
+	"event",
+	"activity",
+	"reception",
+]);
+
+export type CertificateIssueScope = z.infer<typeof certificateIssueScopeSchema>;
+
+/** Id sintético da atividade de recepção dentro do snapshot. */
+export const CERTIFICATE_RECEPTION_ACTIVITY_ID = "reception";
+
+/**
+ * Nome do documento que cobre só as horas de presença no evento. É o rótulo do
+ * modelo, da linha em `{{activities}}` e da opção do titular.
+ */
+export const CERTIFICATE_RECEPTION_TITLE = "Participação no evento";
+
+export function templateScopeForIssueScope(
+	scope: CertificateIssueScope,
+): z.infer<typeof certificateScopeSchema> {
+	return scope === "activity" ? "activity" : "event";
+}
+
+/**
  * Crédito de recepção congelado no snapshot. `day` é o dia do evento
  * (`YYYY-MM-DD`), não um instante, para que a exibição não dependa do fuso.
  * Certificados emitidos antes deste campo têm `reception` vazio.
@@ -92,6 +122,18 @@ export const certificateSnapshotSchema = z.object({
 
 export type CertificateSnapshot = z.infer<typeof certificateSnapshotSchema>;
 
+/**
+ * Como a arte (`image` e `signature`) ocupa a caixa do elemento.
+ *
+ * `contain` encaixa a arte inteira, sem corte nem distorção, e pode deixar
+ * espaço sobrando na caixa; `cover` amplia até cobrir a caixa e corta o
+ * excedente; `stretch` usa a caixa como molde e aceita a distorção. O canvas e
+ * o PDF usam a mesma regra, então o que o editor mostra é o que sai no arquivo.
+ */
+export const certificateArtFitSchema = z.enum(["contain", "cover", "stretch"]);
+
+export type CertificateArtFit = z.infer<typeof certificateArtFitSchema>;
+
 export const certificateTemplateElementSchema = z.object({
 	id: z.string().min(1),
 	type: z.enum([
@@ -101,6 +143,7 @@ export const certificateTemplateElementSchema = z.object({
 		"verification_code",
 		"image",
 		"verification",
+		"signature",
 	]),
 	enabled: z.boolean().default(true),
 	/** Bloqueado: visível, mas não pode ser movido/editado. */
@@ -140,6 +183,40 @@ export const certificateTemplateElementSchema = z.object({
 	imageUrl: z.string().optional(),
 	/** Referência à assinatura da biblioteca (`event_signatures`). */
 	signatureId: z.string().uuid().optional(),
+	/**
+	 * Contraste da arte (`image` e `signature`) contra o fundo do certificado.
+	 *
+	 * `normal` desenha a imagem como ela é; `invert` inverte o traço. Existe
+	 * porque metade das artes de certificado é escura e a assinatura é tinta
+	 * preta: sem isso, o traço some no fundo e o documento parece não assinado.
+	 *
+	 * A inversão acontece na hora de desenhar, no PDF — a imagem original
+	 * continua intacta no storage, então o mesmo PNG serve num modelo claro e
+	 * num escuro.
+	 */
+	tone: z.enum(["normal", "invert"]).default("normal"),
+	/**
+	 * Encaixe da arte na caixa. `contain` é o padrão porque uma assinatura ou um
+	 * logo esticado lê como descuido: a proporção original vem antes de
+	 * preencher o bloco, e quem quiser o bloco preenchido escolhe `cover` ou
+	 * `stretch` no painel.
+	 */
+	fit: certificateArtFitSchema.default("contain"),
+	/**
+	 * Bloco de assinatura (`type: "signature"`).
+	 *
+	 * A imagem vem de `signatureId`; o resto é o que distingue uma assinatura
+	 * coletada por link de um PNG que a organização subiu. Só a coletada imprime
+	 * a linha "assinado eletronicamente": a outra não foi assinada, foi colada.
+	 *
+	 * A legenda sai desligada: em certificado com arte, o traço e a arte bastam,
+	 * e texto impresso sobre o desenho da instituição é o organizador quem
+	 * decide acrescentar.
+	 */
+	showSignerName: z.boolean().default(false),
+	showSignerTitle: z.boolean().default(false),
+	showSignerTimestamp: z.boolean().default(false),
+	showSignerEvidence: z.boolean().default(false),
 	message: z.string().max(1000).optional(),
 	showQr: z.boolean().optional(),
 	showCode: z.boolean().optional(),

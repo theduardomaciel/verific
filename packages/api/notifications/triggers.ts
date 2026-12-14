@@ -1,10 +1,14 @@
 import "server-only";
 import { db } from "@verific/drizzle";
 import { and, eq, inArray } from "@verific/drizzle/orm";
+import { resolveProjectPermissions } from "@verific/drizzle/permissions";
 import {
 	activityWaitlist,
 	participant,
 	participantOnActivity,
+	project,
+	projectModerator,
+	signatureRequest,
 	user,
 } from "@verific/drizzle/schema";
 
@@ -18,6 +22,7 @@ import {
 	enqueueNotifications,
 	processQueuedNotifications,
 	sendNotification,
+	sendNotificationNow,
 } from "./service";
 
 import type { EntityRefs, SendNotificationInput } from "./types";
@@ -145,6 +150,53 @@ export async function loadNotificationRecipients(
 		if (email) contacts.set(row.id, email);
 	}
 	return contacts;
+}
+
+/**
+ * Donos e membros da equipe que podem agir sobre certificados, com e-mail.
+ *
+ * O pedido de revisão não tem um destinatário único: quem cuida dos
+ * certificados é quem precisa saber. `certificates.manage` é o mesmo critério
+ * usado para abrir a tela, então quem vê a fila é quem é avisado.
+ */
+export async function loadCertificateManagers(
+	projectId: string,
+): Promise<Array<{ userId: string; email: string }>> {
+	const [ownerRow, members] = await Promise.all([
+		db.query.project.findFirst({
+			where: eq(project.id, projectId),
+			columns: { ownerId: true },
+			with: { owner: { columns: { id: true, email: true } } },
+		}),
+		db
+			.select({
+				userId: projectModerator.userId,
+				role: projectModerator.role,
+				permissions: projectModerator.permissions,
+				email: user.email,
+			})
+			.from(projectModerator)
+			.innerJoin(user, eq(user.id, projectModerator.userId))
+			.where(eq(projectModerator.projectId, projectId)),
+	]);
+	const recipients = new Map<string, string>();
+	const owner = ownerRow?.owner;
+	const ownerEmail = owner?.email?.trim();
+	if (owner && ownerEmail) recipients.set(owner.id, ownerEmail);
+	for (const member of members) {
+		const isOwner = member.userId === ownerRow?.ownerId;
+		const permissions = resolveProjectPermissions(
+			member.role,
+			member.permissions,
+		);
+		if (!isOwner && !permissions.includes("certificates.manage")) continue;
+		const email = member.email?.trim();
+		if (email) recipients.set(member.userId, email);
+	}
+	return [...recipients.entries()].map(([userId, email]) => ({
+		userId,
+		email,
+	}));
 }
 
 /** Inscritos (role `participant`) + fila ativa, sem repetição. */
@@ -605,12 +657,21 @@ export async function notifyActivityCancelled(args: {
 	return dispatchAfterResponse(inputs);
 }
 
-/** Um e-mail por pessoa por lote de emissão, listando todos os certificados. */
+/**
+ * Um e-mail por pessoa por lote de emissão, listando todos os certificados.
+ *
+ * `resendId` entra na chave de idempotência: sem ele, avisar de novo quem já
+ * recebeu seria descartado pelo `onConflictDoNothing`. O conteúdo continua
+ * sendo reconstruído dos certificados, então um reenvio nunca sai com dado
+ * velho.
+ */
 export async function notifyCertificatesAvailable(args: {
 	eventId: string;
 	userId: string;
 	issuanceBatchId: string;
 	to: string;
+	/** Só em reenvio manual: identifica a rodada de aviso. */
+	resendId?: string;
 }): Promise<void> {
 	const definition = getNotificationDefinition("certificate_available");
 	if (!definition) return;
@@ -618,6 +679,7 @@ export async function notifyCertificatesAvailable(args: {
 		projectId: args.eventId,
 		userId: args.userId,
 		issuanceBatchId: args.issuanceBatchId,
+		...(args.resendId ? { resendId: args.resendId } : {}),
 	};
 	await dispatchNotifications([
 		{
@@ -628,6 +690,64 @@ export async function notifyCertificatesAvailable(args: {
 			entityRefs,
 		},
 	]);
+}
+
+/**
+ * Convite em lote para o titular emitir o próprio certificado.
+ *
+ * Uma rodada por chamada: o `invitationBatchId` entra na chave de
+ * idempotência, então convidar de novo depois de corrigir presenças alcança a
+ * mesma pessoa, e a mesma rodada nunca gera duas cópias. O lote vai pelo
+ * caminho de enfileiramento (uma escrita, envio limitado pela cota), não por
+ * um envio por pessoa dentro da requisição.
+ */
+export async function notifyCertificatesReadyToIssue(args: {
+	eventId: string;
+	invitationBatchId: string;
+	recipients: Array<{ userId: string; to: string }>;
+}): Promise<void> {
+	const definition = getNotificationDefinition("certificate_ready_to_issue");
+	if (!definition) return;
+	const inputs = args.recipients.flatMap(({ userId, to }) => {
+		const input = makeInput({
+			type: "certificate_ready_to_issue",
+			eventId: args.eventId,
+			to,
+			entityRefs: {
+				projectId: args.eventId,
+				userId,
+				invitationBatchId: args.invitationBatchId,
+			},
+		});
+		return input ? [input] : [];
+	});
+	await dispatchAfterResponse(inputs);
+}
+
+/** Aviso interno: alguém pediu revisão da própria carga horária. */
+export async function notifyCertificateRequestReceived(args: {
+	eventId: string;
+	requestId: string;
+}): Promise<void> {
+	const definition = getNotificationDefinition(
+		"certificate_request_received",
+	);
+	if (!definition) return;
+	const managers = await loadCertificateManagers(args.eventId);
+	const inputs = managers.flatMap((manager) => {
+		const input = makeInput({
+			type: "certificate_request_received",
+			eventId: args.eventId,
+			to: manager.email,
+			entityRefs: {
+				projectId: args.eventId,
+				requestId: args.requestId,
+				userId: manager.userId,
+			},
+		});
+		return input ? [input] : [];
+	});
+	await dispatchAfterResponse(inputs);
 }
 
 export async function notifyMinimumWorkloadNotMet(args: {
@@ -650,4 +770,136 @@ export async function notifyMinimumWorkloadNotMet(args: {
 			entityRefs,
 		},
 	]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Assinatura remota                                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Convite para assinar.
+ *
+ * O destinatário normalmente não tem conta: `to` é o e-mail que o organizador
+ * digitou, e o link é derivado do id do pedido — nada é criado para que a
+ * pessoa possa assinar.
+ */
+export async function notifySignatureRequested(args: {
+	eventId: string;
+	requestId: string;
+	to: string;
+	tokenVersion: number;
+}): Promise<void> {
+	const definition = getNotificationDefinition(
+		"certificate_signature_requested",
+	);
+	if (!definition) return;
+	const entityRefs: EntityRefs = {
+		requestId: args.requestId,
+		tokenVersion: args.tokenVersion,
+	};
+	const input = makeInput({
+		type: "certificate_signature_requested",
+		eventId: args.eventId,
+		to: args.to,
+		entityRefs,
+	});
+	if (!input) return;
+	await dispatchAfterResponse([input]);
+}
+
+/**
+ * Código de verificação.
+ *
+ * Único tipo daqui que **não** passa pelo `dispatchAfterResponse`: ele carrega
+ * um segredo, e a caixa de saída reconstrói as props a partir dos refs. Um
+ * código que pudesse ser reconstruído no retry não seria de uso único, então o
+ * envio é direto (`sendNotificationNow`), com as props montadas agora e o
+ * código em claro só em memória.
+ *
+ * O que se perde é o reenvio posterior — de propósito. A recuperação é pedir
+ * outro código, que é o botão que já existe na página de assinatura.
+ */
+export async function notifySignatureOtp(args: {
+	eventId: string;
+	requestId: string;
+	to: string;
+	code: string;
+	expiresAt: Date;
+}): Promise<void> {
+	const definition = getNotificationDefinition("certificate_signature_otp");
+	if (!definition) return;
+	const row = await db.query.signatureRequest.findFirst({
+		where: eq(signatureRequest.id, args.requestId),
+		columns: { signerName: true, projectId: true },
+		with: { project: { columns: { name: true } } },
+	});
+	if (!row) return;
+	await sendNotificationNow({
+		type: "certificate_signature_otp",
+		idempotencyKey: definition.buildIdempotencyKey({
+			requestId: args.requestId,
+			otpExpiresAt: args.expiresAt.toISOString(),
+		}),
+		to: args.to,
+		eventId: args.eventId,
+		entityRefs: { requestId: args.requestId },
+		props: {
+			signerName: row.signerName,
+			eventName: row.project?.name ?? "",
+			code: args.code,
+			expiresInMinutes: Math.max(
+				1,
+				Math.round((args.expiresAt.getTime() - Date.now()) / 60000),
+			),
+		},
+	}).catch((err) => {
+		// E-mail nunca derruba a mutation: a pessoa pode pedir outro código.
+		console.error("[notifications] falha ao enviar o código:", err);
+	});
+}
+
+/** Lembrete para quem ainda não assinou. */
+export async function notifySignatureReminder(args: {
+	eventId: string;
+	requestId: string;
+	to: string;
+	tokenVersion: number;
+}): Promise<void> {
+	const definition = getNotificationDefinition(
+		"certificate_signature_reminder",
+	);
+	if (!definition) return;
+	const entityRefs: EntityRefs = {
+		requestId: args.requestId,
+		tokenVersion: args.tokenVersion,
+	};
+	const input = makeInput({
+		type: "certificate_signature_reminder",
+		eventId: args.eventId,
+		to: args.to,
+		entityRefs,
+	});
+	if (!input) return;
+	await dispatchAfterResponse([input]);
+}
+
+/** Aviso à organização de que alguém assinou. */
+export async function notifySignatureCompleted(args: {
+	eventId: string;
+	requestId: string;
+	to: string;
+}): Promise<void> {
+	const definition = getNotificationDefinition(
+		"certificate_signature_completed",
+	);
+	if (!definition) return;
+	const entityRefs: EntityRefs = { requestId: args.requestId };
+	const input = makeInput({
+		type: "certificate_signature_completed",
+		eventId: args.eventId,
+		to: args.to,
+		entityRefs,
+	});
+	if (!input) return;
+	await dispatchAfterResponse([input]);
 }

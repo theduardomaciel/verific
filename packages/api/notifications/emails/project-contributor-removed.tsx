@@ -47,7 +47,9 @@ export function ProjectContributorRemovedEmail(
 			footerText="Você recebeu este e-mail porque era contribuidor de um projeto na verifIC."
 		>
 			<Text style={verificEmailStyles.badge}>Projeto</Text>
-			<Text style={verificEmailStyles.title}>Acesso removido</Text>
+			<Text style={verificEmailStyles.title}>
+				Seu acesso foi removido
+			</Text>
 			<Text style={verificEmailStyles.greeting}>
 				Olá, {props.recipientName}!
 			</Text>
@@ -62,7 +64,7 @@ export function ProjectContributorRemovedEmail(
 					<Text style={verificEmailStyles.metaLabel}>
 						Motivo informado
 					</Text>
-					<Text style={verificEmailStyles.metaValue}>
+					<Text style={verificEmailStyles.metaValueSoft}>
 						{props.reason}
 					</Text>
 				</Section>

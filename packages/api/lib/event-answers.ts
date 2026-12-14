@@ -51,6 +51,23 @@ export async function eventAnswerRows(participantId: string, tx: Reader = db) {
 	}));
 }
 
+/**
+ * A resposta "existe" quando não é vazia.
+ *
+ * É o que decide se um campo já foi respondido na inscrição — e portanto se a
+ * confirmação antes de emitir o certificado deve tratá-lo como pergunta nova
+ * (preenchível por qualquer pessoa) ou como dado já dado (só corrigível quando
+ * o evento permite `editableAfterSignup`).
+ */
+export function hasMeaningfulAnswer(value: unknown): boolean {
+	if (value === null || value === undefined) return false;
+	if (typeof value === "string") return value.trim().length > 0;
+	if (typeof value === "boolean") return value;
+	if (Array.isArray(value)) return value.length > 0;
+	if (typeof value === "object") return Object.keys(value).length > 0;
+	return true;
+}
+
 /** A resposta mais recente de cada pergunta do formulário do evento. */
 export function latestByKey(
 	rows: Array<{ key: string; value: unknown }>,

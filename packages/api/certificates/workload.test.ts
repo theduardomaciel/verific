@@ -45,6 +45,7 @@ function run(input: {
 	attendance?: AttendanceSessionRecord[];
 	checkins?: CheckinRecord[];
 	reception: ReceptionConfig;
+	receptionRequiresActivity?: boolean;
 }) {
 	return computeWorkloadFromRecords({
 		event: EVENT,
@@ -52,6 +53,7 @@ function run(input: {
 		sessionsByActivity: new Map(),
 		checkins: input.checkins ?? [],
 		reception: input.reception,
+		receptionRequiresActivity: input.receptionRequiresActivity,
 	});
 }
 
@@ -70,16 +72,48 @@ describe("computeWorkloadFromRecords", () => {
 		expect(result.totalMinutes).toBe(90);
 	});
 
-	it("credita o dia com check-in mesmo sem atividade", () => {
+	it("credita o dia com check-in quando o piso de recepção está desligado", () => {
 		const result = run({
 			checkins: [checkin("2026-10-26", "09:00")],
 			reception: { mode: "fixed", fixedMinutesPerDay: 30 },
+			receptionRequiresActivity: false,
 		});
 
 		expect(result.reception).toEqual([
 			{ day: "2026-10-26", minutes: 30, reason: "checkin" },
 		]);
 		expect(result.totalMinutes).toBe(30);
+		expect(result.receptionNeedsActivity).toBe(false);
+	});
+
+	it("descarta a recepção sem atividade quando o piso está ligado (padrão)", () => {
+		const result = run({
+			checkins: [checkin("2026-10-26", "09:00")],
+			reception: { mode: "fixed", fixedMinutesPerDay: 30 },
+		});
+
+		expect(result.activities).toEqual([]);
+		expect(result.reception).toEqual([]);
+		expect(result.totalMinutes).toBe(0);
+		// A prévia usa isto para explicar o descarte em vez de mostrar zero.
+		expect(result.receptionNeedsActivity).toBe(true);
+	});
+
+	it("mantém a recepção dos dias com check-in quando há alguma atividade no evento", () => {
+		const result = run({
+			attendance: [session("2026-10-26", "a1", "10:00", "11:00")],
+			checkins: [checkin("2026-10-27", "09:00")],
+			reception: { mode: "fixed", fixedMinutesPerDay: 30 },
+		});
+
+		// O piso é por pessoa, não por dia: quem assistiu algo no evento
+		// mantém o crédito dos outros dias.
+		expect(result.reception.map((item) => item.day)).toEqual([
+			"2026-10-26",
+			"2026-10-27",
+		]);
+		expect(result.receptionNeedsActivity).toBe(false);
+		expect(result.totalMinutes).toBe(120);
 	});
 
 	it("não credita dia sem presença nem check-in", () => {

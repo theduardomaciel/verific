@@ -44,7 +44,7 @@ async function CertificatesLayoutContent({ children }: Props) {
 		<div className="flex w-full flex-1 flex-col">
 			<header className="border-b">
 				<div className="container-p flex w-full items-center justify-between py-4">
-					<Link href="/" prefetch={false}>
+					<Link href="/certificados" prefetch={false}>
 						<Logo className="h-6" />
 					</Link>
 					<UserNav user={session.user} showAccountActions={false} />

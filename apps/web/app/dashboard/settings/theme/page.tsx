@@ -1,7 +1,10 @@
 "use client";
 
+import { Archive } from "lucide-react";
+
 import { parseEventTheme } from "@verific/drizzle/theme";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { useCurrentProject } from "@/hooks/use-current-project";
@@ -38,6 +41,18 @@ export default function ThemeSettingsPage() {
 
 	return (
 		<>
+			{project.isArchived ? (
+				<Alert className="mb-6">
+					<Archive />
+					<AlertTitle>Evento arquivado</AlertTitle>
+					<AlertDescription>
+						O tema e a marca ficam congelados enquanto o evento
+						estiver arquivado — só a emissão de certificados segue
+						disponível. Desarquive em Configurações → Preferências
+						para editar.
+					</AlertDescription>
+				</Alert>
+			) : null}
 			<ThemeEditor
 				key={project.id}
 				projectId={project.id}

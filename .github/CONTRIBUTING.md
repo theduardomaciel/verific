@@ -87,6 +87,14 @@ Quando terminar uma feature ou correção em sua branch, abra um **Pull Request 
 
 ---
 
+## 📚 Documentação
+
+Antes de mexer numa área, veja se existe documento de referência para ela:
+**[docs/README.md](../docs/README.md)** é o índice, separado em referência (como o app
+funciona hoje), notas diferidas e planos históricos.
+
+---
+
 ## 🗄️ Escrevendo queries com Drizzle
 
 Se você for mexer em queries do banco (`db.query.*`, `db.select()`, subqueries

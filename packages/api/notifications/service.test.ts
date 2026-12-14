@@ -23,73 +23,101 @@ vi.mock("./settings", () => ({
 	getNotificationEnabledMap: vi.fn(async () => new Map<string, boolean>()),
 }));
 
-const { stubDefinition, stubMocks, quotaStubDefinition } = vi.hoisted(() => {
-	const validate = vi.fn(async (): Promise<ValidationResult> => ({
-		ok: true,
-	}));
-	const buildProps = vi.fn(async (): Promise<Record<string, unknown>> => ({
-		participantName: "Maria Silva",
-		eventName: "UFAL Tech Day",
-		accessUrl: "https://example.com/ufal-tech-day/profile/abc123?me=1",
-	}));
-	const stubDefinition: NotificationTypeDefinition = {
-		key: "event_registration_confirmation" as const,
-		audience: "participant" as const,
-		category: "transactional" as const,
-		scope: "event" as const,
-		defaultEnabled: true,
-		description: "stub",
-		entityRefs: ["registrationId"],
-		idempotencyKeyFormat: "stub:{registrationId}",
-		buildIdempotencyKey: vi.fn(() => "stub-key"),
-		validate,
-		buildProps,
-		subject: vi.fn(() => "Inscrição confirmada: UFAL Tech Day"),
-		render: vi.fn(async (props: Record<string, unknown>) => ({
-			subject: "Inscrição confirmada: UFAL Tech Day",
-			html: `<html>${JSON.stringify(props)}</html>`,
-			text: JSON.stringify(props),
+const { stubDefinition, stubMocks, quotaStubDefinition, suppliedDefinition } =
+	vi.hoisted(() => {
+		const validate = vi.fn(async (): Promise<ValidationResult> => ({
+			ok: true,
+		}));
+		const buildProps = vi.fn(
+			async (): Promise<Record<string, unknown>> => ({
+				participantName: "Maria Silva",
+				eventName: "UFAL Tech Day",
+				accessUrl:
+					"https://example.com/ufal-tech-day/profile/abc123?me=1",
+			}),
+		);
+		const stubDefinition: NotificationTypeDefinition = {
+			key: "event_registration_confirmation" as const,
+			audience: "participant" as const,
+			category: "transactional" as const,
+			scope: "event" as const,
+			defaultEnabled: true,
+			description: "stub",
+			entityRefs: ["registrationId"],
+			idempotencyKeyFormat: "stub:{registrationId}",
+			buildIdempotencyKey: vi.fn(() => "stub-key"),
+			validate,
+			buildProps,
+			subject: vi.fn(() => "Inscrição confirmada: UFAL Tech Day"),
+			render: vi.fn(async (props: Record<string, unknown>) => ({
+				subject: "Inscrição confirmada: UFAL Tech Day",
+				html: `<html>${JSON.stringify(props)}</html>`,
+				text: JSON.stringify(props),
+				templateVersion: "v3",
+			})),
 			templateVersion: "v3",
-		})),
-		templateVersion: "v3",
-		previewProps: {},
-	};
-	const quotaStubDefinition: NotificationTypeDefinition = {
-		key: "email_quota_warning" as const,
-		audience: "organizer" as const,
-		category: "transactional" as const,
-		scope: "event" as const,
-		defaultEnabled: true,
-		description: "stub",
-		entityRefs: ["projectId", "used", "limit", "day"],
-		idempotencyKeyFormat: "email_quota_warning:{day}",
-		buildIdempotencyKey: (refs) =>
-			`email_quota_warning:${String(refs["day"])}`,
-		validate: vi.fn(async () => ({ ok: true as const })),
-		buildProps: vi.fn(async () => ({
-			organizerName: "João",
-			eventName: "UFAL Tech Day",
-			used: 4,
-			limit: 5,
-			day: "2025-12-31",
-			accessUrl: "https://example.com/dashboard/emails",
-		})),
-		subject: vi.fn(() => "Atenção: 80% da cota"),
-		render: vi.fn(async () => ({
-			subject: "Atenção: 80% da cota",
-			html: "<html>quota</html>",
-			text: "quota",
+			previewProps: {},
+		};
+		const quotaStubDefinition: NotificationTypeDefinition = {
+			key: "email_quota_warning" as const,
+			audience: "organizer" as const,
+			category: "transactional" as const,
+			scope: "event" as const,
+			defaultEnabled: true,
+			description: "stub",
+			entityRefs: ["projectId", "used", "limit", "day"],
+			idempotencyKeyFormat: "email_quota_warning:{day}",
+			buildIdempotencyKey: (refs) =>
+				`email_quota_warning:${String(refs["day"])}`,
+			validate: vi.fn(async () => ({ ok: true as const })),
+			buildProps: vi.fn(async () => ({
+				organizerName: "João",
+				eventName: "UFAL Tech Day",
+				used: 4,
+				limit: 5,
+				day: "2025-12-31",
+				accessUrl: "https://example.com/dashboard/emails",
+			})),
+			subject: vi.fn(() => "Atenção: 80% da cota"),
+			render: vi.fn(async () => ({
+				subject: "Atenção: 80% da cota",
+				html: "<html>quota</html>",
+				text: "quota",
+				templateVersion: "v1",
+			})),
 			templateVersion: "v1",
-		})),
-		templateVersion: "v1",
-		previewProps: {},
-	};
-	return {
-		stubDefinition,
-		stubMocks: { validate, buildProps },
-		quotaStubDefinition,
-	};
-});
+			previewProps: {},
+		};
+		// Tipo com payload fornecido: não tem `buildProps` de propósito.
+		const suppliedDefinition: NotificationTypeDefinition = {
+			key: "certificate_signature_otp" as const,
+			audience: "participant" as const,
+			category: "transactional" as const,
+			scope: "event" as const,
+			defaultEnabled: true,
+			description: "stub supplied",
+			payloadMode: "supplied",
+			entityRefs: ["requestId"],
+			idempotencyKeyFormat: "supplied:{requestId}",
+			buildIdempotencyKey: vi.fn(() => "supplied-key"),
+			validate: vi.fn(async () => ({ ok: true as const })),
+			subject: vi.fn(() => "Seu código de assinatura"),
+			render: vi.fn(async (props: Record<string, unknown>) => ({
+				subject: "Seu código de assinatura",
+				html: `<html>${String(props["code"])}</html>`,
+				text: String(props["code"]),
+				templateVersion: "v1",
+			})),
+			templateVersion: "v1",
+			previewProps: {},
+		};
+		return {
+			stubDefinition,
+			stubMocks: { validate, buildProps },
+			quotaStubDefinition,
+			suppliedDefinition,
+		};
+	});
 
 vi.mock("./registry", async (importOriginal) => {
 	const original = (await importOriginal()) as unknown as Record<
@@ -102,7 +130,9 @@ vi.mock("./registry", async (importOriginal) => {
 			(type: string) =>
 				(type === "email_quota_warning"
 					? quotaStubDefinition
-					: stubDefinition) as never,
+					: type === "certificate_signature_otp"
+						? suppliedDefinition
+						: stubDefinition) as never,
 		),
 	};
 });
@@ -116,6 +146,7 @@ import {
 	enqueueNotifications,
 	RETRY_ROUND_DELAYS_MS,
 	sendNotification,
+	sendNotificationNow,
 	truncateMessage,
 } from "./service";
 import { isNotificationEnabled, getNotificationEnabledMap } from "./settings";
@@ -895,5 +926,79 @@ describe("catch-all error visibility", () => {
 		expect(truncated.length).toBeLessThanOrEqual(301);
 		expect(truncated).toMatch(/…$/);
 		expect(truncateMessage("short")).toBe("short");
+	});
+});
+
+describe("sendNotificationNow (payload fornecido)", () => {
+	function suppliedInput() {
+		return {
+			type: "certificate_signature_otp" as const,
+			idempotencyKey: `otp-${randomUUID()}`,
+			to: "signer@example.com",
+			eventId: randomUUID(),
+			entityRefs: { requestId: randomUUID() },
+			props: { code: "482913", signerName: "Ana", eventName: "SECOMP" },
+		};
+	}
+
+	it("envia com as props passadas, sem consultar buildProps", async () => {
+		const { send, deps } = setup();
+		const result = await sendNotificationNow(suppliedInput(), deps);
+
+		expect(result.notification?.status).toBe("sent");
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(send.mock.calls[0]?.[0].text).toBe("482913");
+		// O código entra no hash de props (auditoria), nunca em claro.
+		expect(result.notification?.propsHash).toBeTruthy();
+		expect(JSON.stringify(result.notification)).not.toContain("482913");
+	});
+
+	it("é idempotente: a mesma chave não reenvia", async () => {
+		const { send, deps } = setup();
+		const input = suppliedInput();
+		await sendNotificationNow(input, deps);
+		await sendNotificationNow(input, deps);
+		expect(send).toHaveBeenCalledTimes(1);
+	});
+
+	it("um retry automático não reenvia: o payload morreu com o envio", async () => {
+		// Primeiro envio falha de forma temporária, então a linha fica em
+		// `failed` elegível para a rodada agendada.
+		const { send, deps } = setup({
+			sendImpl: () => ({
+				ok: false,
+				retryable: true,
+				code: "smtp_timeout",
+				message: "timeout",
+			}),
+		});
+		const result = await sendNotificationNow(suppliedInput(), deps);
+		const id = result.notification?.id;
+		expect(result.notification?.status).toBe("failed");
+
+		// A rodada agendada chama `processNotification`, que não tem as props.
+		const reprocessed = await processNotification(id as string, deps);
+		expect(reprocessed.notification?.status).toBe("skipped");
+		expect(reprocessed.notification?.skipReason).toBe(
+			"payload_unavailable",
+		);
+		// Nenhum envio a mais: o código não pode ser reconstruído.
+		const sendsAfterFirst = send.mock.calls.length;
+		await processNotification(id as string, deps);
+		expect(send.mock.calls.length).toBe(sendsAfterFirst);
+	});
+
+	it("registra a linha para auditoria mesmo quando o envio falha", async () => {
+		const { deps } = setup({
+			sendImpl: () => ({
+				ok: false,
+				retryable: false,
+				code: "invalid_recipient",
+				message: "destinatário inválido",
+			}),
+		});
+		const result = await sendNotificationNow(suppliedInput(), deps);
+		expect(result.notification?.status).toBe("failed");
+		expect(result.notification?.lastError).toContain("invalid_recipient");
 	});
 });

@@ -61,6 +61,62 @@ function wallMinutes(time: string): number {
 export const certificateSettingsSchema = z
 	.object({
 		version: z.literal(CERTIFICATE_SETTINGS_VERSION).default(1),
+		/**
+		 * Quem emite o certificado. `organizer` é o fluxo atual: a organização
+		 * monta a prévia e emite para quem escolher. `on_demand` manda um
+		 * convite e o próprio titular emite, escolhendo entre o certificado do
+		 * evento (total oficial) e os por atividade.
+		 *
+		 * Faz parte do selo: trocar o modo depois de emitir deixaria o mesmo
+		 * evento com titulares em escopos diferentes, que é exatamente o que o
+		 * selo existe para impedir.
+		 */
+		issuance: z
+			.object({
+				mode: z.enum(["organizer", "on_demand"]).default("organizer"),
+			})
+			.default({ mode: "organizer" }),
+		/**
+		 * Assinaturas no certificado.
+		 *
+		 * `none` — o evento não coleta assinatura por link; a biblioteca continua
+		 * aceitando PNG enviado pela organização.
+		 * `collect` — o organizador pode convidar signatários, mas emitir não
+		 * espera: um convite pendente não trava o evento.
+		 * `required` — emitir exige que todo convite vivo esteja assinado; é o
+		 * portão que impede publicar um certificado sem as assinaturas que ele
+		 * promete imprimir.
+		 */
+		signaturePolicy: z
+			.object({
+				mode: z.enum(["none", "collect", "required"]).default("none"),
+			})
+			.default({ mode: "none" }),
+		/**
+		 * Página de registro de assinaturas anexada ao PDF do certificado.
+		 *
+		 * `enabled` liga a página; os outros três decidem se dado pessoal do
+		 * signatário viaja dentro do arquivo. O padrão é o mínimo — nome,
+		 * cargo, método, instantes e a cabeça da trilha —, porque o PDF é
+		 * encaminhado e guardado, e a trilha completa continua em `/validar`.
+		 *
+		 * Fica **fora** de `SEALED_SETTING_KEYS` de propósito: o selo congela
+		 * as regras que definem o que o certificado certifica, e isto muda
+		 * apenas o que a próxima renderização imprime.
+		 */
+		signatureLog: z
+			.object({
+				enabled: z.boolean().default(true),
+				showEmail: z.boolean().default(false),
+				showCpf: z.boolean().default(false),
+				showIp: z.boolean().default(false),
+			})
+			.default({
+				enabled: true,
+				showEmail: false,
+				showCpf: false,
+				showIp: false,
+			}),
 		issuer: z
 			.object({
 				institution: z.string().trim().max(240).default(""),
@@ -88,11 +144,21 @@ export const certificateSettingsSchema = z
 					.max(24 * 60)
 					.default(0),
 				periods: z.array(certificateReceptionPeriodSchema).default([]),
+				/**
+				 * A recepção só entra na carga de quem participou de ao menos
+				 * uma atividade. Sem esse piso, um check-in no credenciamento
+				 * sozinho vira certificado de horas para quem não assistiu nada.
+				 *
+				 * Selado junto com o resto da recepção: mudar isso reescreve a
+				 * carga de todo certificado emitido depois.
+				 */
+				requiresActivity: z.boolean().default(true),
 			})
 			.default({
 				mode: "fixed",
 				fixedMinutesPerDay: 0,
 				periods: [],
+				requiresActivity: true,
 			})
 			.superRefine((reception, ctx) => {
 				if (reception.mode !== "periods") return;
@@ -160,17 +226,52 @@ export const certificateSettingsSchema = z
 					.default([]),
 			})
 			.default({ nameMode: "full", allowedFormFieldKeys: [] }),
+		/**
+		 * O que o titular pode emitir no modo `on_demand` — a organização
+		 * escolhe quais documentos ficam disponíveis na página de
+		 * certificados. No modo `organizer` não muda nada: a emissão pela
+		 * prévia usa o escopo que a organização escolher.
+		 *
+		 * Fica fora do selo de propósito. Esconder um documento não cria
+		 * horas: quando o escopo volta a ficar disponível, a política de
+		 * sobreposição sobre o mesmo tipo continua valendo.
+		 */
+		holderScopes: z
+			.object({
+				event: z.boolean().default(true),
+				reception: z.boolean().default(true),
+				activity: z.boolean().default(true),
+			})
+			.default({ event: true, reception: true, activity: true })
+			.superRefine((scopes, ctx) => {
+				if (scopes.event || scopes.reception || scopes.activity) {
+					return;
+				}
+				ctx.addIssue({
+					code: "custom",
+					path: ["event"],
+					message:
+						"Deixe ao menos um documento para o titular emitir. Para emitir tudo pela organização, troque o modo de emissão.",
+				});
+			}),
 		speakerMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
 		monitorMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
+		/**
+		 * Atividades que emitem o documento por atividade do participante.
+		 *
+		 * Lista vazia = todas: o evento só materializa a lista quando a
+		 * organização desmarca alguma atividade, e atividades criadas depois
+		 * continuam valendo.
+		 */
 		perActivityParticipantActivityIds: z.array(z.uuid()).default([]),
 		/**
-		 * block (padrão) = a mesma pessoa não pode ter os dois (por tipo):
-		 * emitir o geral substitui os certificados por atividade e a emissão
-		 * por atividade fica bloqueada para quem já tem o geral. Evita que a
-		 * pessoa some as cargas de PDFs sobrepostos por conta própria.
-		 * allow = certificado geral e por atividade podem coexistir; o geral
-		 * é o total oficial e o por atividade é uma parte dele. Opt-in
-		 * explícito, para instituições que aceitam documentos sobrepostos.
+		 * block (padrão) = a mesma pessoa não pode ter o total e as partes
+		 * (por tipo): ter o total bloqueia os documentos por atividade e o de
+		 * participação no evento, e ter qualquer um deles bloqueia o total.
+		 * Evita que a pessoa some as cargas de PDFs sobrepostos por conta
+		 * própria. allow = o total e as partes podem coexistir; o total é o
+		 * documento oficial e os demais são partes dele. Opt-in explícito,
+		 * para instituições que aceitam documentos sobrepostos.
 		 */
 		overlapPolicy: z.enum(["allow", "block"]).default("block"),
 		/** Edição do nome por evento pelos participantes (antes do arquivo). */
@@ -179,6 +280,24 @@ export const certificateSettingsSchema = z
 				allowParticipantEdit: z.boolean().default(false),
 			})
 			.default({ allowParticipantEdit: false }),
+		/**
+		 * Campos do formulário que o titular pode corrigir na conferência
+		 * antes de emitir o próprio certificado. As chaves são as do
+		 * formulário do evento (`form_field.key`).
+		 *
+		 * Fora do selo: liberar uma correção não muda o que o certificado
+		 * certifica — a carga vem da presença, das atividades e da recepção.
+		 * Pergunta ainda sem resposta continua preenchível mesmo fora da
+		 * lista: um campo obrigatório criado depois da inscrição travaria a
+		 * emissão de todo mundo.
+		 */
+		confirmation: z
+			.object({
+				editableFieldKeys: z
+					.array(z.string().trim().min(1))
+					.default([]),
+			})
+			.default({ editableFieldKeys: [] }),
 		roleMap: z
 			.preprocess(
 				(value) => ({
@@ -192,11 +311,28 @@ export const certificateSettingsSchema = z
 			.object({
 				sendAvailable: z.boolean().default(true),
 				sendMinimumNotMet: z.boolean().default(true),
+				/**
+				 * Convite para o titular emitir o próprio certificado (modo
+				 * `on_demand`).
+				 */
+				sendReadyToIssue: z.boolean().default(true),
 			})
-			.default({ sendAvailable: true, sendMinimumNotMet: true }),
+			.default({
+				sendAvailable: true,
+				sendMinimumNotMet: true,
+				sendReadyToIssue: true,
+			}),
 	})
 	.default({
 		version: 1,
+		issuance: { mode: "organizer" },
+		signaturePolicy: { mode: "none" },
+		signatureLog: {
+			enabled: true,
+			showEmail: false,
+			showCpf: false,
+			showIp: false,
+		},
 		issuer: {
 			institution: "",
 			institutionArticle: "O",
@@ -208,19 +344,40 @@ export const certificateSettingsSchema = z
 			mode: "fixed",
 			fixedMinutesPerDay: 0,
 			periods: [],
+			requiresActivity: true,
 		},
 		minimumWorkload: { enabled: false, minutes: 0, notify: true },
 		publicPage: { nameMode: "full", allowedFormFieldKeys: [] },
 		speakerMode: "aggregate",
 		monitorMode: "aggregate",
 		perActivityParticipantActivityIds: [],
+		holderScopes: { event: true, reception: true, activity: true },
 		overlapPolicy: "block",
 		nameEdit: { allowParticipantEdit: false },
+		confirmation: { editableFieldKeys: [] },
 		roleMap: DEFAULT_CERTIFICATE_ROLE_MAP,
-		notifications: { sendAvailable: true, sendMinimumNotMet: true },
+		notifications: {
+			sendAvailable: true,
+			sendMinimumNotMet: true,
+			sendReadyToIssue: true,
+		},
 	});
 
 export type CertificateSettings = z.infer<typeof certificateSettingsSchema>;
+
+/**
+ * A atividade está liberada para o documento por atividade do participante.
+ *
+ * Lista vazia significa "todas" (ver o comentário do campo no schema), então
+ * esta é a única regra que decide — tela e emissão precisam concordar.
+ */
+export function allowsPerActivityParticipant(
+	settings: CertificateSettings,
+	activityId: string,
+): boolean {
+	const allowed = settings.perActivityParticipantActivityIds;
+	return allowed.length === 0 || allowed.includes(activityId);
+}
 
 export function parseCertificateSettings(input: unknown): CertificateSettings {
 	const parsed = certificateSettingsSchema.safeParse(input ?? {});
@@ -239,6 +396,26 @@ export function parseCertificateSettings(input: unknown): CertificateSettings {
 export function defaultCertificateSettings(): CertificateSettings {
 	return certificateSettingsSchema.parse({});
 }
+
+export const CERTIFICATE_ISSUANCE_MODE_LABELS = {
+	organizer: "A organização emite",
+	on_demand: "O participante emite sob demanda",
+} as const;
+
+/** Rótulos da política de assinatura do certificado. */
+export const CERTIFICATE_SIGNATURE_POLICY_LABELS = {
+	none: "Sem coleta de assinatura",
+	collect: "Coletar assinaturas, sem bloquear a emissão",
+	required: "Exigir todas as assinaturas para emitir",
+} as const;
+
+export const CERTIFICATE_SIGNATURE_POLICY_HINTS = {
+	none: "A biblioteca de assinaturas aceita imagens enviadas pelo painel.",
+	collect:
+		"Os convites são enviados, e a emissão não aguarda por eles. O certificado sai sem o bloco de assinatura até que ela seja registrada.",
+	required:
+		"A emissão fica bloqueada até que todos os convites pendentes sejam assinados. É o que impede publicar um certificado com assinaturas que ainda não existem.",
+} as const;
 
 /** Rótulos do card de configuração. */
 export const CERTIFICATE_MODALITY_LABELS = {

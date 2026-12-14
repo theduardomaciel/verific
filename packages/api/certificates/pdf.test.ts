@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { CertificateSnapshot } from "@verific/drizzle/certificate-template";
+import {
+	CERTIFICATE_RECEPTION_ACTIVITY_ID,
+	CERTIFICATE_RECEPTION_TITLE,
+	type CertificateSnapshot,
+} from "@verific/drizzle/certificate-template";
 
-import { resolveCertificatePlaceholders } from "./pdf";
+import { fitArtRect, resolveCertificatePlaceholders } from "./pdf";
 
 const snapshot: CertificateSnapshot = {
 	holderName: "Ana Paula de Souza",
@@ -74,7 +78,7 @@ describe("resolveCertificatePlaceholders", () => {
 			},
 		);
 
-		expect(text).toBe("na round-table da realizada");
+		expect(text).toBe("na mesa redonda da realizada");
 	});
 
 	it("remove marcação de negrito e espaços repetidos", () => {
@@ -141,5 +145,86 @@ describe("resolveCertificatePlaceholders", () => {
 				issuedAt: "2026-11-01T12:00:00.000Z",
 			}),
 		).toBe("3 atividades");
+	});
+
+	it("resolve um certificado de recepção sem tipo de atividade conhecido", () => {
+		const receptionSnapshot: CertificateSnapshot = {
+			...snapshot,
+			workloadMinutes: 120,
+			roleLabel: "participante",
+			activities: [
+				{
+					id: CERTIFICATE_RECEPTION_ACTIVITY_ID,
+					title: CERTIFICATE_RECEPTION_TITLE,
+					type: CERTIFICATE_RECEPTION_ACTIVITY_ID,
+					dateStart: "2026-10-26T12:00:00.000Z",
+					dateEnd: "2026-10-30T12:00:00.000Z",
+					durationMinutes: 120,
+				},
+			],
+			reception: [
+				{
+					day: "2026-10-26",
+					minutes: 60,
+					reason: "attendance",
+					periodLabel: null,
+				},
+				{
+					day: "2026-10-27",
+					minutes: 60,
+					reason: "attendance",
+					periodLabel: null,
+				},
+			],
+		};
+
+		// `"reception"` não existe nem no mapa de papéis nem no de categorias: o
+		// gênero cai no masculino e o rótulo é "evento", porque o documento
+		// cobre as horas no evento e não uma atividade.
+		expect(
+			resolveCertificatePlaceholders(
+				"{{no_na}} {{activity_type}} — {{activities}} — {{workload}}",
+				{
+					snapshot: receptionSnapshot,
+					code: "ABCDEFGHJKLM",
+					verificationUrl: "https://example.com",
+					issuedAt: "2026-11-01T12:00:00.000Z",
+				},
+			),
+		).toBe("no evento — Participação no evento — 2 horas");
+	});
+});
+
+describe("fitArtRect", () => {
+	const box = { x: 100, y: 200, width: 200, height: 100 };
+
+	it("contain usa o eixo mais apertado e centraliza", () => {
+		expect(fitArtRect(box, { width: 500, height: 500 }, "contain")).toEqual(
+			{
+				x: 150,
+				y: 200,
+				width: 100,
+				height: 100,
+			},
+		);
+	});
+
+	it("cover amplia até cobrir e deixa o excedente fora da caixa", () => {
+		expect(fitArtRect(box, { width: 500, height: 500 }, "cover")).toEqual({
+			x: 100,
+			y: 150,
+			width: 200,
+			height: 200,
+		});
+	});
+
+	it("stretch devolve a caixa como molde", () => {
+		expect(fitArtRect(box, { width: 500, height: 500 }, "stretch")).toEqual(
+			box,
+		);
+	});
+
+	it("arte sem dimensão não divide por zero", () => {
+		expect(fitArtRect(box, { width: 0, height: 0 }, "cover")).toEqual(box);
 	});
 });

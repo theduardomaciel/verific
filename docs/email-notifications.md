@@ -9,7 +9,9 @@ chave de idempotência, validação e template:
   remoção), cancelamento e remoção em atividades; mudança de horário ou
   local e cancelamento da atividade;
 - **organização:** aviso de cota diária, contribuidor adicionado ou
-  removido e evento excluído.
+  removido, evento excluído e coleta de assinatura no certificado;
+- **signatário do certificado** (pessoa de fora, sem conta): convite para
+  assinar com link pessoal, lembrete e código de confirmação.
 
 Os que reagem a mudanças de estado saem depois do commit
 (`notifications/triggers.ts`). Todos podem ser reprocessados em
@@ -95,6 +97,32 @@ caminho a partir do passo 2.
    props usados, só como auditoria), então uma falha pode ser
    re-renderizada e reprocessada depois.
 
+## Código de confirmação: o único e-mail fora da fila
+
+Os quatro tipos de assinatura entram na fila como qualquer outro, com uma
+exceção deliberada: `certificate_signature_otp`.
+
+Todo o resto do serviço reconstrói os props do banco a cada tentativa (passo
+3 do fluxo acima) — é o que permite reprocessar uma linha dias depois. O
+código de confirmação não pode funcionar assim: ele é sorteado, guardado
+apenas como HMAC e precisa chegar ao signatário em claro, uma vez. Se os
+props fossem reconstruídos, o valor teria de ser recomputável, e um código
+recomputável não é de uso único.
+
+Por isso o registry declara `payloadMode: "supplied"` para esse tipo, sem
+`buildProps`:
+
+- `requestSignatureOtp` sorteia o código e chama `sendNotificationNow`, que
+  grava a linha **já com os props** e processa na hora (o signatário está
+  olhando a tela esperando o e-mail; enfileirar só adicionaria latência).
+- Reprocessar essa linha é honestamente `skipped` com razão
+  `payload_unavailable`: os props não são persistidos, então não há como
+  reenviar o mesmo código. Quem pede de novo recebe outro código, e a chave
+  de idempotência inclui `otpExpiresAt` justamente para que a nova rodada
+  seja um e-mail novo.
+- A linha existe para auditoria: fica registrado que um código foi enviado
+  para aquele endereço, quando, e por qual provedor — sem o código.
+
 ## Teto diário e uso
 
 `EMAIL_DAILY_LIMIT` conta, na mesma função usada pelo teto e pelo widget:
@@ -130,3 +158,36 @@ pnpm --filter @verific/api email:dev
 - "Travada" (`sending` com `updatedAt` além de 10 min) é derivada no SQL,
   nunca no cliente. Respostas nunca incluem HTML ou props renderizados;
   `entityRefs` (ids e escalares) é exposto ao organizador para o diagnóstico.
+
+## Aviso de certificados: emitir agora, avisar depois
+
+O e-mail `certificate_available` ("seus certificados estão disponíveis") era
+disparado só dentro da emissão. Isso amarrava duas decisões que não são a mesma:
+emitir o documento e avisar a pessoa. Quem quisesse conferir o PDF antes de
+avisar não tinha caminho — ou avisava junto, ou reemitia depois.
+
+Agora são dois passos:
+
+- `issueCertificates` aceita `notify: false`. O certificado é emitido e o e-mail
+  fica pendente; o padrão continua avisando na hora. A escolha fica na
+  confirmação da emissão, junto do aviso de que emitir o total fecha as outras
+  opções para quem recebe.
+- `notifyIssuedCertificates` manda a rodada que faltou, calculada pelo filtro do
+  documento aberto (`countPendingCertificateNotifications` mostra o número
+  antes). A rodada mora na aba Notificações, ao lado dos convites. Sem `resend`,
+  quem já tem linha na fila fica de fora — repetir a rodada nunca duplica
+  e-mail.
+- `resend: true` reenvia para quem já recebeu. A chave de idempotência ganha o
+  sufixo `:{resendId}` (`resendId` é um ref opcional declarado no registro); sem
+  ele, o `onConflictDoNothing` engoliria o segundo envio. O conteúdo continua
+  sendo reconstruído dos certificados, então reenvio nunca sai com dado velho.
+
+O estado aparece por pessoa + lote de emissão na aba Emitidos: sem linha na fila
+é "Não avisado"; `sent` é "Avisado"; `pending`/`sending`, `failed`,
+`blocked_quota` e `skipped` aparecem com o próprio nome, porque cada um pede uma
+decisão diferente (esperar, reenviar à mão, conferir a cota). Falha retentável é
+retentada pela fila; o reenvio manual é para quem perdeu a mensagem — pelo botão
+da linha ou pelo "avisar de novo", os dois pedem confirmação.
+
+Tudo isso grava `certificate.notifications_sent` no log do evento, com quantos
+saíram, quantos ficaram sem e-mail e se foi reenvio.

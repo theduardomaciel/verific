@@ -2,6 +2,10 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { db } from "@verific/drizzle";
+import {
+	CERTIFICATE_REQUEST_REASON_LABELS,
+	type CertificateRequestReason,
+} from "@verific/drizzle/certificate-requests";
 import { and, eq, isNull } from "@verific/drizzle/orm";
 import {
 	activity,
@@ -9,14 +13,21 @@ import {
 	activityWaitlist,
 	eventCertificate,
 	participant,
+	certificateRequest,
 	participantOnActivity,
 	project,
+	signatureRequest,
 	user,
 } from "@verific/drizzle/schema";
 import { eventTimeZone } from "@verific/drizzle/time";
 
+import { eventDisplayName } from "../certificates/candidates";
 import { groupCertificateCode } from "../certificates/codes";
 import { formatWorkloadMinutes } from "../certificates/format";
+import { buildHolderCertificateOffer } from "../certificates/holder-offer";
+import { authMethodLabel } from "../signatures/labels";
+import { isLiveStatus as isSignatureRequestLive } from "../signatures/requests";
+import { buildSignatureToken } from "../signatures/tokens";
 import {
 	CERTIFICATE_AVAILABLE_VERSION,
 	certificateAvailablePreviewProps,
@@ -29,6 +40,42 @@ import {
 	certificateMinimumNotMetSubject,
 	renderCertificateMinimumNotMet,
 } from "./emails/certificate-minimum-not-met";
+import {
+	CERTIFICATE_READY_TO_ISSUE_VERSION,
+	certificateReadyToIssuePreviewProps,
+	certificateReadyToIssueSubject,
+	renderCertificateReadyToIssue,
+} from "./emails/certificate-ready-to-issue";
+import {
+	CERTIFICATE_REQUEST_RECEIVED_VERSION,
+	certificateRequestReceivedPreviewProps,
+	certificateRequestReceivedSubject,
+	renderCertificateRequestReceived,
+} from "./emails/certificate-request-received";
+import {
+	CERTIFICATE_SIGNATURE_COMPLETED_VERSION,
+	certificateSignatureCompletedPreviewProps,
+	certificateSignatureCompletedSubject,
+	renderCertificateSignatureCompleted,
+} from "./emails/certificate-signature-completed";
+import {
+	CERTIFICATE_SIGNATURE_OTP_VERSION,
+	certificateSignatureOtpPreviewProps,
+	certificateSignatureOtpSubject,
+	renderCertificateSignatureOtp,
+} from "./emails/certificate-signature-otp";
+import {
+	CERTIFICATE_SIGNATURE_REMINDER_VERSION,
+	certificateSignatureReminderPreviewProps,
+	certificateSignatureReminderSubject,
+	renderCertificateSignatureReminder,
+} from "./emails/certificate-signature-reminder";
+import {
+	CERTIFICATE_SIGNATURE_REQUESTED_VERSION,
+	certificateSignatureRequestedPreviewProps,
+	certificateSignatureRequestedSubject,
+	renderCertificateSignatureRequested,
+} from "./emails/certificate-signature-requested";
 import {
 	EVENT_REGISTRATION_CONFIRMATION_VERSION,
 	eventRegistrationConfirmationPreviewProps,
@@ -108,6 +155,7 @@ import {
 } from "./emails/project-deleted";
 import {
 	formatActivitySessionsText,
+	formatDateText,
 	formatDeadlineText,
 	formatEventDateText,
 } from "./format";
@@ -117,6 +165,8 @@ import {
 	emailUrl,
 	eventUrl,
 	profileUrl,
+	signatureRequestUrl,
+	signatureRequestsDashboardUrl,
 } from "./urls";
 
 import type { RenderedTemplate } from "./templates";
@@ -177,10 +227,23 @@ export interface NotificationTypeDefinition {
 	idempotencyKeyFormat: string;
 	buildIdempotencyKey(refs: EntityRefs): string;
 	validate(refs: EntityRefs): Promise<ValidationResult>;
-	buildProps(
+	/**
+	 * Rebuilds the template props from `entityRefs`.
+	 *
+	 * Ausente quando o e-mail carrega um **segredo efêmero** (o código de
+	 * assinatura): aí as props vêm prontas de `sendNotificationNow` e não há
+	 * como reconstruí-las depois, o que é o ponto. `payloadMode: "supplied"`
+	 * marca esses tipos.
+	 */
+	buildProps?(
 		refs: EntityRefs,
 		ctx?: BuildContext,
 	): Promise<Record<string, unknown>>;
+	/**
+	 * `derived` (padrão): `buildProps` reconstrói as props a qualquer momento.
+	 * `supplied`: as props são passadas no envio e morrem com ele.
+	 */
+	payloadMode?: "derived" | "supplied";
 	subject(props: Record<string, unknown>): string;
 	render(props: Record<string, unknown>): Promise<RenderedTemplate>;
 	/** Current template version written to the notification row. */
@@ -302,6 +365,25 @@ export function hashProps(props: Record<string, unknown>): string {
  * the WebP warning surfaces in the send path (the layout sanitizes again as
  * a safety net; when the logo is unusable, the header falls back to text).
  */
+/* ------------------------------------------------------------------ */
+/* Convite de assinatura                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Carrega o pedido de assinatura para montar props ou validar o envio.
+ *
+ * Fica aqui, e não em `signatures/requests.ts`, porque o registry só precisa
+ * da linha crua — importar o módulo de operações do organizador traria
+ * `recordEvent` e o portão de emissão para dentro do caminho de e-mail.
+ */
+async function loadSignatureRequestRow(requestId: string) {
+	const rows = await db
+		.select()
+		.from(signatureRequest)
+		.where(eq(signatureRequest.id, requestId));
+	return rows[0] ?? null;
+}
+
 function logoRef(
 	logoUrl: string | null | undefined,
 	eventId?: string,
@@ -665,6 +747,21 @@ async function waitlistStatus(
 /* ------------------------------------------------------------------ */
 /* Registry                                                            */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Chave do aviso de certificados sem o sufixo de reenvio.
+ *
+ * O reenvio manual acrescenta um id à chave para o `onConflictDoNothing` não
+ * engolir o segundo envio. Quem precisa saber se a pessoa **já foi avisada**
+ * compara pelo prefixo desta chave.
+ */
+export function certificateAvailableKeyBase(refs: {
+	projectId: string;
+	userId: string;
+	issuanceBatchId: string;
+}): string {
+	return `certificate_available:${refs.projectId}:${refs.userId}:${refs.issuanceBatchId}`;
+}
 
 export const notificationRegistry = {
 	event_registration_confirmation: {
@@ -1386,11 +1483,20 @@ export const notificationRegistry = {
 		defaultEnabled: true,
 		description:
 			"Aviso de que um ou mais certificados foram emitidos, com link para baixar no painel da conta.",
-		entityRefs: ["projectId", "userId", "issuanceBatchId"],
+		entityRefs: ["projectId", "userId", "issuanceBatchId", "resendId?"],
 		idempotencyKeyFormat:
-			"certificate_available:{projectId}:{userId}:{issuanceBatchId}",
-		buildIdempotencyKey: (refs) =>
-			`certificate_available:${requiredString(refs, "projectId")}:${requiredString(refs, "userId")}:${requiredString(refs, "issuanceBatchId")}`,
+			"certificate_available:{projectId}:{userId}:{issuanceBatchId}[:{resendId}]",
+		buildIdempotencyKey: (refs) => {
+			const base = certificateAvailableKeyBase({
+				projectId: requiredString(refs, "projectId"),
+				userId: requiredString(refs, "userId"),
+				issuanceBatchId: requiredString(refs, "issuanceBatchId"),
+			});
+			// Reenvio manual de quem já foi avisado: só a chave muda, senão o
+			// `onConflictDoNothing` engoliria o envio.
+			const resendId = optionalString(refs, "resendId");
+			return resendId ? `${base}:${resendId}` : base;
+		},
 		async validate(refs) {
 			const projectId = requiredString(refs, "projectId");
 			const userId = requiredString(refs, "userId");
@@ -1423,7 +1529,11 @@ export const notificationRegistry = {
 				),
 				with: {
 					project: {
-						columns: { name: true, largeLogoDarkUrl: true },
+						columns: {
+							name: true,
+							url: true,
+							largeLogoDarkUrl: true,
+						},
 					},
 					activity: { columns: { name: true } },
 				},
@@ -1443,7 +1553,7 @@ export const notificationRegistry = {
 				participantName: recipientRows?.name ?? "participante",
 				eventName,
 				accessUrl: emailUrl(
-					`/certificados?evento=${encodeURIComponent(projectId)}`,
+					`/certificados/${encodeURIComponent(rows[0]!.project.url)}`,
 				),
 				certificates: rows.map((row) => ({
 					label:
@@ -1467,6 +1577,207 @@ export const notificationRegistry = {
 		render: (props) => renderCertificateAvailable(props),
 		previewProps: certificateAvailablePreviewProps,
 		templateVersion: CERTIFICATE_AVAILABLE_VERSION,
+	} satisfies NotificationTypeDefinition,
+
+	certificate_ready_to_issue: {
+		key: "certificate_ready_to_issue",
+		audience: "participant",
+		category: "transactional",
+		scope: "event",
+		defaultEnabled: true,
+		description:
+			"Convite para o titular emitir o próprio certificado, com os documentos que ele pode emitir e o link da página de certificados.",
+		entityRefs: ["projectId", "userId", "invitationBatchId"],
+		idempotencyKeyFormat:
+			"certificate_ready_to_issue:{projectId}:{userId}:{invitationBatchId}",
+		// Uma rodada é uma chave: convidar de novo depois de corrigir
+		// presenças é uma rodada nova e alcança a mesma pessoa. Duas
+		// rodadas nunca duplicam uma pessoa.
+		buildIdempotencyKey: (refs) =>
+			`certificate_ready_to_issue:${requiredString(refs, "projectId")}:${requiredString(refs, "userId")}:${requiredString(refs, "invitationBatchId")}`,
+		async validate(refs) {
+			const projectId = requiredString(refs, "projectId");
+			const userId = requiredString(refs, "userId");
+			const [projectRows, userRows] = await Promise.all([
+				db
+					.select({ id: project.id })
+					.from(project)
+					.where(eq(project.id, projectId)),
+				db
+					.select({ id: user.id })
+					.from(user)
+					.where(eq(user.id, userId)),
+			]);
+			if (projectRows.length === 0 || userRows.length === 0) {
+				return { ok: false, reason: "entity_gone" };
+			}
+			// O que a pessoa pode emitir muda entre o convite e o envio (ela
+			// emitiu, a organização corrigiu uma presença). Sem nada
+			// elegível não há convite: a linha fica `skipped`.
+			try {
+				const offer = await buildHolderCertificateOffer({
+					projectId,
+					userId,
+				});
+				if (!offer.enrolled)
+					return { ok: false, reason: "entity_gone" };
+				if (!offer.options.some((option) => option.eligible)) {
+					return { ok: false, reason: "state_changed" };
+				}
+				return { ok: true };
+			} catch {
+				return { ok: false, reason: "entity_gone" };
+			}
+		},
+		async buildProps(refs) {
+			const projectId = requiredString(refs, "projectId");
+			const userId = requiredString(refs, "userId");
+			const [offer, shared] = await Promise.all([
+				buildHolderCertificateOffer({ projectId, userId }),
+				loadSharedProject(projectId),
+			]);
+			const eligible = offer.options.filter((option) => option.eligible);
+			if (!offer.enrolled || eligible.length === 0) {
+				throw new Error(
+					`[notifications] certificate_ready_to_issue sem documentos para ${userId}.`,
+				);
+			}
+			// O mesmo título pode aparecer em dois documentos (participação e
+			// monitoria da mesma atividade): no e-mail, uma linha por
+			// documento visível basta.
+			const seen = new Set<string>();
+			const options = eligible.flatMap((option) => {
+				if (seen.has(option.label)) return [];
+				seen.add(option.label);
+				return [
+					{
+						label: option.label,
+						workloadText: formatWorkloadMinutes(
+							option.workloadMinutes,
+						),
+					},
+				];
+			});
+			return {
+				participantName: offer.holderName ?? "participante",
+				eventName: shared.name,
+				accessUrl: emailUrl(
+					`/certificados/${encodeURIComponent(shared.url)}`,
+				),
+				options,
+				totalWorkloadText: formatWorkloadMinutes(offer.totalMinutes),
+				...logoRef(shared.largeLogoDarkUrl, projectId),
+			};
+		},
+		subject: (props) =>
+			certificateReadyToIssueSubject({
+				eventName: String(props["eventName"]),
+			}),
+		render: (props) => renderCertificateReadyToIssue(props),
+		previewProps: certificateReadyToIssuePreviewProps,
+		templateVersion: CERTIFICATE_READY_TO_ISSUE_VERSION,
+	} satisfies NotificationTypeDefinition,
+
+	certificate_request_received: {
+		key: "certificate_request_received",
+		audience: "organizer",
+		category: "transactional",
+		scope: "event",
+		defaultEnabled: true,
+		description:
+			"Aviso a quem administra os certificados quando um participante pede revisão da carga horária.",
+		// O pedido é da pessoa, o aviso é para a equipe: `userId` é quem
+		// recebe. Sem isso, o primeiro organizador a receber deduplicaria o
+		// e-mail dos outros.
+		entityRefs: ["projectId", "requestId", "userId"],
+		idempotencyKeyFormat:
+			"certificate_request_received:{projectId}:{requestId}:{userId}",
+		buildIdempotencyKey: (refs) =>
+			`certificate_request_received:${requiredString(refs, "projectId")}:${requiredString(refs, "requestId")}:${requiredString(refs, "userId")}`,
+		async validate(refs) {
+			const projectId = requiredString(refs, "projectId");
+			const requestId = requiredString(refs, "requestId");
+			const userId = requiredString(refs, "userId");
+			const rows = await db
+				.select({ status: certificateRequest.status })
+				.from(certificateRequest)
+				.where(
+					and(
+						eq(certificateRequest.id, requestId),
+						eq(certificateRequest.projectId, projectId),
+					),
+				);
+			const row = rows[0];
+			if (!row) return { ok: false, reason: "entity_gone" };
+			// Pedido já atendido entre a abertura e o envio: o aviso não faz
+			// mais sentido.
+			if (row.status !== "open")
+				return { ok: false, reason: "state_changed" };
+			const userRows = await db
+				.select({ id: user.id })
+				.from(user)
+				.where(eq(user.id, userId));
+			if (userRows.length === 0)
+				return { ok: false, reason: "entity_gone" };
+			return { ok: true };
+		},
+		async buildProps(refs) {
+			const projectId = requiredString(refs, "projectId");
+			const requestId = requiredString(refs, "requestId");
+			const userId = requiredString(refs, "userId");
+			const [row, recipient] = await Promise.all([
+				db.query.certificateRequest.findFirst({
+					where: and(
+						eq(certificateRequest.id, requestId),
+						eq(certificateRequest.projectId, projectId),
+					),
+					columns: { reason: true, message: true },
+					with: {
+						participant: {
+							columns: { displayName: true },
+							with: { user: { columns: { name: true } } },
+						},
+						activity: { columns: { name: true } },
+						project: {
+							columns: { name: true, largeLogoDarkUrl: true },
+						},
+					},
+				}),
+				db.query.user.findFirst({
+					where: eq(user.id, userId),
+					columns: { name: true },
+				}),
+			]);
+			if (!row) {
+				throw new Error(
+					`[notifications] certificate_request_received sem pedido ${requestId}.`,
+				);
+			}
+			return {
+				recipientName: recipient?.name ?? "organizador",
+				eventName: row.project.name,
+				participantName: row.participant
+					? eventDisplayName(row.participant)
+					: "participante",
+				reason:
+					CERTIFICATE_REQUEST_REASON_LABELS[
+						row.reason as CertificateRequestReason
+					] ?? "Revisão de carga",
+				...(row.activity?.name
+					? { activityTitle: row.activity.name }
+					: {}),
+				...(row.message ? { message: row.message } : {}),
+				accessUrl: emailUrl("/dashboard/certificates"),
+				...logoRef(row.project.largeLogoDarkUrl, projectId),
+			};
+		},
+		subject: (props) =>
+			certificateRequestReceivedSubject({
+				eventName: String(props["eventName"]),
+			}),
+		render: (props) => renderCertificateRequestReceived(props),
+		previewProps: certificateRequestReceivedPreviewProps,
+		templateVersion: CERTIFICATE_REQUEST_RECEIVED_VERSION,
 	} satisfies NotificationTypeDefinition,
 
 	certificate_minimum_not_met: {
@@ -1510,7 +1821,11 @@ export const notificationRegistry = {
 			return {
 				participantName: userRow?.name ?? "participante",
 				eventName: shared.name,
-				accessUrl: eventUrl(shared.url),
+				// A página de certificados do evento, e não o evento: é lá que
+				// a pessoa vê a carga apurada e pede revisão da presença.
+				accessUrl: emailUrl(
+					`/certificados/${encodeURIComponent(shared.url)}`,
+				),
 				...logoRef(shared.largeLogoDarkUrl, shared.id),
 			};
 		},
@@ -1521,6 +1836,229 @@ export const notificationRegistry = {
 		render: (props) => renderCertificateMinimumNotMet(props),
 		previewProps: certificateMinimumNotMetPreviewProps,
 		templateVersion: CERTIFICATE_MINIMUM_NOT_MET_VERSION,
+	} satisfies NotificationTypeDefinition,
+	certificate_signature_requested: {
+		key: "certificate_signature_requested",
+		audience: "participant",
+		category: "transactional",
+		scope: "event",
+		defaultEnabled: true,
+		description:
+			"Convite para uma pessoa assinar os certificados do evento, com link pessoal e intransferível.",
+		// `tokenVersion` entra na chave porque reenviar é um e-mail novo: o
+		// token anterior deixa de valer e a mensagem precisa sair de novo.
+		entityRefs: ["requestId", "tokenVersion"],
+		idempotencyKeyFormat:
+			"certificate_signature_requested:{requestId}:{tokenVersion}",
+		buildIdempotencyKey: (refs) =>
+			`certificate_signature_requested:${requiredString(refs, "requestId")}:${String(refs["tokenVersion"] ?? 0)}`,
+		async validate(refs) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) return { ok: false, reason: "entity_gone" };
+			if (!isSignatureRequestLive(row.status)) {
+				return { ok: false, reason: "state_changed" };
+			}
+			if (!row.tokenExpiresAt) {
+				return { ok: false, reason: "state_changed" };
+			}
+			return { ok: true };
+		},
+		async buildProps(refs, ctx) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) {
+				throw new Error(
+					`[notifications] convite de assinatura ${String(refs["requestId"])} não existe.`,
+				);
+			}
+			const shared = await loadSharedProject(row.projectId, ctx);
+			const expiresAt = row.tokenExpiresAt ?? new Date();
+			return {
+				signerName: row.signerName,
+				signerRole: row.signerRole ?? undefined,
+				eventName: shared.name,
+				expiresAtText: formatDateText(expiresAt, eventTimeZone(shared)),
+				accessUrl: signatureRequestUrl(
+					buildSignatureToken({
+						requestId: row.id,
+						version: row.tokenVersion,
+					}),
+				),
+				...logoRef(shared.largeLogoDarkUrl, shared.id),
+			};
+		},
+		subject: (props) =>
+			certificateSignatureRequestedSubject({
+				eventName: String(props["eventName"]),
+			}),
+		render: (props) => renderCertificateSignatureRequested(props),
+		previewProps: certificateSignatureRequestedPreviewProps,
+		templateVersion: CERTIFICATE_SIGNATURE_REQUESTED_VERSION,
+	} satisfies NotificationTypeDefinition,
+
+	certificate_signature_otp: {
+		key: "certificate_signature_otp",
+		audience: "participant",
+		category: "transactional",
+		scope: "event",
+		defaultEnabled: true,
+		description:
+			"Código de confirmação enviado para a caixa do signatário antes de ele assinar.",
+		// Payload fornecido: o código é sorteado, guardado só como hash e
+		// enviado em claro uma única vez. Não existe `buildProps` porque não há
+		// o que reconstruir — que é exatamente a propriedade desejada num
+		// segredo de uso único.
+		payloadMode: "supplied",
+		entityRefs: ["requestId"],
+		idempotencyKeyFormat:
+			"certificate_signature_otp:{requestId}:{otpExpiresAt}",
+		// A expiração entra na chave, mas não nos refs: cada pedido de código é
+		// um e-mail novo, e a chave distingue as rodadas.
+		buildIdempotencyKey: (refs) =>
+			`certificate_signature_otp:${requiredString(refs, "requestId")}:${String(refs["otpExpiresAt"] ?? "")}`,
+		async validate(refs) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) return { ok: false, reason: "entity_gone" };
+			if (!isSignatureRequestLive(row.status)) {
+				return { ok: false, reason: "state_changed" };
+			}
+			// Sem expiração gravada não há código pendente para entregar.
+			if (!row.otpExpiresAt)
+				return { ok: false, reason: "state_changed" };
+			if (row.otpExpiresAt.getTime() <= Date.now()) {
+				return { ok: false, reason: "state_changed" };
+			}
+			return { ok: true };
+		},
+		subject: () => certificateSignatureOtpSubject({}),
+		render: (props) => renderCertificateSignatureOtp(props),
+		previewProps: certificateSignatureOtpPreviewProps,
+		templateVersion: CERTIFICATE_SIGNATURE_OTP_VERSION,
+	} satisfies NotificationTypeDefinition,
+
+	certificate_signature_reminder: {
+		key: "certificate_signature_reminder",
+		audience: "participant",
+		category: "transactional",
+		scope: "event",
+		defaultEnabled: true,
+		description:
+			"Lembrete para quem recebeu o convite de assinatura e ainda não assinou.",
+		entityRefs: ["requestId", "tokenVersion"],
+		idempotencyKeyFormat:
+			"certificate_signature_reminder:{requestId}:{tokenVersion}",
+		buildIdempotencyKey: (refs) =>
+			`certificate_signature_reminder:${requiredString(refs, "requestId")}:${String(refs["tokenVersion"] ?? 0)}`,
+		async validate(refs) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) return { ok: false, reason: "entity_gone" };
+			if (!isSignatureRequestLive(row.status)) {
+				return { ok: false, reason: "state_changed" };
+			}
+			if (!row.tokenExpiresAt) {
+				return { ok: false, reason: "state_changed" };
+			}
+			return { ok: true };
+		},
+		async buildProps(refs, ctx) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) {
+				throw new Error(
+					`[notifications] convite de assinatura ${String(refs["requestId"])} não existe.`,
+				);
+			}
+			const shared = await loadSharedProject(row.projectId, ctx);
+			const expiresAt = row.tokenExpiresAt ?? new Date();
+			return {
+				signerName: row.signerName,
+				eventName: shared.name,
+				expiresAtText: formatDateText(expiresAt, eventTimeZone(shared)),
+				accessUrl: signatureRequestUrl(
+					buildSignatureToken({
+						requestId: row.id,
+						version: row.tokenVersion,
+					}),
+				),
+				...logoRef(shared.largeLogoDarkUrl, shared.id),
+			};
+		},
+		subject: (props) =>
+			certificateSignatureReminderSubject({
+				eventName: String(props["eventName"]),
+			}),
+		render: (props) => renderCertificateSignatureReminder(props),
+		previewProps: certificateSignatureReminderPreviewProps,
+		templateVersion: CERTIFICATE_SIGNATURE_REMINDER_VERSION,
+	} satisfies NotificationTypeDefinition,
+
+	certificate_signature_completed: {
+		key: "certificate_signature_completed",
+		audience: "organizer",
+		category: "transactional",
+		scope: "event",
+		defaultEnabled: true,
+		description:
+			"Aviso à organização de que alguém assinou os certificados do evento.",
+		entityRefs: ["requestId"],
+		idempotencyKeyFormat: "certificate_signature_completed:{requestId}",
+		buildIdempotencyKey: (refs) =>
+			`certificate_signature_completed:${requiredString(refs, "requestId")}`,
+		async validate(refs) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) return { ok: false, reason: "entity_gone" };
+			if (row.status !== "signed") {
+				return { ok: false, reason: "state_changed" };
+			}
+			return { ok: true };
+		},
+		async buildProps(refs, ctx) {
+			const row = await loadSignatureRequestRow(
+				requiredString(refs, "requestId"),
+			);
+			if (!row) {
+				throw new Error(
+					`[notifications] convite de assinatura ${String(refs["requestId"])} não existe.`,
+				);
+			}
+			const shared = await loadSharedProject(row.projectId, ctx);
+			const owner = await db
+				.select({ name: user.name })
+				.from(user)
+				.where(eq(user.id, shared.ownerId));
+			const signedAt = row.signedAt ?? new Date();
+			return {
+				recipientName: owner[0]?.name ?? "organização",
+				eventName: shared.name,
+				signerName: row.signerName,
+				signerTitle: row.signerTitle ?? undefined,
+				signedAtText: formatDeadlineText(
+					signedAt,
+					eventTimeZone(shared),
+				),
+				authMethodLabel: authMethodLabel(row.authMethod),
+				dashboardUrl: signatureRequestsDashboardUrl(),
+				...logoRef(shared.largeLogoDarkUrl, shared.id),
+			};
+		},
+		subject: (props) =>
+			certificateSignatureCompletedSubject({
+				eventName: String(props["eventName"]),
+				signerName: String(props["signerName"]),
+			}),
+		render: (props) => renderCertificateSignatureCompleted(props),
+		previewProps: certificateSignatureCompletedPreviewProps,
+		templateVersion: CERTIFICATE_SIGNATURE_COMPLETED_VERSION,
 	} satisfies NotificationTypeDefinition,
 } as const satisfies Record<NotificationType, NotificationTypeDefinition>;
 

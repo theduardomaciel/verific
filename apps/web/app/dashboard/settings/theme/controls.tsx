@@ -765,11 +765,11 @@ export function ThemeControls({
 					</div>
 					{draft.header.style === "transparent" && (
 						<p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
-							Cabeçalho transparente: ele fica no fluxo, sobre o
+							Cabeçalho transparente. Ele fica no fluxo, sobre o
 							fundo da página (não sobre a capa), então o texto
-							segue a preferência de cor do visitante — claro no
-							modo claro. O menu mobile usa o fundo da página para
-							continuar legível. Confira na prévia.
+							segue a preferência de cor do visitante e fica claro
+							no modo claro. O menu mobile usa o fundo da página
+							para continuar legível. Confira na prévia.
 						</p>
 					)}
 					<SectionReset
@@ -887,7 +887,7 @@ export function ThemeControls({
 					</div>
 					{!draft.hero.image && (
 						<p className="text-muted-foreground text-xs">
-							Sem imagem, a capa não tem fundo nem véu: o tom vem
+							Sem imagem, a capa não tem fundo nem véu. O tom vem
 							do gradiente superior (altura “capa”) e o texto
 							segue a página.
 						</p>
