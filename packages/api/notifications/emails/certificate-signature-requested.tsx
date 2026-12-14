@@ -53,23 +53,13 @@ export function CertificateSignatureRequestedEmail(
 			logoUrl={props.logoUrl}
 			logoAlt={props.logoAlt}
 		>
-			<Text style={emailStyles.badge}>Assinatura de certificados</Text>
-			<Text style={emailStyles.title}>Assine os certificados</Text>
+			<Text style={emailStyles.badge}>Assinatura</Text>
+			<Text style={emailStyles.title}>
+				Convite para assinar certificados
+			</Text>
 			<Text style={emailStyles.greeting}>Olá, {props.signerName}!</Text>
 			<Text style={emailStyles.paragraph}>
-				{`A organização de ${props.eventName} convidou você para assinar os certificados do evento${qualifiers}. Sua assinatura é o que atesta a validade dos documentos emitidos aos participantes.`}
-			</Text>
-			<Section style={emailStyles.panel}>
-				<Text style={emailStyles.metaLabel}>Atenção</Text>
-				<Text style={emailStyles.metaValue}>
-					Este link é pessoal e intransferível.
-				</Text>
-			</Section>
-			<Text style={emailStyles.paragraph}>
-				O link está vinculado a este endereço de e-mail. Para assinar,
-				você recebe um código de confirmação no mesmo endereço, então
-				encaminhar esta mensagem não permite que outra pessoa assine no
-				seu lugar.
+				{`A organização de ${props.eventName} convidou você para assinar os certificados do evento${qualifiers}. Sua assinatura atesta a validade dos documentos emitidos aos participantes.`}
 			</Text>
 			<Section style={emailStyles.panel}>
 				{props.organizerName ? (
@@ -126,13 +116,16 @@ export function CertificateSignatureRequestedEmail(
 				<Text style={emailStyles.metaValue}>{props.expiresAtText}</Text>
 			</Section>
 			<Text style={emailStyles.paragraph}>
-				Para registrar a assinatura eletrônica, guardamos a data e a
-				hora da assinatura, o endereço IP e o navegador utilizado e o
-				código de confirmação enviado ao seu e-mail.
+				O link é pessoal e intransferível: para assinar, você recebe um
+				código de confirmação neste mesmo endereço de e-mail, então
+				encaminhar esta mensagem não permite que outra pessoa assine no
+				seu lugar.
 			</Text>
 			<Text style={emailStyles.paragraph}>
-				O link expira em {props.expiresAtText}. Depois dessa data é
-				preciso pedir um novo convite à organização do evento.
+				O registro da assinatura guarda data e hora, endereço IP,
+				navegador utilizado e o código de confirmação enviado ao seu
+				e-mail. Passado o prazo, é preciso pedir um novo convite à
+				organização do evento.
 			</Text>
 			<EmailCta href={props.accessUrl} label="Assinar os certificados" />
 		</EmailLayout>

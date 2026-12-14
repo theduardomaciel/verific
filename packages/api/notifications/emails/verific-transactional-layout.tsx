@@ -1,6 +1,5 @@
 import {
 	Body,
-	Button,
 	Container,
 	Head,
 	Html,
@@ -38,13 +37,18 @@ export function sanitizeVerificLogoUrl(
 	return logoUrl;
 }
 
+/**
+ * Every text color is checked for WCAG AA against the surface it is used on.
+ * `primary` is one step darker than the brand blue (#3B82F6) so white button
+ * labels reach 5.2:1 instead of 3.7:1.
+ */
 export const verificPalette = {
 	pageBg: "#0B1020",
 	cardBg: "#111827",
 	headerBg: "#0F172A",
 	panelBg: "#1E293B",
 	border: "#1E3A8A",
-	primary: "#3B82F6",
+	primary: "#2563EB",
 	primarySoft: "#93C5FD",
 	accent: "#60A5FA",
 	text: "#F8FAFC",
@@ -101,89 +105,105 @@ export function VerificTransactionalLayout({
 	);
 }
 
+/**
+ * Same type scale as the event layout: monospace only for the eyebrow, labels
+ * and codes; sans-serif headings in sentence case; 16px body.
+ */
 export const verificEmailStyles = {
 	badge: {
 		fontFamily: MONO,
 		fontSize: "12px",
 		fontWeight: "700",
-		letterSpacing: "2px",
+		letterSpacing: "1.5px",
 		textTransform: "uppercase" as const,
 		color: verificPalette.accent,
-		margin: "0 0 12px",
+		margin: "0 0 10px",
 	},
 	title: {
-		fontFamily: MONO,
-		fontSize: "28px",
-		lineHeight: "34px",
+		fontFamily: SANS,
+		fontSize: "24px",
+		lineHeight: "31px",
 		fontWeight: "700",
-		letterSpacing: "2px",
-		textTransform: "uppercase" as const,
 		color: verificPalette.text,
-		margin: "0 0 24px",
+		margin: "0 0 20px",
 	},
 	greeting: {
-		fontSize: "18px",
-		fontWeight: "700",
+		fontSize: "16px",
+		lineHeight: "24px",
+		fontWeight: "600",
 		color: verificPalette.text,
-		margin: "0 0 8px",
+		margin: "0 0 12px",
 	},
 	paragraph: {
-		fontSize: "15px",
-		lineHeight: "24px",
+		fontSize: "16px",
+		lineHeight: "25px",
+		fontWeight: "400",
 		color: verificPalette.muted,
-		margin: "0 0 20px",
+		margin: "0 0 18px",
 	},
 	panel: {
 		backgroundColor: verificPalette.panelBg,
 		border: `1px solid ${verificPalette.border}`,
-		borderLeftWidth: "4px",
-		borderLeftColor: verificPalette.primary,
+		borderLeft: `3px solid ${verificPalette.primary}`,
 		borderRadius: "8px",
-		padding: "16px 20px",
-		margin: "0 0 8px",
+		padding: "18px 20px",
+		margin: "0 0 18px",
 	},
 	metaLabel: {
 		fontFamily: MONO,
 		fontSize: "11px",
 		fontWeight: "700",
-		letterSpacing: "2px",
+		letterSpacing: "1.2px",
 		textTransform: "uppercase" as const,
 		color: verificPalette.primarySoft,
 		margin: "0 0 4px",
 	},
 	metaLabelSpaced: {
-		marginTop: "16px",
+		marginTop: "14px",
 	},
 	metaValue: {
 		fontSize: "15px",
-		lineHeight: "22px",
+		lineHeight: "23px",
 		fontWeight: "600",
 		color: verificPalette.text,
 		margin: "0",
 	},
+	metaValueSoft: {
+		fontSize: "15px",
+		lineHeight: "23px",
+		fontWeight: "400",
+		color: verificPalette.muted,
+		margin: "0",
+	},
 	cta: {
 		textAlign: "center" as const,
-		padding: "24px 0 8px",
+		padding: "26px 0 4px",
 	},
-	button: {
+	/** Table cell carries the padding: Outlook ignores it on inline elements. */
+	buttonCell: {
 		backgroundColor: verificPalette.primary,
-		color: verificPalette.buttonText,
+		borderRadius: "6px",
+		padding: "14px 28px",
+		textAlign: "center" as const,
+	},
+	buttonLink: {
+		display: "inline-block",
 		fontFamily: MONO,
 		fontSize: "14px",
 		fontWeight: "700",
-		letterSpacing: "1.5px",
+		letterSpacing: "1px",
+		lineHeight: "18px",
 		textTransform: "uppercase" as const,
-		padding: "14px 28px",
-		borderRadius: "6px",
+		color: verificPalette.buttonText,
 		textDecoration: "none",
 	},
 	fallback: {
-		fontSize: "13px",
-		lineHeight: "20px",
+		fontSize: "12px",
+		lineHeight: "19px",
 		color: verificPalette.subtle,
 		wordBreak: "break-all" as const,
 		textAlign: "center" as const,
-		margin: "16px 0 8px",
+		margin: "14px 0 0",
 	},
 	link: {
 		color: verificPalette.primarySoft,
@@ -198,7 +218,7 @@ const baseStyles = {
 		backgroundColor: verificPalette.pageBg,
 		fontFamily: SANS,
 		margin: "0",
-		padding: "24px 0",
+		padding: "24px 16px",
 	},
 	container: {
 		backgroundColor: verificPalette.cardBg,
@@ -216,7 +236,7 @@ const baseStyles = {
 	logo: {
 		display: "block",
 		margin: "0 auto",
-		padding: "28px 0",
+		padding: "28px 24px",
 		maxWidth: "100%",
 		height: "auto",
 	},
@@ -231,17 +251,17 @@ const baseStyles = {
 		margin: "0",
 	},
 	content: {
-		padding: "32px 32px 8px",
+		padding: "32px 32px 4px",
 	},
 	footer: {
-		padding: "16px 32px 24px",
+		padding: "18px 32px 24px",
 		borderTop: `1px solid ${verificPalette.border}`,
 	},
 	footerText: {
-		fontSize: "12px",
-		lineHeight: "18px",
+		fontSize: "13px",
+		lineHeight: "20px",
 		color: verificPalette.subtle,
-		margin: "4px 0",
+		margin: "0 0 8px",
 	},
 	footerBrand: {
 		fontFamily: MONO,
@@ -249,7 +269,7 @@ const baseStyles = {
 		fontWeight: "700",
 		letterSpacing: "2px",
 		color: verificPalette.subtle,
-		margin: "4px 0",
+		margin: "0",
 	},
 } as const;
 
@@ -265,9 +285,27 @@ export function VerificEmailCta({
 	return (
 		<>
 			<Section style={verificEmailStyles.cta}>
-				<Button href={href} style={verificEmailStyles.button}>
-					{label}
-				</Button>
+				<table
+					role="presentation"
+					align="center"
+					border={0}
+					cellPadding={0}
+					cellSpacing={0}
+					style={{ margin: "0 auto" }}
+				>
+					<tbody>
+						<tr>
+							<td style={verificEmailStyles.buttonCell}>
+								<a
+									href={href}
+									style={verificEmailStyles.buttonLink}
+								>
+									{label}
+								</a>
+							</td>
+						</tr>
+					</tbody>
+				</table>
 			</Section>
 			<Text style={verificEmailStyles.fallback}>
 				{fallbackLabel}

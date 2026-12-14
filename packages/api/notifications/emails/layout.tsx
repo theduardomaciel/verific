@@ -1,6 +1,5 @@
 import {
 	Body,
-	Button,
 	Container,
 	Head,
 	Html,
@@ -45,6 +44,9 @@ export function sanitizeLogoUrl(
 /**
  * Temporary hardcoded palette (SECOMP 26 identity) until organizers get an
  * editor. Mirrors the event theme: primary #5B21B6, secondary #22BFA3.
+ *
+ * Every text color below is checked for WCAG AA against the surface it is used
+ * on: `muted` and `subtle` sit on the card, `mutedStrong` on the panel.
  */
 export const palette = {
 	pageBg: "#0B0714",
@@ -58,7 +60,8 @@ export const palette = {
 	tealInk: "#04251E",
 	text: "#F4F1FA",
 	muted: "#B6AACB",
-	subtle: "#7D7094",
+	/** 6.2:1 on the card, 5.8:1 on the panel — small print stays readable. */
+	subtle: "#9C8DB8",
 } as const;
 
 const MONO = "'Courier New', Courier, 'Lucida Console', monospace";
@@ -109,91 +112,123 @@ export function EmailLayout({
 	);
 }
 
-/** Content block styles shared by every template. */
+/**
+ * Content block styles shared by every template.
+ *
+ * Type scale: one eyebrow (monospace, brand signature), one sans-serif heading
+ * in sentence case, body at 16px. Monospace is reserved for labels and codes —
+ * full headings in monospace uppercase with wide tracking wrap badly and slow
+ * reading down on the small screens most people open these on.
+ */
 export const emailStyles = {
 	badge: {
 		fontFamily: MONO,
 		fontSize: "12px",
 		fontWeight: "700",
-		letterSpacing: "2px",
+		letterSpacing: "1.5px",
 		textTransform: "uppercase" as const,
 		color: palette.teal,
-		margin: "0 0 12px",
+		margin: "0 0 10px",
 	},
 	title: {
-		fontFamily: MONO,
-		fontSize: "30px",
-		lineHeight: "36px",
+		fontFamily: SANS,
+		fontSize: "24px",
+		lineHeight: "31px",
 		fontWeight: "700",
-		letterSpacing: "2px",
-		textTransform: "uppercase" as const,
 		color: palette.text,
-		margin: "0 0 24px",
+		margin: "0 0 20px",
 	},
 	greeting: {
-		fontSize: "18px",
-		fontWeight: "700",
+		fontSize: "16px",
+		lineHeight: "24px",
+		fontWeight: "600",
 		color: palette.text,
-		margin: "0 0 8px",
+		margin: "0 0 12px",
 	},
 	paragraph: {
-		fontSize: "15px",
-		lineHeight: "24px",
+		fontSize: "16px",
+		lineHeight: "25px",
+		fontWeight: "400",
 		color: palette.muted,
-		margin: "0 0 20px",
+		margin: "0 0 18px",
 	},
 	panel: {
 		backgroundColor: palette.panelBg,
-		borderLeft: `4px solid ${palette.primary}`,
 		border: `1px solid ${palette.border}`,
-		borderLeftWidth: "4px",
-		borderLeftColor: palette.teal,
+		borderLeft: `3px solid ${palette.teal}`,
 		borderRadius: "8px",
-		padding: "16px 20px",
-		margin: "0 0 8px",
+		padding: "18px 20px",
+		margin: "0 0 18px",
 	},
 	metaLabel: {
 		fontFamily: MONO,
 		fontSize: "11px",
 		fontWeight: "700",
-		letterSpacing: "2px",
+		letterSpacing: "1.2px",
 		textTransform: "uppercase" as const,
 		color: palette.primarySoft,
 		margin: "0 0 4px",
 	},
 	metaLabelSpaced: {
-		marginTop: "16px",
+		marginTop: "14px",
 	},
 	metaValue: {
 		fontSize: "15px",
-		lineHeight: "22px",
+		lineHeight: "23px",
 		fontWeight: "600",
 		color: palette.text,
 		margin: "0",
 	},
+	metaValueSoft: {
+		fontSize: "15px",
+		lineHeight: "23px",
+		fontWeight: "400",
+		color: palette.muted,
+		margin: "0",
+	},
+	code: {
+		fontFamily: MONO,
+		fontSize: "30px",
+		lineHeight: "38px",
+		fontWeight: "700",
+		letterSpacing: "8px",
+		textAlign: "center" as const,
+		color: palette.teal,
+		margin: "8px 0 4px",
+	},
 	cta: {
 		textAlign: "center" as const,
-		padding: "24px 0 8px",
+		padding: "26px 0 4px",
 	},
-	button: {
+	/**
+	 * Outlook (Word engine) ignores padding on inline elements, so the button
+	 * is a table cell that carries the padding and background while the anchor
+	 * only carries the label. Without this the CTA renders as bare text there.
+	 */
+	buttonCell: {
 		backgroundColor: palette.teal,
-		color: palette.tealInk,
+		borderRadius: "6px",
+		padding: "14px 28px",
+		textAlign: "center" as const,
+	},
+	buttonLink: {
+		display: "inline-block",
 		fontFamily: MONO,
 		fontSize: "14px",
 		fontWeight: "700",
-		letterSpacing: "1.5px",
+		letterSpacing: "1px",
+		lineHeight: "18px",
 		textTransform: "uppercase" as const,
-		padding: "14px 28px",
-		borderRadius: "6px",
+		color: palette.tealInk,
 		textDecoration: "none",
 	},
 	fallback: {
-		fontSize: "13px",
-		lineHeight: "20px",
+		fontSize: "12px",
+		lineHeight: "19px",
 		color: palette.subtle,
 		wordBreak: "break-all" as const,
 		textAlign: "center" as const,
-		margin: "16px 0 8px",
+		margin: "14px 0 0",
 	},
 	link: {
 		color: palette.primarySoft,
@@ -208,7 +243,7 @@ const baseStyles = {
 		backgroundColor: palette.pageBg,
 		fontFamily: SANS,
 		margin: "0",
-		padding: "24px 0",
+		padding: "24px 16px",
 	},
 	container: {
 		backgroundColor: palette.cardBg,
@@ -226,7 +261,7 @@ const baseStyles = {
 	logo: {
 		display: "block",
 		margin: "0 auto",
-		padding: "28px 0",
+		padding: "28px 24px",
 		maxWidth: "100%",
 		height: "auto",
 	},
@@ -241,17 +276,17 @@ const baseStyles = {
 		margin: "0",
 	},
 	content: {
-		padding: "32px 32px 8px",
+		padding: "32px 32px 4px",
 	},
 	footer: {
-		padding: "16px 32px 24px",
+		padding: "18px 32px 24px",
 		borderTop: `1px solid ${palette.border}`,
 	},
 	footerText: {
-		fontSize: "12px",
-		lineHeight: "18px",
+		fontSize: "13px",
+		lineHeight: "20px",
 		color: palette.subtle,
-		margin: "4px 0",
+		margin: "0 0 8px",
 	},
 	footerBrand: {
 		fontFamily: MONO,
@@ -259,7 +294,7 @@ const baseStyles = {
 		fontWeight: "700",
 		letterSpacing: "2px",
 		color: palette.subtle,
-		margin: "4px 0",
+		margin: "0",
 	},
 } as const;
 
@@ -276,9 +311,24 @@ export function EmailCta({
 	return (
 		<>
 			<Section style={emailStyles.cta}>
-				<Button href={href} style={emailStyles.button}>
-					{label}
-				</Button>
+				<table
+					role="presentation"
+					align="center"
+					border={0}
+					cellPadding={0}
+					cellSpacing={0}
+					style={{ margin: "0 auto" }}
+				>
+					<tbody>
+						<tr>
+							<td style={emailStyles.buttonCell}>
+								<a href={href} style={emailStyles.buttonLink}>
+									{label}
+								</a>
+							</td>
+						</tr>
+					</tbody>
+				</table>
 			</Section>
 			<Text style={emailStyles.fallback}>
 				{fallbackLabel}
@@ -296,7 +346,7 @@ export function EmailReason({ reason }: { reason: string }) {
 	return (
 		<Section style={emailStyles.panel}>
 			<Text style={emailStyles.metaLabel}>Motivo informado</Text>
-			<Text style={emailStyles.metaValue}>{reason}</Text>
+			<Text style={emailStyles.metaValueSoft}>{reason}</Text>
 		</Section>
 	);
 }

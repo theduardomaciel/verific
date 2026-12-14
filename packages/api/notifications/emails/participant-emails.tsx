@@ -112,7 +112,7 @@ export type ActivityEnrollmentConfirmedProps = z.infer<typeof baseSchema>;
 export const activityEnrollmentConfirmedSubject = (props: {
 	activityName: string;
 	eventName: string;
-}) => `Inscrição confirmada em ${props.activityName} – ${props.eventName}`;
+}) => `Inscrição confirmada: ${props.activityName} – ${props.eventName}`;
 
 export function ActivityEnrollmentConfirmedEmail(
 	props: ActivityEnrollmentConfirmedProps,
@@ -126,8 +126,9 @@ export function ActivityEnrollmentConfirmedEmail(
 			ctaLabel="Ver atividade"
 		>
 			<Text style={emailStyles.paragraph}>
-				Sua vaga em <strong>{props.activityName}</strong> está
-				confirmada. Guarde os detalhes abaixo.
+				Sua inscrição em <strong>{props.activityName}</strong> está
+				confirmada. Confira os detalhes abaixo e guarde este e-mail para
+				quando precisar consultar.
 			</Text>
 			<ActivityDetails
 				dateText={props.activityDateText}
@@ -177,8 +178,7 @@ export type ActivityWaitlistedProps = z.infer<
 export const activityWaitlistedSubject = (props: {
 	activityName: string;
 	eventName: string;
-}) =>
-	`Você entrou na fila de espera: ${props.activityName} – ${props.eventName}`;
+}) => `Você está na fila de espera: ${props.activityName} – ${props.eventName}`;
 
 export function ActivityWaitlistedEmail(props: ActivityWaitlistedProps) {
 	return (
@@ -195,7 +195,8 @@ export function ActivityWaitlistedEmail(props: ActivityWaitlistedProps) {
 				{props.position
 					? ` Sua posição atual é ${props.position}ª.`
 					: ""}{" "}
-				Se uma vaga abrir, avisaremos por este e-mail.
+				Se uma vaga abrir, avisaremos por e-mail e você terá um prazo
+				para confirmar.
 			</Text>
 			<ActivityDetails
 				dateText={props.activityDateText}
@@ -245,14 +246,14 @@ export type ActivityWaitlistOfferedProps = z.infer<
 export const activityWaitlistOfferedSubject = (props: {
 	activityName: string;
 	eventName: string;
-}) => `Vaga aberta: ${props.activityName} – ${props.eventName}`;
+}) => `Vaga disponível: ${props.activityName} – ${props.eventName}`;
 
 export function ActivityWaitlistOfferedEmail(
 	props: ActivityWaitlistOfferedProps,
 ) {
 	return (
 		<ActivityEmailShell
-			badge="Vaga oferecida"
+			badge="Vaga disponível"
 			title={props.activityName}
 			preview={activityWaitlistOfferedSubject(props)}
 			props={props}
@@ -262,7 +263,7 @@ export function ActivityWaitlistOfferedEmail(
 				Uma vaga abriu em <strong>{props.activityName}</strong>.
 				Confirme sua presença até{" "}
 				<strong>{props.offerExpiresAtText}</strong> para garantir o
-				lugar — se o prazo passar, a vaga vai para a próxima pessoa da
+				lugar. Se o prazo passar, a vaga vai para a próxima pessoa da
 				fila.
 			</Text>
 			<ActivityDetails
@@ -308,14 +309,14 @@ export type ActivityWaitlistOfferRevokedProps = z.infer<typeof baseSchema>;
 export const activityWaitlistOfferRevokedSubject = (props: {
 	activityName: string;
 	eventName: string;
-}) => `Vaga desfeita: ${props.activityName} – ${props.eventName}`;
+}) => `Oferta de vaga cancelada: ${props.activityName} – ${props.eventName}`;
 
 export function ActivityWaitlistOfferRevokedEmail(
 	props: ActivityWaitlistOfferRevokedProps,
 ) {
 	return (
 		<ActivityEmailShell
-			badge="Vaga desfeita"
+			badge="Oferta de vaga cancelada"
 			title={props.activityName}
 			preview={activityWaitlistOfferRevokedSubject(props)}
 			props={props}
@@ -323,9 +324,9 @@ export function ActivityWaitlistOfferRevokedEmail(
 		>
 			<Text style={emailStyles.paragraph}>
 				A organização reduziu as vagas de{" "}
-				<strong>{props.activityName}</strong>, e a vaga que estava
-				reservada para você deixou de existir. Você continua na fila de
-				espera e recebe um novo aviso se outra vaga abrir.
+				<strong>{props.activityName}</strong>, e a vaga reservada para
+				você deixou de existir. Você continua na fila de espera e recebe
+				um novo aviso se outra vaga abrir.
 			</Text>
 			<ActivityDetails
 				dateText={props.activityDateText}
@@ -369,14 +370,14 @@ export type ActivityWaitlistPromotedProps = z.infer<typeof baseSchema>;
 export const activityWaitlistPromotedSubject = (props: {
 	activityName: string;
 	eventName: string;
-}) => `Vaga conquistada: ${props.activityName} – ${props.eventName}`;
+}) => `Vaga confirmada: ${props.activityName} – ${props.eventName}`;
 
 export function ActivityWaitlistPromotedEmail(
 	props: ActivityWaitlistPromotedProps,
 ) {
 	return (
 		<ActivityEmailShell
-			badge="Vaga conquistada"
+			badge="Vaga confirmada"
 			title={props.activityName}
 			preview={activityWaitlistPromotedSubject(props)}
 			props={props}
@@ -384,8 +385,8 @@ export function ActivityWaitlistPromotedEmail(
 		>
 			<Text style={emailStyles.paragraph}>
 				Uma vaga abriu em <strong>{props.activityName}</strong> e você
-				saiu da fila de espera. Sua vaga já está confirmada — nos vemos
-				lá!
+				saiu da fila de espera. Sua inscrição está confirmada e não é
+				preciso fazer mais nada.
 			</Text>
 			<ActivityDetails
 				dateText={props.activityDateText}
@@ -429,23 +430,23 @@ export type ActivityWaitlistRemovedProps = z.infer<typeof baseSchema>;
 export const activityWaitlistRemovedSubject = (props: {
 	activityName: string;
 	eventName: string;
-}) => `Removido da fila: ${props.activityName} – ${props.eventName}`;
+}) => `Fora da fila de espera: ${props.activityName} – ${props.eventName}`;
 
 export function ActivityWaitlistRemovedEmail(
 	props: ActivityWaitlistRemovedProps,
 ) {
 	return (
 		<ActivityEmailShell
-			badge="Removido da fila"
+			badge="Fora da fila de espera"
 			title={props.activityName}
 			preview={activityWaitlistRemovedSubject(props)}
 			props={props}
 			ctaLabel="Ver atividade"
 		>
 			<Text style={emailStyles.paragraph}>
-				Você foi removido da fila de espera de{" "}
-				<strong>{props.activityName}</strong>. Se tiver dúvidas, entre
-				em contato com a organização do evento.
+				Você não está mais na fila de espera de{" "}
+				<strong>{props.activityName}</strong>. Se isso não era esperado,
+				fale com a organização do evento.
 			</Text>
 			<ActivityDetails
 				dateText={props.activityDateText}
@@ -632,9 +633,10 @@ export function ActivityUpdatedEmail(props: ActivityUpdatedProps) {
 			ctaLabel="Ver atividade"
 		>
 			<Text style={emailStyles.paragraph}>
-				Os detalhes de <strong>{props.activityName}</strong> mudaram
+				Os dados de <strong>{props.activityName}</strong> foram
+				atualizados
 				{props.changeSummary ? ` (${props.changeSummary})` : ""}. Veja
-				como ficou:
+				como ficou agora:
 			</Text>
 			<ActivityDetails
 				dateText={props.activityDateText}
@@ -702,7 +704,7 @@ export function ActivityCancelledEmail(props: ActivityCancelledProps) {
 			<ActivityDetails
 				dateText={props.activityDateText}
 				location={props.activityLocation}
-				dateLabel="Era em"
+				dateLabel="Data original"
 			/>
 		</ActivityEmailShell>
 	);
@@ -774,10 +776,11 @@ export function EventRegistrationRemovedEmail(
 			</Text>
 			<Text style={emailStyles.paragraph}>
 				Sua inscrição em <strong>{props.eventName}</strong> foi removida
-				pela organização do evento.
+				pela organização do evento. Se precisar de mais informações,
+				fale com a equipe organizadora.
 			</Text>
 			{props.reason ? <EmailReason reason={props.reason} /> : null}
-			<EmailCta href={props.accessUrl} label="Ver página do evento" />
+			<EmailCta href={props.accessUrl} label="Ver a página do evento" />
 		</EmailLayout>
 	);
 }

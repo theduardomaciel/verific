@@ -58,14 +58,14 @@ const CASES: Array<{
 	{
 		name: "activity-waitlist-promoted",
 		Preview: ActivityWaitlistPromotedPreview,
-		expectedText: ["Maria Silva", "Vaga conquistada"],
+		expectedText: ["Maria Silva", "Vaga confirmada"],
 	},
 	{
 		name: "activity-waitlist-offered",
 		Preview: ActivityWaitlistOfferedPreview,
 		expectedText: [
 			"Maria Silva",
-			"Vaga oferecida",
+			"Vaga disponível",
 			"11 de abril de 2026 às 20:00",
 		],
 	},
@@ -74,7 +74,7 @@ const CASES: Array<{
 		Preview: ActivityWaitlistOfferRevokedPreview,
 		expectedText: [
 			"Maria Silva",
-			"Vaga desfeita",
+			"Oferta de vaga cancelada",
 			"Você continua na fila de espera",
 		],
 	},
@@ -118,17 +118,17 @@ const CASES: Array<{
 	{
 		name: "project-contributor-added",
 		Preview: ProjectContributorAddedPreview,
-		expectedText: ["Maria Silva", "Novo acesso", "SECOMP 2026"],
+		expectedText: ["Maria Silva", "Você agora tem acesso", "SECOMP 2026"],
 	},
 	{
 		name: "project-contributor-removed",
 		Preview: ProjectContributorRemovedPreview,
-		expectedText: ["Maria Silva", "Acesso removido", "SECOMP 2026"],
+		expectedText: ["Maria Silva", "Seu acesso foi removido", "SECOMP 2026"],
 	},
 	{
 		name: "project-deleted",
 		Preview: ProjectDeletedPreview,
-		expectedText: ["Maria Silva", "Acesso encerrado", "SECOMP 2026"],
+		expectedText: ["Maria Silva", "O projeto foi excluído", "SECOMP 2026"],
 	},
 	{
 		name: "certificate-request-received",

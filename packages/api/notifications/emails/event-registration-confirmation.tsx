@@ -67,8 +67,9 @@ export function EventRegistrationConfirmationEmail({
 			<Text style={emailStyles.title}>{eventName}</Text>
 			<Text style={emailStyles.greeting}>Olá, {participantName}!</Text>
 			<Text style={emailStyles.paragraph}>
-				Sua inscrição em <strong>{eventName}</strong> foi confirmada.
-				Use o botão abaixo para acessar sua inscrição quando precisar.
+				Sua inscrição em <strong>{eventName}</strong> está confirmada.
+				Guarde este e-mail: o botão abaixo leva à sua inscrição sempre
+				que precisar.
 			</Text>
 			{hasDetails ? (
 				<Section style={emailStyles.panel}>
