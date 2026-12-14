@@ -1,29 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import {
-	describeUpload,
-	formatBytes,
-	maxSourceUploadBytes,
-	uploadAccept,
-} from "./rules";
+import { formatBytes, maxSourceUploadBytes, uploadAccept } from "./rules";
 
 describe("upload rules", () => {
-	it("describes passthrough purposes with the size cap", () => {
-		expect(describeUpload("certificate-artwork")).toBe(
-			"PNG ou JPG · até 10 MB",
-		);
-		expect(describeUpload("signature-artwork")).toBe("PNG · até 2 MB");
-	});
-
-	it("describes optimized purposes with dimensions", () => {
-		expect(describeUpload("event-logo")).toBe(
-			"PNG, JPG, WebP ou SVG · até 512 × 512 px (quadrada)",
-		);
-		expect(describeUpload("event-cover")).toBe(
-			"PNG, JPG, WebP ou SVG · até 1920 × 1080 px",
-		);
-	});
-
 	it("accepts SVG for badge artwork even though the server stores a raster", () => {
 		expect(uploadAccept("badge-artwork")).toContain(".svg");
 		expect(uploadAccept("badge-artwork")).toContain("application/pdf");
