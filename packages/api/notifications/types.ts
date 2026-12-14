@@ -44,7 +44,13 @@ export const NOTIFICATION_TYPE_KEYS = [
 	"project_contributor_removed",
 	"project_deleted",
 	"certificate_available",
+	"certificate_ready_to_issue",
+	"certificate_request_received",
 	"certificate_minimum_not_met",
+	"certificate_signature_requested",
+	"certificate_signature_otp",
+	"certificate_signature_reminder",
+	"certificate_signature_completed",
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPE_KEYS)[number];
@@ -72,7 +78,13 @@ export type SkipReason =
 	| "disabled_by_event"
 	| "entity_gone"
 	| "state_changed"
-	| "unsupported_type";
+	| "unsupported_type"
+	/**
+	 * O tipo é enviado com props fornecidas na hora (ver `sendNotificationNow`)
+	 * e o payload não pode ser reconstruído depois. Reprocessar do painel não
+	 * tem o que reenviar, e é isso que este motivo diz.
+	 */
+	| "payload_unavailable";
 
 export interface SendNotificationInput {
 	/** Registry type when known; arbitrary strings go through `unsupported_type`. */
@@ -108,7 +120,13 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
 	project_contributor_removed: "Removido como contribuidor",
 	project_deleted: "Projeto excluído",
 	certificate_available: "Certificados disponíveis",
+	certificate_ready_to_issue: "Convite para emissão do certificado",
+	certificate_request_received: "Pedido de revisão da carga",
 	certificate_minimum_not_met: "Carga mínima não atingida",
+	certificate_signature_requested: "Convite para assinar",
+	certificate_signature_otp: "Código de assinatura",
+	certificate_signature_reminder: "Lembrete de assinatura",
+	certificate_signature_completed: "Assinatura registrada",
 };
 
 export const NOTIFICATION_LIST_FILTERS = [

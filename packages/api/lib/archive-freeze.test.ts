@@ -40,6 +40,9 @@ const writeRouter = createTRPCRouter({
 	issueCertificates: publicProcedure
 		.input(z.object({ projectId: z.string() }))
 		.mutation(() => "ok"),
+	sendCertificateInvitations: publicProcedure
+		.input(z.object({ projectId: z.string() }))
+		.mutation(() => "ok"),
 	createSignature: publicProcedure
 		.input(z.object({ projectId: z.string() }))
 		.mutation(() => "ok"),
@@ -126,6 +129,20 @@ describe("archive freeze", () => {
 
 		await expect(
 			caller.issueCertificates({ projectId: "project-1" }),
+		).resolves.toBe("ok");
+	});
+
+	/**
+	 * O convite só existe para evento arquivado: o gate de emissão exige o
+	 * arquivamento. Se o congelamento também bloquear, a ação fica impossível
+	 * nos dois estados do evento.
+	 */
+	it("não bloqueia o convite em evento arquivado", async () => {
+		projectFindFirst.mockResolvedValue({ isArchived: true });
+		const caller = createCaller({ session: null });
+
+		await expect(
+			caller.sendCertificateInvitations({ projectId: "project-1" }),
 		).resolves.toBe("ok");
 	});
 });

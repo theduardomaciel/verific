@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
+	BookOpen,
 	Braces,
 	CopyPlus,
 	Eye,
@@ -12,6 +13,7 @@ import {
 	Hash,
 	Image as ImageIcon,
 	Lock,
+	PenLine,
 	QrCode,
 	Trash2,
 	Type,
@@ -23,6 +25,7 @@ import { alignRects, type AlignAxis } from "@verific/document-editor";
 import {
 	DEFAULT_VERIFICATION_MESSAGE,
 	parseCertificateTemplateLayout,
+	type CertificateArtFit,
 	type CertificateTemplateElement,
 	type CertificateTemplateLayout,
 } from "@verific/drizzle/certificate-template";
@@ -35,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Label } from "@/components/ui/label";
+import { LabelWithTip } from "@/components/ui/label-with-tip";
 import { NumberField } from "@/components/ui/number-field";
 import {
 	Select,
@@ -48,6 +52,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
+import { SignatureArt } from "@/components/certificates/signature-art";
 import { SignatureForm } from "@/components/certificates/signature-form";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
 import { FontFamilyPicker } from "@/components/fonts/font-family-picker";
@@ -64,11 +69,14 @@ import { useEditorSelection } from "@/components/template-editor/use-editor-sele
 import { useEditorShortcuts } from "@/components/template-editor/use-editor-shortcuts";
 import { useHistoryDraft } from "@/components/template-editor/use-history-draft";
 
+import { weightLabel } from "@/lib/fonts/weight-labels";
 import { trpc } from "@/lib/trpc/react";
 import { cn } from "@/lib/utils";
 
 import { CertificateCanvas } from "./canvas";
 import { SelectionActionsOverlay } from "./selection-actions-overlay";
+
+import type { CanvasSignaturePreview } from "./canvas-content";
 
 type Kind = "participant" | "monitor" | "speaker";
 
@@ -82,18 +90,6 @@ const KIND_LABEL: Record<Kind, string> = {
 	participant: "Participação",
 	monitor: "Monitoria",
 	speaker: "Palestra",
-};
-
-const WEIGHT_LABELS: Record<number, string> = {
-	100: "Thin",
-	200: "ExtraLight",
-	300: "Light",
-	400: "Regular",
-	500: "Medium",
-	600: "SemiBold",
-	700: "Bold",
-	800: "ExtraBold",
-	900: "Black",
 };
 
 const FONT_SIZE_SUGGESTIONS = [
@@ -286,6 +282,20 @@ function TemplateForm({
 		projectId,
 	});
 	const signatures = trpc.listSignatures.useQuery({ projectId });
+	// Nome, cargo e origem por id: a prévia do bloco `signature` no canvas
+	// precisa disso para desenhar a legenda que o PDF imprimiria.
+	const signaturePreviews = useMemo(() => {
+		const map = new Map<string, CanvasSignaturePreview>();
+		for (const row of signatures.data ?? []) {
+			map.set(row.id, {
+				name: row.name,
+				title: row.title,
+				remote: row.origin === "remote",
+				imageUrl: row.previewUrl,
+			});
+		}
+		return map;
+	}, [signatures.data]);
 
 	const saveMutation = trpc.saveCertificateTemplate.useMutation();
 
@@ -495,6 +505,14 @@ function TemplateForm({
 			showCode: type === "verification" ? true : undefined,
 			qrSizeMm: type === "verification" ? 15 : undefined,
 			qrCorner: "bottom-right",
+			// Só o bloco `signature` imprime a linha de autenticação; nos outros
+			// tipos os campos existem porque o elemento é um objeto só.
+			showSignerName: false,
+			showSignerTitle: false,
+			showSignerTimestamp: false,
+			showSignerEvidence: false,
+			tone: "normal",
+			fit: "contain",
 		};
 		if (type === "verification") {
 			base.x = 0.7;
@@ -522,17 +540,21 @@ function TemplateForm({
 	const addSignatureElement = (signature: {
 		id: string;
 		imageUrl: string;
+		previewUrl: string;
 		name: string;
 	}) => {
 		const id = crypto.randomUUID();
 		markDirty((draft) => {
 			draft.elements.push({
 				id,
-				type: "image",
+				// `signature` e não `image`: só este tipo imprime quem assinou,
+				// quando e como se autenticou. Um PNG da organização continua
+				// sendo `image` e não ganha a linha "assinado eletronicamente".
+				type: "signature",
 				enabled: true,
 				locked: false,
 				x: 0.1,
-				y: 0.75,
+				y: 0.72,
 				w: 0.25,
 				h: 0.12,
 				align: "left",
@@ -541,15 +563,25 @@ function TemplateForm({
 				fontSizePt: 12,
 				minFontSizePt: 8,
 				weight: 400,
-				color: "#111111",
+				color: preferredTextColor,
 				maxLines: 1,
 				lineHeight: 1.3,
 				overflow: "ellipsis",
 				boxMode: "fit",
 				content: "",
-				imageUrl: signature.imageUrl,
+				// O bloco guarda o vínculo, não o endereço: a URL da assinatura
+				// coletada por link é assinada e expira, e um modelo salvo com
+				// ela nasceria apontando para um link morto. Quem resolve a
+				// arte é o renderer do PDF, por `signatureId`.
+				imageUrl: "",
 				signatureId: signature.id,
 				qrCorner: "bottom-right",
+				showSignerName: false,
+				showSignerTitle: false,
+				showSignerTimestamp: false,
+				tone: "normal",
+				fit: "contain",
+				showSignerEvidence: false,
 			});
 		});
 		selection.set([id]);
@@ -818,6 +850,7 @@ function TemplateForm({
 					<CertificateGuideDialog
 						trigger={
 							<Button variant="ghost" size="sm">
+								<BookOpen />
 								Como funciona
 							</Button>
 						}
@@ -951,10 +984,9 @@ function TemplateForm({
 							</div>
 
 							<div className="flex flex-col gap-2">
-								<Label className="flex items-center gap-1">
+								<LabelWithTip tip="Ideal 3508 × 2480 px (300 dpi, A4 paisagem)">
 									Arte de fundo
-									<InfoTip text="Ideal 3508 × 2480 px (300 dpi, A4 paisagem)" />
-								</Label>
+								</LabelWithTip>
 								<ArtworkUpload
 									projectId={projectId}
 									purpose="certificate-artwork"
@@ -1085,6 +1117,7 @@ function TemplateForm({
 							>
 								<CertificateCanvas
 									layout={layout}
+									signaturePreviews={signaturePreviews}
 									selectedIds={selectedIds}
 									onSelect={selection.select}
 									onSelectMany={selection.set}
@@ -1209,11 +1242,10 @@ function TemplateForm({
 										key={signature.id}
 										className="flex items-center gap-2 rounded-md border p-2"
 									>
-										{/* oxlint-disable-next-line next/no-img-element -- assinatura hospedada fora do next/image */}
-										<img
-											src={signature.imageUrl}
+										<SignatureArt
+											src={signature.previewUrl}
 											alt={signature.name}
-											className="h-10 w-24 bg-white object-contain"
+											className="h-10 w-24"
 										/>
 										<div className="min-w-0 flex-1">
 											<p className="truncate text-sm font-medium">
@@ -1441,8 +1473,9 @@ function elementDisplayName(
 	}
 	if (item.type === "verification") return "Verificação (legado)";
 	if (item.type === "verification_code") return "Código de verificação";
+	if (item.type === "signature") return "Assinatura";
 	if (item.type === "image")
-		return item.signatureId ? "Assinatura" : "Imagem";
+		return item.signatureId ? "Assinatura (imagem)" : "Imagem";
 	if (item.type === "qr") return "QR";
 	const text = item.content.replace(/\*\*/g, "").trim();
 	return text.length > 0
@@ -1454,6 +1487,7 @@ function elementIcon(item: CertificateTemplateElement) {
 	if (item.type === "dynamic_field") return Braces;
 	if (item.type === "verification" || item.type === "qr") return QrCode;
 	if (item.type === "verification_code") return Hash;
+	if (item.type === "signature") return PenLine;
 	if (item.type === "image") return ImageIcon;
 	return Type;
 }
@@ -1543,6 +1577,8 @@ function ElementPanel({
 					lista para liberar a edição.
 				</p>
 			) : null}
+			{/* `display: contents` em `fieldset` não é confiável para propagar
+			    o disabled; os controles do Radix recebem a prop explícita. */}
 			<fieldset className="contents" disabled={element.locked}>
 				<div className="text-muted-foreground text-xs font-medium tracking-wide uppercase sm:col-span-2">
 					Conteúdo
@@ -1561,6 +1597,9 @@ function ElementPanel({
 							placeholders={allFields}
 							previewMode="none"
 							readOnly={element.locked}
+							weights={fontEntry?.weights}
+							baseWeight={element.weight}
+							family={element.family}
 							placeholder="Digite o texto do certificado e insira campos quando precisar…"
 						/>
 						<span>
@@ -1573,6 +1612,7 @@ function ElementPanel({
 					<div className="flex flex-col gap-2 text-sm">
 						<Label>Campo</Label>
 						<Select
+							disabled={element.locked}
 							value={element.field ?? "participant_name"}
 							onValueChange={(value) =>
 								onChange({ field: value })
@@ -1605,7 +1645,7 @@ function ElementPanel({
 					</div>
 				) : null}
 				{element.type === "image" ? (
-					<label className="flex flex-col gap-2 text-sm sm:col-span-2">
+					<label className="flex flex-col gap-2 text-sm">
 						URL da imagem
 						<input
 							className="border-input bg-background h-9 rounded-md border px-3"
@@ -1616,6 +1656,136 @@ function ElementPanel({
 						/>
 					</label>
 				) : null}
+				{element.type === "image" || element.type === "signature" ? (
+					<div className="flex flex-col gap-2 text-sm">
+						<LabelWithTip tip="Caber inteira mantém a proporção e pode deixar espaço na caixa. Preencher amplia até cobrir a caixa e corta o excedente. Esticar deforma a arte para acompanhar a caixa.">
+							Ajuste da arte
+						</LabelWithTip>
+						<Select
+							disabled={element.locked}
+							value={element.fit ?? "contain"}
+							onValueChange={(value) =>
+								onChange({ fit: value as CertificateArtFit })
+							}
+						>
+							<SelectTrigger>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="contain">
+									Caber inteira
+								</SelectItem>
+								<SelectItem value="cover">
+									Preencher a caixa
+								</SelectItem>
+								<SelectItem value="stretch">
+									Esticar até as bordas
+								</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
+				) : null}
+				{element.type === "image" || element.type === "signature" ? (
+					<div className="flex flex-col gap-2 text-sm">
+						<LabelWithTip
+							tip={
+								element.type === "signature"
+									? "Em arte escura, use “Inverter” para o traço ficar claro. A imagem da biblioteca não é alterada e serve em qualquer modelo."
+									: "Use “Inverter” para logos brancos sobre arte escura, ou imagens pretas sobre arte clara."
+							}
+						>
+							Contraste sobre a arte
+						</LabelWithTip>
+						<Select
+							disabled={element.locked}
+							value={element.tone ?? "normal"}
+							onValueChange={(value) =>
+								onChange({ tone: value as "normal" | "invert" })
+							}
+						>
+							<SelectTrigger>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="normal">
+									Como está (traço escuro)
+								</SelectItem>
+								<SelectItem value="invert">
+									Inverter (traço claro)
+								</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
+				) : null}
+				{element.type === "signature" ? (
+					<div className="flex flex-col gap-2 text-sm sm:col-span-2">
+						<LabelWithTip tip="Texto impresso sob a arte da assinatura. A legenda ocupa 42% da altura do bloco; sem ela, a imagem usa o espaço inteiro.">
+							Legenda abaixo da assinatura
+						</LabelWithTip>
+						<div className="grid gap-1.5 sm:grid-cols-2">
+							<label className="flex items-center gap-2">
+								<input
+									type="checkbox"
+									checked={element.showSignerName !== false}
+									disabled={element.locked}
+									onChange={(event) =>
+										onChange({
+											showSignerName:
+												event.target.checked,
+										})
+									}
+								/>
+								Nome
+							</label>
+							<label className="flex items-center gap-2">
+								<input
+									type="checkbox"
+									checked={element.showSignerTitle !== false}
+									disabled={element.locked}
+									onChange={(event) =>
+										onChange({
+											showSignerTitle:
+												event.target.checked,
+										})
+									}
+								/>
+								Cargo
+							</label>
+							<label className="flex items-center gap-2">
+								<input
+									type="checkbox"
+									checked={
+										element.showSignerTimestamp !== false
+									}
+									disabled={element.locked}
+									onChange={(event) =>
+										onChange({
+											showSignerTimestamp:
+												event.target.checked,
+										})
+									}
+								/>
+								Data e hora
+							</label>
+							<label className="flex items-center gap-2">
+								<input
+									type="checkbox"
+									checked={
+										element.showSignerEvidence !== false
+									}
+									disabled={element.locked}
+									onChange={(event) =>
+										onChange({
+											showSignerEvidence:
+												event.target.checked,
+										})
+									}
+								/>
+								Linha de autenticação
+							</label>
+						</div>
+					</div>
+				) : null}
 				{element.type === "verification_code" ? (
 					<p className="text-muted-foreground text-sm sm:col-span-2">
 						Renderiza o código de verificação do certificado
@@ -1625,7 +1795,7 @@ function ElementPanel({
 				{element.type === "verification" ? (
 					<>
 						<p className="text-muted-foreground text-sm sm:col-span-2">
-							Bloco legado: prefira QR + código + um texto com os
+							Bloco legado. Prefira QR, código e um texto com os
 							campos de verificação. Ele continua funcionando nos
 							modelos antigos.
 						</p>
@@ -1643,12 +1813,15 @@ function ElementPanel({
 								placeholders={allFields}
 								previewMode="none"
 								readOnly={element.locked}
+								weights={fontEntry?.weights}
+								baseWeight={element.weight}
+								family={element.family}
 								minHeightClassName="min-h-20"
 								placeholder="Explique como verificar o certificado…"
 							/>
 							{!(element.message ?? "").trim() ? (
 								<p className="text-destructive text-xs">
-									Mensagem vazia: enquanto estiver assim, o
+									Mensagem vazia. Enquanto estiver assim, o
 									layout usa a mensagem padrão de verificação.
 								</p>
 							) : null}
@@ -1695,6 +1868,7 @@ function ElementPanel({
 						<div className="flex flex-col gap-2 text-sm">
 							<Label>Canto do QR</Label>
 							<Select
+								disabled={element.locked}
 								value={element.qrCorner}
 								onValueChange={(value) =>
 									onChange({
@@ -1759,6 +1933,7 @@ function ElementPanel({
 						<div className="flex flex-col gap-2 text-sm">
 							<Label>Peso</Label>
 							<Select
+								disabled={element.locked}
 								value={String(element.weight)}
 								onValueChange={(value) =>
 									onChange({ weight: Number(value) })
@@ -1773,9 +1948,7 @@ function ElementPanel({
 											key={weight}
 											value={String(weight)}
 										>
-											{WEIGHT_LABELS[weight]
-												? `${weight} · ${WEIGHT_LABELS[weight]}`
-												: String(weight)}
+											{weightLabel(weight)}
 										</SelectItem>
 									))}
 								</SelectContent>
@@ -1847,12 +2020,11 @@ function ElementPanel({
 							/>
 						</label>
 						<div className="flex flex-col gap-2 text-sm">
-							<Label className="flex items-center gap-1">
+							<LabelWithTip
+								tip={`Escolha uma cor com contraste suficiente sobre a arte.${element.type === "verification" ? " O QR permanece preto por legibilidade; a cor vale para a mensagem e o código." : ""}`}
+							>
 								Cor do texto
-								<InfoTip
-									text={`Escolha uma cor com contraste suficiente sobre a arte.${element.type === "verification" ? " O QR permanece preto por legibilidade; a cor vale para a mensagem e o código." : ""}`}
-								/>
-							</Label>
+							</LabelWithTip>
 							<div className="flex flex-wrap items-center gap-2">
 								<ColorPicker
 									key={`${element.id}-${element.color}`}
@@ -1881,17 +2053,17 @@ function ElementPanel({
 							Caixa de texto
 						</div>
 						<div className="flex flex-col gap-2 text-sm sm:col-span-2">
-							<Label className="flex items-center gap-1">
+							<LabelWithTip
+								tip={
+									element.boxMode === "scale"
+										? "Redimensione pelas alças verticais ou cantos para aumentar/diminuir a fonte. “Quando o texto não cabe” define se a fonte reduz ou se entram reticências."
+										: "O texto quebra e se ajusta à caixa. “Quando o texto não cabe” define se a fonte reduz ou se entram reticências."
+								}
+							>
 								Modo da caixa
-								<InfoTip
-									text={
-										element.boxMode === "scale"
-											? "Redimensione pelas alças verticais ou cantos para aumentar/diminuir a fonte. “Quando o texto não cabe” define se a fonte reduz ou se entram reticências."
-											: "O texto quebra e se ajusta à caixa. “Quando o texto não cabe” define se a fonte reduz ou se entram reticências."
-									}
-								/>
-							</Label>
+							</LabelWithTip>
 							<Select
+								disabled={element.locked}
 								value={element.boxMode}
 								onValueChange={(value) => {
 									const boxMode = value as "fit" | "scale";
@@ -1924,6 +2096,7 @@ function ElementPanel({
 						<div className="flex flex-col gap-2 text-sm">
 							<Label>Alinhamento</Label>
 							<Select
+								disabled={element.locked}
 								value={element.align}
 								onValueChange={(value) =>
 									onChange({
@@ -1953,6 +2126,7 @@ function ElementPanel({
 						<div className="flex flex-col gap-2 text-sm">
 							<Label>Âncora vertical</Label>
 							<Select
+								disabled={element.locked}
 								value={element.anchor}
 								onValueChange={(value) =>
 									onChange({
@@ -1972,10 +2146,9 @@ function ElementPanel({
 						{element.boxMode === "fit" &&
 						element.type !== "dynamic_field" ? (
 							<div className="flex flex-col gap-2 text-sm">
-								<Label className="flex items-center gap-1">
+								<LabelWithTip tip="Quando desligado, a altura da caixa decide quantas linhas cabem.">
 									Máx. linhas
-									<InfoTip text="Quando desligado, a altura da caixa decide quantas linhas cabem." />
-								</Label>
+								</LabelWithTip>
 								<label className="flex items-center gap-2 text-sm">
 									<input
 										type="checkbox"
@@ -2008,6 +2181,7 @@ function ElementPanel({
 						<div className="flex flex-col gap-2 text-sm">
 							<Label>Quando o texto não cabe</Label>
 							<Select
+								disabled={element.locked}
 								value={element.overflow}
 								onValueChange={(value) =>
 									onChange({

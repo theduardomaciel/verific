@@ -71,6 +71,7 @@ import {
 	pushRecentFont,
 	readRecentFonts,
 	SAMPLE_PRESETS,
+	stepFontScale,
 	type FontHoverHint,
 } from "./font-picker-utils";
 
@@ -378,9 +379,7 @@ export function FontPicker({
 
 	function setScale(next: number) {
 		if (!hasMetrics) return;
-		const clamped = Math.min(limits.max, Math.max(limits.min, next));
-		const stepped = Math.round(clamped / limits.step) * limits.step;
-		onChange({ ...value, scale: Math.round(stepped * 100) / 100 });
+		onChange({ ...value, scale: stepFontScale(next, limits) });
 	}
 
 	const virtualRows = virtualize ? rowVirtualizer.getVirtualItems() : [];
@@ -648,7 +647,7 @@ export function FontPicker({
 					{!hasLatinExt(previewEntry) && (
 						<p className="mt-1 flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
 							<AlertTriangle className="h-3 w-3" aria-hidden />
-							Sem cobertura latin-ext: acentos do português podem
+							Sem cobertura latin-ext. Acentos do português podem
 							cair na fonte de reserva.
 						</p>
 					)}

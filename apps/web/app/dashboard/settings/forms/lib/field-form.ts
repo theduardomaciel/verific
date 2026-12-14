@@ -190,7 +190,7 @@ export function buildRowHint(args: {
 	const row = rows.find((r) => r.fields.some((f) => f.id === selfId));
 	if (!row) return null;
 	if (row.orphan || row.fields.length < 2) {
-		return "Atenção: ficará sozinha e ocupará a linha inteira — ative “Meia largura” no campo vizinho para dividir a linha.";
+		return "Ficará sozinha e ocupará a linha inteira; ative “Meia largura” no campo vizinho para dividir a linha.";
 	}
 	const partner = row.fields.find((f) => f.id !== selfId);
 	const partnerLabel = siblings.find((s) => s.id === partner?.id)?.label;

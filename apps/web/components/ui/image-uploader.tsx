@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { FileUpload } from "@/components/ui/file-upload";
 
@@ -15,6 +15,7 @@ import {
 	uploadAccept,
 } from "@/lib/uploads/rules";
 import { usePresignedUpload } from "@/lib/uploads/use-presigned-upload";
+import { cn } from "@/lib/utils";
 
 interface ImageUploaderProps {
 	value?: string;
@@ -24,6 +25,8 @@ interface ImageUploaderProps {
 	label: string;
 	hint?: string;
 	aspect?: string;
+	/** Respiro entre a imagem e a borda da prévia (classe de padding). */
+	padding?: string;
 	/** Como a imagem é exibida no produto (`cover` recorta, `contain` encaixa). */
 	fit?: "cover" | "contain";
 	/** Formato da prévia — `circle` espelha os avatares do produto. */
@@ -52,6 +55,7 @@ export function ImageUploader({
 	label,
 	hint,
 	aspect = "aspect-video",
+	padding = "",
 	fit = "cover",
 	shape = "rect",
 }: ImageUploaderProps) {
@@ -64,6 +68,7 @@ export function ImageUploader({
 	const [validationError, setValidationError] = useState<string | null>(null);
 	const [uploadError, setUploadError] = useState<string | null>(null);
 	const upload = usePresignedUpload();
+	const labelId = useId();
 
 	const busy = processing || upload.busy;
 	const error = validationError ?? uploadError;
@@ -139,11 +144,13 @@ export function ImageUploader({
 						src={value}
 						alt={label}
 						fill
-						className={
+						draggable={false}
+						className={cn(
 							fit === "contain"
 								? "object-contain"
-								: "object-cover"
-						}
+								: "object-cover",
+							padding,
+						)}
 						sizes="(max-width: 768px) 100vw, 320px"
 					/>
 				),
@@ -151,29 +158,37 @@ export function ImageUploader({
 		: null;
 
 	return (
-		<FileUpload
-			value={current}
-			accept={uploadAccept(purpose)}
-			description={describeUpload(purpose)}
-			note={hint}
-			emptyTitle={
-				shape === "circle"
-					? "Enviar foto"
-					: "Arraste e solte ou escolha uma imagem"
-			}
-			busy={busy}
-			busyLabel={processing ? "Otimizando…" : "Enviando…"}
-			progress={upload.progress}
-			error={error}
-			variant="large"
-			shape={shape}
-			aspectClassName={aspect}
-			replaceLabel="Trocar imagem"
-			removeLabel="Remover"
-			onFiles={(files) => void handleFiles(files)}
-			onRemove={value ? handleRemove : undefined}
-			onCancel={upload.busy ? upload.cancel : undefined}
-			onError={(message) => setValidationError(message || null)}
-		/>
+		// O rótulo é o único texto que diz qual imagem é esta: sem ele dois
+		// seletores vazios do mesmo formato ficam idênticos.
+		<div className="flex flex-col gap-2">
+			<p id={labelId} className="text-sm font-medium">
+				{label}
+			</p>
+			<FileUpload
+				value={current}
+				accept={uploadAccept(purpose)}
+				description={describeUpload(purpose)}
+				note={hint}
+				ariaLabelledBy={labelId}
+				emptyTitle={
+					shape === "circle"
+						? "Enviar foto"
+						: "Arraste e solte ou escolha uma imagem"
+				}
+				busy={busy}
+				busyLabel={processing ? "Otimizando…" : "Enviando…"}
+				progress={upload.progress}
+				error={error}
+				variant="large"
+				shape={shape}
+				aspectClassName={aspect}
+				replaceLabel="Trocar imagem"
+				removeLabel="Remover"
+				onFiles={(files) => void handleFiles(files)}
+				onRemove={value ? handleRemove : undefined}
+				onCancel={upload.busy ? upload.cancel : undefined}
+				onError={(message) => setValidationError(message || null)}
+			/>
+		</div>
 	);
 }

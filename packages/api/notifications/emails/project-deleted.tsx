@@ -42,7 +42,7 @@ export function ProjectDeletedEmail(props: ProjectDeletedProps) {
 			footerText="Você recebeu este e-mail porque era contribuidor de um projeto na verifIC."
 		>
 			<Text style={verificEmailStyles.badge}>Projeto excluído</Text>
-			<Text style={verificEmailStyles.title}>Acesso encerrado</Text>
+			<Text style={verificEmailStyles.title}>O projeto foi excluído</Text>
 			<Text style={verificEmailStyles.greeting}>
 				Olá, {props.recipientName}!
 			</Text>
@@ -58,7 +58,7 @@ export function ProjectDeletedEmail(props: ProjectDeletedProps) {
 					<Text style={verificEmailStyles.metaLabel}>
 						Motivo informado
 					</Text>
-					<Text style={verificEmailStyles.metaValue}>
+					<Text style={verificEmailStyles.metaValueSoft}>
 						{props.reason}
 					</Text>
 				</Section>

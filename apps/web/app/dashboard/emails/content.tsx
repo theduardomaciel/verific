@@ -330,7 +330,7 @@ export function EmailsContent() {
 					break;
 				case "skipped":
 					toast.info(
-						"E-mail ignorado: veja o motivo na linha referente a este e-mail.",
+						"E-mail ignorado. Veja o motivo na linha referente a este e-mail.",
 					);
 					break;
 				case "blocked_quota":
@@ -340,7 +340,7 @@ export function EmailsContent() {
 					break;
 				default:
 					toast.error(
-						"Reprocessamento falhou: veja o erro na linha.",
+						"Reprocessamento falhou. Veja o erro na linha.",
 					);
 			}
 		} catch {
@@ -861,7 +861,7 @@ export function EmailsContent() {
 														aria-label={
 															canReprocess(item)
 																? `Selecionar ${item.recipientEmail}`
-																: `Não selecionável: ${reprocessDisabledReason(item)}`
+																: `Não selecionável. ${reprocessDisabledReason(item)}`
 														}
 													/>
 												</TableCell>

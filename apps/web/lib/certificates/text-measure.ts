@@ -7,7 +7,11 @@ import { PDF } from "@libpdf/core";
 import {
 	CERTIFICATE_FALLBACK_ASCENT,
 	CERTIFICATE_FALLBACK_DESCENT,
+	collectTextWeights,
+	resolveRunWeight,
 } from "@verific/api/certificates/text-layout";
+import { resolveFontWeight } from "@verific/document-editor";
+import { getFont as getCatalogFont } from "@verific/fonts/catalog";
 
 import { getBadgeFontLoader } from "@/lib/badges/client";
 
@@ -29,6 +33,19 @@ export type CertificateMeasure = {
 	 */
 	metrics(family: string, weight: number): FontVerticalMetrics;
 };
+
+/**
+ * Peso que a família realmente embarca, pela regra do CSS Fonts 4 — a mesma
+ * escolha que o PDF faz do outro lado. Pedir 500 a uma família que só tem 400
+ * e 700 baixaria um arquivo inexistente; aqui a prévia passaria a mentir.
+ */
+export function resolveCatalogWeight(
+	family: string,
+	requested: number,
+): number {
+	const entry = getCatalogFont(family);
+	return resolveFontWeight(requested, entry?.weights ?? [400, 700]);
+}
 
 export interface FontVerticalMetrics {
 	ascent: number;
@@ -185,9 +202,7 @@ function ensureFont(family: string, weight: number): Promise<void> {
 	if (current) return current;
 	const job = (async () => {
 		const bytes = await getBadgeFontLoader().getFontBytes(family, weight);
-		const font = (await scratch.embedFont(
-			bytes,
-		)) as unknown as EmbeddedMeasureFont;
+		const font = scratch.embedFont(bytes) as unknown as EmbeddedMeasureFont;
 		embedded.set(key, font);
 		await registerFace(family, weight, bytes);
 	})().finally(() => pending.delete(key));
@@ -274,7 +289,7 @@ export async function loadCertificateMeasure(
 		throw new Error("Nenhuma fonte pôde ser carregada para a prévia.");
 	}
 	const fontFor = (family: string, weight: number) =>
-		embedded.get(keyOf(family, weight)) ??
+		embedded.get(keyOf(family, resolveCatalogWeight(family, weight))) ??
 		embedded.get(keyOf(family, 400)) ??
 		embedded.get(keyOf("Poppins", 400));
 	return withMetrics(
@@ -291,19 +306,28 @@ export async function loadCertificateMeasure(
 	);
 }
 
-/** Pesos necessários para um conjunto de elementos de texto. */
+/**
+ * Pesos necessários para um conjunto de elementos de texto.
+ *
+ * Lista as faces que o texto usa (inclusive as dos trechos com `{600}`) e
+ * SEMPRE o degrau de ênfase do bloco: o editor aplica negrito antes de o texto
+ * salvo conter `**`, e sem essa face registrada o trecho muda no seletor e não
+ * muda no desenho — o navegador cai na face mais próxima.
+ */
 export function fontRequirementsForWeights(
-	entries: readonly { family: string; weight: number }[],
+	entries: readonly { family: string; weight: number; text?: string }[],
 ): FontRequirement[] {
 	const set = new Map<string, FontRequirement>();
 	for (const entry of entries) {
 		const family = entry.family?.trim() || "Poppins";
 		const weights = new Set([
+			...(entry.text ? collectTextWeights(entry.text, entry.weight) : []),
 			entry.weight,
-			Math.max(700, Math.min(900, entry.weight + 300)),
+			resolveRunWeight({ bold: true }, entry.weight),
 		]);
 		for (const weight of weights) {
-			set.set(keyOf(family, weight), { family, weight });
+			const face = resolveCatalogWeight(family, weight);
+			set.set(keyOf(family, face), { family, weight: face });
 		}
 	}
 	return [...set.values()];

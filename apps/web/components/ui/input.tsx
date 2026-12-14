@@ -1,5 +1,7 @@
 import type * as React from "react";
 
+import { cpfDigits, formatCpf } from "@verific/api/cpf";
+
 import { cn } from "@/lib/utils";
 import {
 	formatPhone,
@@ -73,4 +75,30 @@ function PhoneInput({ onChange, value, ...props }: PhoneInputProps) {
 	);
 }
 
-export { Input, PhoneInput, InputWithSuffix };
+interface CpfInputProps extends Omit<
+	React.ComponentProps<"input">,
+	"value" | "onChange"
+> {
+	/** Forma canônica guardada: 11 dígitos; a exibição é mascarada. */
+	value?: string;
+	onChange?: (value: string) => void;
+}
+
+function CpfInput({ onChange, value, ...props }: CpfInputProps) {
+	const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+		onChange?.(cpfDigits(e.target.value));
+	};
+
+	return (
+		<Input
+			{...props}
+			value={formatCpf(typeof value === "string" ? value : "")}
+			onChange={handleChange}
+			maxLength={14} // 000.000.000-00
+			inputMode="numeric"
+			placeholder="000.000.000-00"
+		/>
+	);
+}
+
+export { Input, PhoneInput, CpfInput, InputWithSuffix };

@@ -127,6 +127,19 @@ export function pushRecentFont(family: string): string[] {
 	return recents;
 }
 
+/**
+ * Escala do papel: prende ao intervalo e alinha no degrau (5%). O arredondamento
+ * final mata o ruído de ponto flutuante (0.35 * 3 não pode virar 1.05000000001).
+ */
+export function stepFontScale(
+	next: number,
+	limits: { min: number; max: number; step: number },
+): number {
+	const clamped = Math.min(limits.max, Math.max(limits.min, next));
+	const stepped = Math.round(clamped / limits.step) * limits.step;
+	return Math.round(stepped * 100) / 100;
+}
+
 /** Padrão de cada papel (ação "restaurar padrão" do picker). */
 export function defaultFontForRole(role: FontRole): {
 	family: string;

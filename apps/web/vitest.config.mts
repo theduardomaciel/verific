@@ -16,7 +16,9 @@ export default defineConfig({
 		environment: "node",
 		setupFiles: ["./vitest.setup.ts"],
 		include: ["**/*.test.{ts,tsx}"],
-		exclude: ["node_modules", ".next"],
+		// Os testes de navegador rodam noutro config (`test:browser`): aqui só
+		// entram node/jsdom.
+		exclude: ["node_modules", ".next", "**/*.browser.test.{ts,tsx}"],
 		coverage: {
 			provider: "v8",
 			reporter: ["text", "lcov", "html"],

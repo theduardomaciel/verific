@@ -9,21 +9,34 @@ import {
 	Ban,
 	Calculator,
 	Download,
+	EllipsisIcon,
 	FileArchive,
+	LayoutTemplate,
 	Loader2,
+	Mail,
 	RotateCw,
+	Signature,
+	TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import type { RouterInputs, RouterOutput } from "@verific/api";
 import { buildWorkloadBreakdown } from "@verific/api/certificates/breakdown";
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
+import { allowsPerActivityParticipant } from "@verific/drizzle/certificate-settings";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Combobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LabelWithTip } from "@/components/ui/label-with-tip";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@/components/ui/popover";
 import {
 	Select,
 	SelectContent,
@@ -47,8 +60,15 @@ import {
 	type CertificateBreakdownTarget,
 } from "@/components/certificates/certificate-breakdown-dialog";
 import { CertificateGuideDialog } from "@/components/certificates/certificate-guide-dialog";
+import { IssueCertificatesDialog } from "@/components/certificates/issue-certificates-dialog";
+import {
+	NotifyCertificateDialog,
+	type NotifyCertificateTarget,
+} from "@/components/certificates/notify-certificate-dialog";
+import { NotifyIssuedCard } from "@/components/certificates/notify-issued-card";
 import { ReissueCertificateDialog } from "@/components/certificates/reissue-certificate-dialog";
 import { RevokeCertificateDialog } from "@/components/certificates/revoke-certificate-dialog";
+import { SendInvitationsCard } from "@/components/certificates/send-invitations-card";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
 import { TablePagination } from "@/components/dashboard/pagination";
 
@@ -56,6 +76,8 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { useDialogTarget } from "@/hooks/use-dialog-target";
 import { pluralize } from "@/lib/i18n";
 import { trpc } from "@/lib/trpc/react";
+
+import { CertificateRequestsList } from "./requests";
 
 const CANDIDATES_PAGE_SIZE = 10;
 const ISSUED_PAGE_SIZE = 10;
@@ -67,12 +89,34 @@ const KIND_LABELS = {
 } as const;
 
 const SCOPE_LABELS = {
-	event: "Evento inteiro",
+	event: "Total do evento",
 	activity: "Por atividade",
+	reception: "Participação no evento",
+} as const;
+
+/** O documento de cada escopo, na frase da confirmação da emissão. */
+const SCOPE_DOCUMENT_LABELS = {
+	event: "o certificado do total do evento",
+	activity: "o certificado de cada atividade",
+	reception: "o certificado de participação no evento",
+} as const;
+
+/** O que cada escopo cobre; vai no tooltip do rótulo "Escopo". */
+const SCOPE_DESCRIPTIONS = {
+	event: "Um documento por pessoa, com as atividades assistidas e as horas de participação no evento. Emitir o total é definitivo e impede a pessoa de receber depois os documentos por atividade e o de participação; quem já tem um desses não pode mais emitir o total.",
+	activity:
+		"Um documento por atividade, com a carga dela. Só entram as atividades liberadas em Configurações → Certificados (e, em monitoria/palestra, quem tem o vínculo).",
+	reception:
+		"Só as horas de presença no evento (credenciamento), sem as atividades. É uma parte do total e não deve ser somada a ele.",
 } as const;
 
 type CandidateSort = NonNullable<
 	RouterInputs["getCertificateIssuancePreview"]["sort"]
+>;
+
+/** Situação filtrável de uma linha: o mesmo estado que a coluna exibe. */
+type CandidateEligibility = NonNullable<
+	RouterInputs["getCertificateIssuancePreview"]["eligibility"]
 >;
 
 const CANDIDATE_SORT_LABELS: Record<CandidateSort, string> = {
@@ -80,6 +124,57 @@ const CANDIDATE_SORT_LABELS: Record<CandidateSort, string> = {
 	workload_desc: "Carga horária (maior primeiro)",
 	workload_asc: "Carga horária (menor primeiro)",
 };
+
+const CANDIDATE_ELIGIBILITY_LABELS: Record<CandidateEligibility, string> = {
+	all: "Todas as situações",
+	eligible: "Elegível",
+	no_workload: "Sem carga horária",
+	below_minimum: "Abaixo da carga mínima",
+	already_issued: "Já possui o certificado",
+	overlap_blocked: "Bloqueado por sobreposição",
+};
+
+/**
+ * Estado do aviso "certificados disponíveis" na tabela de emitidos.
+ *
+ * A ausência de linha na fila é exatamente o caso que a organização resolve
+ * aqui: emitir sem avisar deixou o certificado pronto e o e-mail pendente.
+ */
+const NOTIFY_STATUS_LABELS: Record<string, string> = {
+	pending: "Na fila",
+	sending: "Enviando",
+	sent: "Avisado",
+	failed: "Falhou",
+	blocked_quota: "Sem cota",
+	skipped: "Não enviado",
+};
+
+function NotifyBadge({
+	state,
+}: {
+	state?: { status: string; sentAt: string | null };
+}) {
+	if (!state) {
+		return <span className="text-sm">Não avisado</span>;
+	}
+	const sent = state.status === "sent";
+	return (
+		<span
+			className={
+				sent
+					? "text-xs text-emerald-600 dark:text-emerald-400"
+					: "text-sm"
+			}
+			title={
+				state.sentAt
+					? `Enviado em ${new Date(state.sentAt).toLocaleString("pt-BR")}`
+					: undefined
+			}
+		>
+			{NOTIFY_STATUS_LABELS[state.status] ?? state.status}
+		</span>
+	);
+}
 
 function countLabel(count: number, singular: string, plural: string) {
 	return `${count} ${pluralize(count, singular, plural)}`;
@@ -107,7 +202,6 @@ function PreviewTableSkeleton() {
 				<Skeleton className="h-4 w-40" />
 				<Skeleton className="h-4 w-20" />
 				<Skeleton className="h-4 w-24" />
-				<Skeleton className="h-4 w-24" />
 			</div>
 			{Array.from({ length: 5 }).map((_, row) => (
 				<div
@@ -117,7 +211,6 @@ function PreviewTableSkeleton() {
 					<Skeleton className="h-4 w-4" />
 					<Skeleton className="h-4 w-40" />
 					<Skeleton className="h-4 w-20" />
-					<Skeleton className="h-4 w-24" />
 					<Skeleton className="h-4 w-24" />
 				</div>
 			))}
@@ -131,9 +224,9 @@ function IssuedTableSkeleton() {
 			<TableHeader className="bg-muted/50">
 				<TableRow>
 					<TableHead>Nome</TableHead>
-					<TableHead>Tipo</TableHead>
 					<TableHead>Carga</TableHead>
 					<TableHead>Código</TableHead>
+					<TableHead>Aviso</TableHead>
 					<TableHead className="text-right">Ações</TableHead>
 				</TableRow>
 			</TableHeader>
@@ -142,9 +235,6 @@ function IssuedTableSkeleton() {
 					<TableRow key={row}>
 						<TableCell>
 							<Skeleton className="h-5 w-40" />
-						</TableCell>
-						<TableCell>
-							<Skeleton className="h-5 w-24" />
 						</TableCell>
 						<TableCell>
 							<Skeleton className="h-5 w-20" />
@@ -170,20 +260,34 @@ export default function CertificatesPage() {
 	const [kind, setKind] = useState<"participant" | "monitor" | "speaker">(
 		"participant",
 	);
-	const [scope, setScope] = useState<"event" | "activity">("event");
+	const [scope, setScope] = useState<"event" | "activity" | "reception">(
+		"event",
+	);
 	const [activityId, setActivityId] = useState<string>("");
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [search, setSearch] = useState("");
 	const [overrides, setOverrides] = useState<Record<string, RowOverride>>({});
 	const [candidateSort, setCandidateSort] =
 		useState<CandidateSort>("name_asc");
+	const [candidateEligibility, setCandidateEligibility] =
+		useState<CandidateEligibility>("all");
 	const [candidatePage, setCandidatePage] = useState(1);
 	const [issuedPage, setIssuedPage] = useState(1);
-	const [selectionMeta, setSelectionMeta] = useState<
-		Record<string, { overlapActivityCount: number }>
-	>({});
 	const [selectingAll, setSelectingAll] = useState(false);
-	const [acknowledgeSupersede, setAcknowledgeSupersede] = useState(false);
+	const [acknowledgeClosure, setAcknowledgeClosure] = useState(false);
+	// O aviso por e-mail sai junto da emissão, a não ser que a organização
+	// queira conferir o PDF antes; nesse caso ele fica pendente na aba
+	// Notificações. A escolha é da confirmação da emissão.
+	const [notifyOnIssue, setNotifyOnIssue] = useState(true);
+	const [issueDialogOpen, setIssueDialogOpen] = useState(false);
+	// `null` até a primeira interação: a aba inicial depende do modo, que
+	// chega depois da configuração (`on_demand` abre no convite).
+	const [tab, setTab] = useState<string | null>(null);
+	// Só a contagem: a lista completa tem query própria, dentro da aba.
+	const openRequests = trpc.listCertificateRequests.useQuery(
+		{ projectId, status: "open", page: 1, pageSize: 1 },
+		{ refetchOnWindowFocus: false },
+	);
 
 	// Busca com debounce: a query só muda depois que a digitação para.
 	const debouncedSearch = useDebounce(search, 350);
@@ -191,12 +295,18 @@ export default function CertificatesPage() {
 	const [paginationKey, setPaginationKey] = useState({
 		search: debouncedSearch,
 		sort: candidateSort,
+		eligibility: candidateEligibility,
 	});
 	if (
 		paginationKey.search !== debouncedSearch ||
-		paginationKey.sort !== candidateSort
+		paginationKey.sort !== candidateSort ||
+		paginationKey.eligibility !== candidateEligibility
 	) {
-		setPaginationKey({ search: debouncedSearch, sort: candidateSort });
+		setPaginationKey({
+			search: debouncedSearch,
+			sort: candidateSort,
+			eligibility: candidateEligibility,
+		});
 		setCandidatePage(1);
 	}
 	const isSearching = search !== debouncedSearch;
@@ -204,9 +314,15 @@ export default function CertificatesPage() {
 	const reissueDialog = useDialogTarget<IssuedCertificate>();
 	const revokeDialog = useDialogTarget<IssuedCertificate>();
 	const breakdownDialog = useDialogTarget<CertificateBreakdownTarget>();
+	const notifyDialog = useDialogTarget<NotifyCertificateTarget>();
 
 	const activities = trpc.listCertificateActivities.useQuery({ projectId });
 	const settings = trpc.getCertificateSettings.useQuery({ projectId });
+	// Emissão sob demanda: a organização não emite, ela convida. Enquanto a
+	// configuração carrega, o fluxo de emissão continua sendo o padrão.
+	const onDemand = settings.data?.settings.issuance.mode === "on_demand";
+	// Só o padrão depende do modo: em `on_demand` a página abre no convite.
+	const activeTab = tab ?? (onDemand ? "notifications" : "issue");
 	const preview = trpc.getCertificateIssuancePreview.useQuery(
 		{
 			projectId,
@@ -217,9 +333,12 @@ export default function CertificatesPage() {
 			page: candidatePage,
 			pageSize: CANDIDATES_PAGE_SIZE,
 			sort: candidateSort,
+			eligibility: candidateEligibility,
 		},
 		{
-			enabled: scope === "event" || Boolean(activityId),
+			// `on_demand` também emite daqui: a organização escolhe pessoas e
+			// documentos mesmo quando o titular pode emitir sozinho.
+			enabled: scope !== "activity" || Boolean(activityId),
 			refetchOnWindowFocus: false,
 			placeholderData: keepPreviousData,
 			// Trocar de aba/voltar não remonta o cálculo caro da prévia.
@@ -243,26 +362,63 @@ export default function CertificatesPage() {
 		},
 	);
 
+	// Filtro sem paginação e sem busca: é o recorte que a rodada de avisos
+	// alcança. A busca é da tabela de emitidos, não da rodada — quem avisa em
+	// lote espera alcançar o documento inteiro, não o que está na tela.
+	const notifyFilter = {
+		kind,
+		scope,
+		activityId: scope === "activity" ? activityId || undefined : undefined,
+	};
+	/** Estado do aviso de um certificado emitido (por pessoa + lote). */
+	const notifiedFor = (userId: string, issuanceBatchId: string) =>
+		issued.data?.notified[`${userId}:${issuanceBatchId}`];
+
 	const issue = trpc.issueCertificates.useMutation({
 		onSuccess: async (result) => {
+			setIssueDialogOpen(false);
 			setSelected(new Set());
-			setSelectionMeta({});
 			setOverrides({});
-			setAcknowledgeSupersede(false);
+			setAcknowledgeClosure(false);
 			await Promise.all([
 				utils.getCertificateIssuancePreview.invalidate(),
 				utils.listCertificates.invalidate(),
 			]);
-			const superseded =
-				result.supersededActivityCertificates > 0
-					? ` ${result.supersededActivityCertificates} certificado(s) por atividade substituído(s).`
-					: "";
 			toast.success(
-				`${result.issued} certificado(s) emitido(s); ${result.skipped} ignorado(s).${superseded}`,
+				`${result.issued} certificado(s) emitido(s); ${result.skipped} ignorado(s).`,
 			);
 		},
 		onError: (error) => {
 			toast.error(error.message || "Não foi possível emitir.");
+		},
+	});
+
+	/**
+	 * Aviso de certificados disponíveis, por linha da tabela.
+	 *
+	 * `resend` acompanha o estado: quem ainda não foi avisado recebe o primeiro
+	 * e-mail (a rodada é idempotente), quem já recebeu ganha um reenvio com
+	 * chave nova.
+	 */
+	const notifyIssued = trpc.notifyIssuedCertificates.useMutation({
+		onSuccess: async (result) => {
+			notifyDialog.close();
+			await Promise.all([
+				utils.listCertificates.invalidate(),
+				utils.countPendingCertificateNotifications.invalidate(),
+			]);
+			const withoutEmail =
+				result.withoutEmail > 0
+					? ` ${result.withoutEmail} sem e-mail cadastrado.`
+					: "";
+			toast.success(
+				result.notified > 0
+					? `Aviso enviado para ${result.notified} ${pluralize(result.notified, "pessoa", "pessoas")}.${withoutEmail}`
+					: `Nenhum aviso enviado.${withoutEmail}`,
+			);
+		},
+		onError: (error) => {
+			toast.error(error.message || "Não foi possível avisar.");
 		},
 	});
 
@@ -389,25 +545,61 @@ export default function CertificatesPage() {
 	);
 	const selectedEligible = selected.size;
 	const overlapPolicy = settings.data?.settings.overlapPolicy ?? "block";
-	const supersedeCount = useMemo(() => {
-		if (overlapPolicy !== "block" || scope !== "event") return 0;
-		return [...selected].reduce(
-			(total, userId) =>
-				total + (selectionMeta[userId]?.overlapActivityCount ?? 0),
-			0,
-		);
-	}, [overlapPolicy, scope, selected, selectionMeta]);
-	const requiresSupersedeAcknowledgement = supersedeCount > 0;
-	const canIssue =
-		selectedEligible > 0 &&
-		!issue.isPending &&
-		(!requiresSupersedeAcknowledgement || acknowledgeSupersede);
+	// Escopo que o titular não vê: com `on_demand` só a organização emite
+	// daqui, e a tabela avisa isso em vez de deixar a dúvida.
+	const scopeHiddenFromHolder =
+		onDemand && settings.data
+			? !settings.data.settings.holderScopes[scope]
+			: false;
+	// Emitir o total fecha as outras opções para quem recebe: a organização
+	// confirma que sabe disso na confirmação da emissão.
+	const requiresClosureAcknowledgement =
+		overlapPolicy === "block" && scope === "event";
+	const canIssue = selectedEligible > 0 && !issue.isPending;
 
 	const keyFor = (userId: string, activityId: string | null) =>
 		`${userId}::${activityId ?? "event"}`;
 
-	const allowedActivityIds =
-		settings.data?.settings.perActivityParticipantActivityIds ?? [];
+	/**
+	 * Emissão a partir da seleção da tabela.
+	 *
+	 * `notify` vem da confirmação: emitir sem avisar deixa o envio pendente na
+	 * aba Notificações, para quem quiser conferir o PDF antes.
+	 */
+	const submitIssue = () => {
+		const rowActivityId = scope === "activity" ? activityId : null;
+		issue.mutate({
+			projectId,
+			kind,
+			scope,
+			activityId: rowActivityId,
+			notify: notifyOnIssue,
+			rows: [...selected].map((userId) => {
+				const override = overrides[keyFor(userId, rowActivityId)];
+				return {
+					userId,
+					...(override?.holderName
+						? { holderName: override.holderName }
+						: {}),
+					...(override?.workloadMinutes !== undefined
+						? { workloadMinutes: override.workloadMinutes }
+						: {}),
+					...(override?.roleLabel
+						? { roleLabel: override.roleLabel }
+						: {}),
+					...(override?.activityTitle
+						? { activityTitle: override.activityTitle }
+						: {}),
+				};
+			}),
+		});
+	};
+
+	// Lista vazia = todas as atividades (ver `allowsPerActivityParticipant`).
+	const allowsActivity = (activityId: string) =>
+		settings.data
+			? allowsPerActivityParticipant(settings.data.settings, activityId)
+			: true;
 
 	// Função é um enum de frases configurado por evento: participante/monitor
 	// têm rótulo fixo; palestrantes usam o mapa por categoria de atividade.
@@ -430,24 +622,11 @@ export default function CertificatesPage() {
 		return [...unique].sort((a, b) => a.localeCompare(b, "pt-BR"));
 	}, [reissueDialog.target, settings.data?.settings.roleMap]);
 
-	function setCandidateSelected(
-		userId: string,
-		checked: boolean,
-		overlapActivityCount: number,
-	) {
+	function setCandidateSelected(userId: string, checked: boolean) {
 		setSelected((current) => {
 			const next = new Set(current);
 			if (checked) next.add(userId);
 			else next.delete(userId);
-			return next;
-		});
-		setSelectionMeta((current) => {
-			const next = { ...current };
-			if (checked) {
-				next[userId] = { overlapActivityCount };
-			} else {
-				delete next[userId];
-			}
 			return next;
 		});
 	}
@@ -458,21 +637,10 @@ export default function CertificatesPage() {
 			for (const candidate of eligible) next.add(candidate.userId);
 			return next;
 		});
-		setSelectionMeta((current) => {
-			const next = { ...current };
-			for (const candidate of eligible) {
-				next[candidate.userId] = {
-					overlapActivityCount:
-						candidate.overlap.activityCertificateIds.length,
-				};
-			}
-			return next;
-		});
 	}
 
 	function clearSelection() {
 		setSelected(new Set());
-		setSelectionMeta({});
 	}
 
 	async function selectAllEligible() {
@@ -480,22 +648,14 @@ export default function CertificatesPage() {
 
 		setSelectingAll(true);
 		try {
-			const rows = await utils.listCertificateEligibleUsers.fetch({
+			const userIds = await utils.listCertificateEligibleUsers.fetch({
 				projectId,
 				kind,
 				scope,
 				activityId: scope === "activity" ? activityId : null,
 				query: debouncedSearch || undefined,
 			});
-			setSelected(new Set(rows.map((row) => row.userId)));
-			setSelectionMeta(
-				Object.fromEntries(
-					rows.map((row) => [
-						row.userId,
-						{ overlapActivityCount: row.overlapActivityCount },
-					]),
-				),
-			);
+			setSelected(new Set(userIds));
 		} catch (error) {
 			toast.error(
 				error instanceof Error
@@ -516,17 +676,13 @@ export default function CertificatesPage() {
 		breakdownDialog.openWith({
 			id: key,
 			holderName: override.holderName || candidate.holderName,
-			context: candidate.activityTitle ?? "Certificado geral do evento",
+			context: candidate.activityTitle ?? "Total do evento",
 			totalMinutes,
 			adjustedMinutes: override.workloadMinutes,
 			lines: buildWorkloadBreakdown({
 				activities: candidate.activities,
 				reception: candidate.reception,
 				workloadMinutes: totalMinutes,
-				overrides:
-					override.workloadMinutes !== undefined
-						? { workloadMinutes: override.workloadMinutes }
-						: {},
 			}),
 			notCounted: candidate.notCountedActivities,
 		});
@@ -539,13 +695,134 @@ export default function CertificatesPage() {
 			context:
 				certificate.activity?.name ??
 				(certificate.scope === "event"
-					? "Certificado geral do evento"
+					? "Total do evento"
 					: "Atividade"),
 			totalMinutes: certificate.snapshot.workloadMinutes,
 			adjustedMinutes: certificate.snapshot.overrides?.workloadMinutes,
 			lines: buildWorkloadBreakdown(certificate.snapshot),
 		});
 	}
+
+	// Filtros que dizem *o que* está sendo emitido ou listado. Ficam dentro
+	// das abas que os consomem: em Convite e Solicitações eles não filtram
+	// nada, e um seletor que não filtra é pior que nenhum.
+	const issuanceCard = (
+		<Card>
+			<CardContent className="flex flex-col gap-3">
+				<div className="grid gap-3 sm:grid-cols-3">
+					<div className="flex flex-col gap-1.5 text-sm">
+						<Label htmlFor="certificate-kind">Tipo</Label>
+						<Select
+							value={kind}
+							onValueChange={(value) => {
+								setKind(value as typeof kind);
+								setSelected(new Set());
+								setOverrides({});
+								setCandidatePage(1);
+								setIssuedPage(1);
+								setAcknowledgeClosure(false);
+							}}
+						>
+							<SelectTrigger
+								id="certificate-kind"
+								className="w-full"
+							>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{Object.entries(KIND_LABELS).map(
+									([value, label]) => (
+										<SelectItem key={value} value={value}>
+											{label}
+										</SelectItem>
+									),
+								)}
+							</SelectContent>
+						</Select>
+					</div>
+					<div className="flex flex-col gap-1.5 text-sm">
+						<LabelWithTip
+							htmlFor="certificate-scope"
+							tip={SCOPE_DESCRIPTIONS[scope]}
+							tipLabel="O que este escopo cobre"
+						>
+							Escopo
+						</LabelWithTip>
+						<Select
+							value={scope}
+							onValueChange={(value) => {
+								setScope(value as typeof scope);
+								setSelected(new Set());
+								setOverrides({});
+								setCandidatePage(1);
+								setIssuedPage(1);
+								setAcknowledgeClosure(false);
+							}}
+						>
+							<SelectTrigger
+								id="certificate-scope"
+								className="w-full"
+							>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{Object.entries(SCOPE_LABELS).map(
+									([value, label]) => (
+										<SelectItem key={value} value={value}>
+											{label}
+										</SelectItem>
+									),
+								)}
+							</SelectContent>
+						</Select>
+					</div>
+					<div className="flex flex-col gap-1.5 text-sm">
+						<Label htmlFor="certificate-activity">Atividade</Label>
+						<Combobox
+							id="certificate-activity"
+							value={activityId}
+							disabled={
+								scope !== "activity" || activities.isPending
+							}
+							placeholder={
+								activities.isPending
+									? "Carregando…"
+									: "Selecione…"
+							}
+							searchMessage="Pesquisar atividade..."
+							emptyMessage="Nenhuma atividade encontrada."
+							items={[
+								{ label: "Selecione…", value: "" },
+								...(activities.data ?? []).map((activity) => ({
+									label: `${activity.name}${
+										kind === "participant" &&
+										!allowsActivity(activity.id)
+											? " (não habilitada)"
+											: ""
+									}`,
+									value: activity.id,
+								})),
+							]}
+							onChange={(value) => {
+								setActivityId(value ?? "");
+								setSelected(new Set());
+								setOverrides({});
+								setCandidatePage(1);
+								setIssuedPage(1);
+							}}
+						/>
+					</div>
+				</div>
+				{scopeHiddenFromHolder ? (
+					<p className="text-muted-foreground flex items-start gap-1.5 text-xs">
+						<TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+						Este escopo não aparece para o titular e só pode ser
+						emitido aqui, pela organização.
+					</p>
+				) : null}
+			</CardContent>
+		</Card>
+	);
 
 	return (
 		<div className="container-d py-container-v flex flex-col gap-6">
@@ -563,40 +840,65 @@ export default function CertificatesPage() {
 					/>
 					<Button asChild variant="outline">
 						<Link href="/dashboard/certificates/signatures">
+							<Signature />
 							Assinaturas
 						</Link>
-					</Button>
-					<Button
-						variant="outline"
-						disabled={exporting !== null}
-						onClick={() => void downloadCsv()}
-					>
-						{exporting === "csv" ? (
-							<Loader2 className="animate-spin" />
-						) : (
-							<Download />
-						)}
-						{exporting === "csv" ? "Exportando…" : "Exportar CSV"}
-					</Button>
-					<Button
-						variant="outline"
-						disabled={exporting !== null}
-						onClick={() => void startZipExport()}
-					>
-						{exporting === "zip" ? (
-							<Loader2 className="animate-spin" />
-						) : (
-							<FileArchive />
-						)}
-						{exporting === "zip" ? "Preparando…" : "Exportar ZIP"}
 					</Button>
 					<Button asChild variant="outline">
 						<Link
 							href={`/dashboard/certificates/templates/${kind}`}
 						>
+							<LayoutTemplate />
 							Editar modelo
 						</Link>
 					</Button>
+					<Popover>
+						<PopoverTrigger asChild>
+							<Button
+								size="icon"
+								variant="outline"
+								aria-label="Exportar certificados"
+							>
+								<EllipsisIcon />
+							</Button>
+						</PopoverTrigger>
+						<PopoverContent align="end" className="w-fit p-1!">
+							<div className="grid gap-1">
+								<Button
+									className="justify-start gap-3"
+									size="sm"
+									variant="ghost"
+									disabled={exporting !== null}
+									onClick={() => void downloadCsv()}
+								>
+									{exporting === "csv" ? (
+										<Loader2 className="animate-spin" />
+									) : (
+										<Download />
+									)}
+									{exporting === "csv"
+										? "Exportando…"
+										: "Exportar CSV"}
+								</Button>
+								<Button
+									className="justify-start gap-3"
+									size="sm"
+									variant="ghost"
+									disabled={exporting !== null}
+									onClick={() => void startZipExport()}
+								>
+									{exporting === "zip" ? (
+										<Loader2 className="animate-spin" />
+									) : (
+										<FileArchive />
+									)}
+									{exporting === "zip"
+										? "Preparando…"
+										: "Exportar ZIP"}
+								</Button>
+							</div>
+						</PopoverContent>
+					</Popover>
 				</div>
 			</div>
 
@@ -614,125 +916,20 @@ export default function CertificatesPage() {
 				</div>
 			) : null}
 
-			<Card>
-				<CardContent>
-					<div className="grid gap-3 sm:grid-cols-3">
-						<div className="flex flex-col gap-1.5 text-sm">
-							<Label htmlFor="certificate-kind">Tipo</Label>
-							<Select
-								value={kind}
-								onValueChange={(value) => {
-									setKind(value as typeof kind);
-									setSelected(new Set());
-									setSelectionMeta({});
-									setOverrides({});
-									setCandidatePage(1);
-									setIssuedPage(1);
-									setAcknowledgeSupersede(false);
-								}}
-							>
-								<SelectTrigger
-									id="certificate-kind"
-									className="w-full"
-								>
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{Object.entries(KIND_LABELS).map(
-										([value, label]) => (
-											<SelectItem
-												key={value}
-												value={value}
-											>
-												{label}
-											</SelectItem>
-										),
-									)}
-								</SelectContent>
-							</Select>
-						</div>
-						<div className="flex flex-col gap-1.5 text-sm">
-							<Label htmlFor="certificate-scope">Escopo</Label>
-							<Select
-								value={scope}
-								onValueChange={(value) => {
-									setScope(value as typeof scope);
-									setSelected(new Set());
-									setSelectionMeta({});
-									setOverrides({});
-									setCandidatePage(1);
-									setIssuedPage(1);
-									setAcknowledgeSupersede(false);
-								}}
-							>
-								<SelectTrigger
-									id="certificate-scope"
-									className="w-full"
-								>
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{Object.entries(SCOPE_LABELS).map(
-										([value, label]) => (
-											<SelectItem
-												key={value}
-												value={value}
-											>
-												{label}
-											</SelectItem>
-										),
-									)}
-								</SelectContent>
-							</Select>
-						</div>
-						<div className="flex flex-col gap-1.5 text-sm">
-							<Label htmlFor="certificate-activity">
-								Atividade
-							</Label>
-							<Combobox
-								id="certificate-activity"
-								value={activityId}
-								disabled={
-									scope !== "activity" || activities.isPending
-								}
-								placeholder={
-									activities.isPending
-										? "Carregando…"
-										: "Selecione…"
-								}
-								searchMessage="Pesquisar atividade..."
-								emptyMessage="Nenhuma atividade encontrada."
-								items={[
-									{ label: "Selecione…", value: "" },
-									...(activities.data ?? []).map(
-										(activity) => ({
-											label: `${activity.name}${
-												kind === "participant" &&
-												!allowedActivityIds.includes(
-													activity.id,
-												)
-													? " (não habilitada)"
-													: ""
-											}`,
-											value: activity.id,
-										}),
-									),
-								]}
-								onChange={(value) => {
-									setActivityId(value ?? "");
-									setSelected(new Set());
-									setSelectionMeta({});
-									setOverrides({});
-									setCandidatePage(1);
-									setIssuedPage(1);
-								}}
-							/>
-						</div>
-					</div>
-				</CardContent>
-			</Card>
+			{overlapPolicy === "allow" ? (
+				<Alert className="border-warning/30 bg-warning/5 [&>svg]:text-warning">
+					<TriangleAlert />
+					<AlertTitle>Sobreposição liberada neste evento</AlertTitle>
+					<AlertDescription>
+						O total do evento e as partes podem coexistir. A mesma
+						pessoa consegue baixar os dois documentos e somar as
+						cargas por conta própria. Somente mantenha assim se a
+						instituição aceita documentos sobrepostos.
+					</AlertDescription>
+				</Alert>
+			) : null}
 
-			<Tabs defaultValue="issue" className="gap-4">
+			<Tabs value={activeTab} onValueChange={setTab} className="gap-4">
 				<TabsList>
 					<TabsTrigger value="issue">Emissão</TabsTrigger>
 					<TabsTrigger value="issued">
@@ -746,9 +943,21 @@ export default function CertificatesPage() {
 							<Loader2 className="animate-spin" />
 						) : null}
 					</TabsTrigger>
+					<TabsTrigger value="notifications">
+						Notificações
+					</TabsTrigger>
+					<TabsTrigger value="requests">
+						Solicitações
+						{openRequests.data && openRequests.data.total > 0 ? (
+							<span className="text-muted-foreground text-xs tabular-nums">
+								({openRequests.data.total})
+							</span>
+						) : null}
+					</TabsTrigger>
 				</TabsList>
 
-				<TabsContent value="issue">
+				<TabsContent value="issue" className="flex flex-col gap-4">
+					{issuanceCard}
 					<Card>
 						<CardContent className="flex flex-col gap-4">
 							<div className="flex flex-wrap items-end gap-3">
@@ -797,15 +1006,38 @@ export default function CertificatesPage() {
 										</SelectContent>
 									</Select>
 								</div>
-								{isSearching ||
-								(preview.isFetching && !preview.isPending) ? (
-									<span className="text-muted-foreground inline-flex items-center gap-1 pb-2 text-xs">
-										<Loader2 className="size-3 animate-spin" />
-										{isSearching
-											? "Filtrando…"
-											: "Atualizando…"}
-									</span>
-								) : null}
+								<div className="flex w-full flex-col gap-1.5 text-sm sm:w-64">
+									<Label htmlFor="certificate-eligibility">
+										Situação
+									</Label>
+									<Select
+										value={candidateEligibility}
+										onValueChange={(value) =>
+											setCandidateEligibility(
+												value as CandidateEligibility,
+											)
+										}
+									>
+										<SelectTrigger
+											id="certificate-eligibility"
+											className="w-full"
+										>
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											{Object.entries(
+												CANDIDATE_ELIGIBILITY_LABELS,
+											).map(([value, label]) => (
+												<SelectItem
+													key={value}
+													value={value}
+												>
+													{label}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</div>
 							</div>
 
 							{scope === "activity" && !activityId ? (
@@ -875,57 +1107,7 @@ export default function CertificatesPage() {
 										<Button
 											disabled={!canIssue}
 											onClick={() =>
-												issue.mutate({
-													projectId,
-													kind,
-													scope,
-													activityId:
-														scope === "activity"
-															? activityId
-															: null,
-													rows: [...selected].map(
-														(userId) => {
-															const override =
-																overrides[
-																	keyFor(
-																		userId,
-																		scope ===
-																			"activity"
-																			? activityId
-																			: null,
-																	)
-																];
-															return {
-																userId,
-																...(override?.holderName
-																	? {
-																			holderName:
-																				override.holderName,
-																		}
-																	: {}),
-																...(override?.workloadMinutes !==
-																undefined
-																	? {
-																			workloadMinutes:
-																				override.workloadMinutes,
-																		}
-																	: {}),
-																...(override?.roleLabel
-																	? {
-																			roleLabel:
-																				override.roleLabel,
-																		}
-																	: {}),
-																...(override?.activityTitle
-																	? {
-																			activityTitle:
-																				override.activityTitle,
-																		}
-																	: {}),
-															};
-														},
-													),
-												})
+												setIssueDialogOpen(true)
 											}
 										>
 											{issue.isPending ? (
@@ -935,30 +1117,17 @@ export default function CertificatesPage() {
 												? "Emitindo…"
 												: `Emitir ${selectedEligible}`}
 										</Button>
-									</div>
-
-									{requiresSupersedeAcknowledgement ? (
-										<label className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
-											<input
-												type="checkbox"
-												className="mt-0.5"
-												checked={acknowledgeSupersede}
-												onChange={(event) =>
-													setAcknowledgeSupersede(
-														event.target.checked,
-													)
-												}
-											/>
-											<span>
-												Ao emitir o certificado geral,{" "}
-												{supersedeCount} certificado(s)
-												por atividade serão
-												substituídos. Eles deixam de ser
-												válidos e passam a apontar para
-												o novo certificado.
+										{isSearching ||
+										(preview.isFetching &&
+											!preview.isPending) ? (
+											<span className="text-muted-foreground ml-auto inline-flex items-center gap-1 text-xs">
+												<Loader2 className="size-3 animate-spin" />
+												{isSearching
+													? "Filtrando…"
+													: "Atualizando…"}
 											</span>
-										</label>
-									) : null}
+										) : null}
+									</div>
 
 									<div className="overflow-x-auto">
 										<table className="w-full text-sm">
@@ -970,9 +1139,6 @@ export default function CertificatesPage() {
 													</th>
 													<th className="p-3">
 														Carga
-													</th>
-													<th className="p-3">
-														Função
 													</th>
 													<th className="p-3">
 														Situação
@@ -1015,10 +1181,6 @@ export default function CertificatesPage() {
 																			event
 																				.target
 																				.checked,
-																			candidate
-																				.overlap
-																				.activityCertificateIds
-																				.length,
 																		)
 																	}
 																/>
@@ -1041,6 +1203,19 @@ export default function CertificatesPage() {
 																		{
 																			candidate.activityTitle
 																		}
+																	</p>
+																) : null}
+																{/*
+																    Participante e monitor têm função fixa: ela só
+																    varia no palestrante (por categoria) ou quando
+																    alguém corrige a linha.
+																*/}
+																{kind ===
+																	"speaker" ||
+																override.roleLabel ? (
+																	<p className="text-muted-foreground text-xs">
+																		{override.roleLabel ||
+																			candidate.roleLabel}
 																	</p>
 																) : null}
 																<details className="mt-1">
@@ -1235,8 +1410,8 @@ export default function CertificatesPage() {
 																								candidate
 																									.reception
 																									.length,
-																								"recepção",
-																								"recepções",
+																								"crédito de participação",
+																								"créditos de participação",
 																							)
 																						: null,
 																				]
@@ -1276,27 +1451,7 @@ export default function CertificatesPage() {
 																		</Button>
 																	) : null}
 																</div>
-																{scope ===
-																	"event" &&
-																candidate
-																	.overlap
-																	.activityCertificateIds
-																	.length >
-																	0 ? (
-																	<p className="mt-1 text-xs text-amber-600">
-																		{
-																			candidate
-																				.overlap
-																				.activityCertificateIds
-																				.length
-																		}{" "}
-																		certificado(s)
-																		por
-																		atividade
-																		já
-																		emitido(s).
-																	</p>
-																) : null}
+
 																{scope ===
 																	"activity" &&
 																candidate
@@ -1305,15 +1460,11 @@ export default function CertificatesPage() {
 																	<p className="text-muted-foreground mt-1 text-xs">
 																		Carga já
 																		incluída
-																		no
-																		certificado
-																		geral
+																		no total
+																		do
+																		evento
 																	</p>
 																) : null}
-															</td>
-															<td className="p-3">
-																{override.roleLabel ||
-																	candidate.roleLabel}
 															</td>
 															<td className="p-3">
 																{candidate.eligible
@@ -1327,12 +1478,11 @@ export default function CertificatesPage() {
 												{totalCandidates === 0 ? (
 													<tr>
 														<td
-															colSpan={5}
+															colSpan={4}
 															className="text-muted-foreground p-4 text-center"
 														>
-															Nenhuma pessoa
-															elegível com os
-															filtros atuais.
+															Nenhuma pessoa com
+															os filtros atuais.
 														</td>
 													</tr>
 												) : null}
@@ -1365,7 +1515,8 @@ export default function CertificatesPage() {
 					</Card>
 				</TabsContent>
 
-				<TabsContent value="issued">
+				<TabsContent value="issued" className="flex flex-col gap-4">
+					{issuanceCard}
 					<Card className="overflow-hidden py-0">
 						<CardContent className="p-0">
 							{issued.isPending ? (
@@ -1391,9 +1542,9 @@ export default function CertificatesPage() {
 										<TableHeader className="bg-muted/50">
 											<TableRow>
 												<TableHead>Nome</TableHead>
-												<TableHead>Tipo</TableHead>
 												<TableHead>Carga</TableHead>
 												<TableHead>Código</TableHead>
+												<TableHead>Aviso</TableHead>
 												<TableHead className="text-right">
 													Ações
 												</TableHead>
@@ -1419,21 +1570,22 @@ export default function CertificatesPage() {
 																	.holderName
 															}
 														</span>
-													</TableCell>
-													<TableCell className="max-w-64">
-														<span
-															className="line-clamp-3 max-w-64 break-words whitespace-normal"
-															title={`${certificate.kind}${
-																certificate.activity
-																	? ` · ${certificate.activity.name}`
-																	: ""
-															}`}
-														>
-															{certificate.kind}
-															{certificate.activity
-																? ` · ${certificate.activity.name}`
-																: ""}
-														</span>
+														{certificate.activity ? (
+															<span className="text-muted-foreground line-clamp-2 max-w-56 text-xs font-normal">
+																{
+																	certificate
+																		.activity
+																		.name
+																}
+															</span>
+														) : null}
+														{certificate.origin ===
+														"self" ? (
+															<span className="text-muted-foreground block text-xs font-normal">
+																emitido pelo
+																titular
+															</span>
+														) : null}
 													</TableCell>
 													<TableCell>
 														<div className="flex items-center justify-between gap-3">
@@ -1463,8 +1615,48 @@ export default function CertificatesPage() {
 													<TableCell className="font-mono text-xs">
 														{certificate.code}
 													</TableCell>
+													<TableCell>
+														<NotifyBadge
+															state={notifiedFor(
+																certificate.userId,
+																certificate.issuanceBatchId,
+															)}
+														/>
+													</TableCell>
 													<TableCell className="text-right">
 														<div className="flex flex-wrap items-center justify-end gap-2">
+															<Button
+																variant="outline"
+																size="sm"
+																onClick={() =>
+																	notifyDialog.openWith(
+																		{
+																			userId: certificate.userId,
+																			issuanceBatchId:
+																				certificate.issuanceBatchId,
+																			holderName:
+																				certificate
+																					.snapshot
+																					.holderName,
+																			notified:
+																				Boolean(
+																					notifiedFor(
+																						certificate.userId,
+																						certificate.issuanceBatchId,
+																					),
+																				),
+																		},
+																	)
+																}
+															>
+																<Mail />
+																{notifiedFor(
+																	certificate.userId,
+																	certificate.issuanceBatchId,
+																)
+																	? "Avisar de novo"
+																	: "Avisar"}
+															</Button>
 															<Button
 																asChild
 																variant="outline"
@@ -1543,6 +1735,23 @@ export default function CertificatesPage() {
 						</CardContent>
 					</Card>
 				</TabsContent>
+
+				<TabsContent
+					value="notifications"
+					className="flex flex-col gap-4"
+				>
+					{onDemand ? (
+						<SendInvitationsCard projectId={projectId} />
+					) : null}
+					<NotifyIssuedCard
+						projectId={projectId}
+						filter={notifyFilter}
+					/>
+				</TabsContent>
+
+				<TabsContent value="requests">
+					<CertificateRequestsList projectId={projectId} />
+				</TabsContent>
 			</Tabs>
 
 			<ReissueCertificateDialog
@@ -1578,6 +1787,42 @@ export default function CertificatesPage() {
 				open={breakdownDialog.open}
 				onOpenChange={breakdownDialog.onOpenChange}
 				target={breakdownDialog.target}
+			/>
+			<IssueCertificatesDialog
+				open={issueDialogOpen}
+				onOpenChange={(open) => {
+					setIssueDialogOpen(open);
+					// A confirmação do fechamento vale para a próxima
+					// emissão, não para sempre.
+					if (!open) setAcknowledgeClosure(false);
+				}}
+				count={selectedEligible}
+				documentLabel={SCOPE_DOCUMENT_LABELS[scope]}
+				notify={notifyOnIssue}
+				onNotifyChange={setNotifyOnIssue}
+				requiresClosureAcknowledgement={requiresClosureAcknowledgement}
+				closureAcknowledged={acknowledgeClosure}
+				onClosureAcknowledgedChange={setAcknowledgeClosure}
+				isPending={issue.isPending}
+				onConfirm={submitIssue}
+			/>
+			<NotifyCertificateDialog
+				open={notifyDialog.open}
+				onOpenChange={notifyDialog.onOpenChange}
+				certificate={notifyDialog.target}
+				isPending={notifyIssued.isPending}
+				onConfirm={(target) =>
+					notifyIssued.mutate({
+						projectId,
+						targets: [
+							{
+								userId: target.userId,
+								issuanceBatchId: target.issuanceBatchId,
+							},
+						],
+						resend: target.notified,
+					})
+				}
 			/>
 		</div>
 	);

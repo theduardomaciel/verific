@@ -2,7 +2,11 @@ import { TRPCError } from "@trpc/server";
 import { randomUUID } from "node:crypto";
 
 import { db } from "@verific/drizzle";
-import type { CertificateSnapshot } from "@verific/drizzle/certificate-template";
+import {
+	CERTIFICATE_RECEPTION_ACTIVITY_ID,
+	templateScopeForIssueScope,
+	type CertificateSnapshot,
+} from "@verific/drizzle/certificate-template";
 import { and, eq, inArray, isNull, sql } from "@verific/drizzle/orm";
 import {
 	documentTemplate,
@@ -14,6 +18,8 @@ import { assertCertificateArchiveGate } from "./archive";
 import { buildCertificateCandidates } from "./candidates";
 import { generateCertificateCode } from "./codes";
 import { loadSnapshotFormFields } from "./form-values";
+import { sealCertification } from "./seal";
+import { assertCertificateSignatureGate } from "./signature-gate";
 import { ensureCertificateTemplate } from "./template";
 
 import type { Tx } from "../seats";
@@ -34,6 +40,29 @@ export interface IssueCertificatesInput {
 	scope: CertificateScope;
 	activityId?: string | null;
 	rows: IssueCertificateRow[];
+	/**
+	 * Restringe o cálculo a um titular. A emissão sob demanda passa isto para
+	 * não varrer o evento inteiro por causa de uma pessoa.
+	 */
+	userId?: string;
+	/** `self` quando o próprio titular emite. */
+	origin?: "organizer" | "self";
+}
+
+/**
+ * Valor de `event_certificates.activity_key`: o id da atividade, `"reception"`
+ * para o documento de recepção (que não tem atividade) e `""` no escopo
+ * evento. O índice único usa a coluna junto com o escopo, então os três nunca
+ * colidem.
+ */
+export function activityKeyFor(candidate: {
+	scope: CertificateScope;
+	activityId: string | null;
+}) {
+	if (candidate.activityId) return candidate.activityId;
+	return candidate.scope === "reception"
+		? CERTIFICATE_RECEPTION_ACTIVITY_ID
+		: "";
 }
 
 function snapshotFor(input: {
@@ -86,61 +115,44 @@ function snapshotFor(input: {
 }
 
 /**
- * Modo restrito: ao emitir o certificado geral, os certificados por
- * atividade ativos da mesma pessoa/tipo passam a apontar para ele e são
- * revogados. A página de verificação mostra "substituído" com o link.
+ * Quem já tem outro documento deste evento e tipo: no modo restrito, cada
+ * pessoa acumula um único documento ativo. Ter uma parte bloqueia o total e
+ * ter o total bloqueia as partes.
+ *
+ * A checagem roda dentro da transação, com a trava do evento adquirida: a
+ * prévia pode ter sido montada antes de outra pessoa da organização emitir.
  */
-async function supersedeActivityCertificates(
+async function findBlockedByOtherDocument(
 	tx: Tx,
 	input: {
 		projectId: string;
-		kind: string;
+		kind: CertificateKind;
+		scope: CertificateScope;
 		userIds: readonly string[];
-		eventCertificateIdByUser: ReadonlyMap<string, string>;
+		overlapPolicy: "allow" | "block";
 	},
-): Promise<string[]> {
+): Promise<Set<string>> {
+	const blocked = new Set<string>();
+	if (input.overlapPolicy !== "block") return blocked;
 	const userIds = [...new Set(input.userIds)].filter(Boolean);
-	if (userIds.length === 0) return [];
+	if (userIds.length === 0) return blocked;
 
-	const activeActivityCertificates = await tx
-		.select({
-			id: eventCertificate.id,
-			userId: eventCertificate.userId,
-		})
+	const otherScopes: CertificateScope[] =
+		input.scope === "event" ? ["activity", "reception"] : ["event"];
+	const rows = await tx
+		.select({ userId: eventCertificate.userId })
 		.from(eventCertificate)
 		.where(
 			and(
 				eq(eventCertificate.projectId, input.projectId),
 				eq(eventCertificate.kind, input.kind),
-				eq(eventCertificate.scope, "activity"),
+				inArray(eventCertificate.scope, otherScopes),
 				isNull(eventCertificate.revokedAt),
 				inArray(eventCertificate.userId, userIds),
 			),
 		);
-
-	const supersededIds: string[] = [];
-	for (const activityCertificate of activeActivityCertificates) {
-		const supersededBy = input.eventCertificateIdByUser.get(
-			activityCertificate.userId,
-		);
-		if (!supersededBy) continue;
-		const revoked = await tx
-			.update(eventCertificate)
-			.set({
-				revokedAt: new Date(),
-				revokedReason: "substituido-pelo-certificado-geral",
-				supersededByCertificateId: supersededBy,
-			})
-			.where(
-				and(
-					eq(eventCertificate.id, activityCertificate.id),
-					isNull(eventCertificate.revokedAt),
-				),
-			)
-			.returning({ id: eventCertificate.id });
-		if (revoked.length > 0) supersededIds.push(activityCertificate.id);
-	}
-	return supersededIds;
+	for (const row of rows) blocked.add(row.userId);
+	return blocked;
 }
 
 export async function issueCertificates(input: IssueCertificatesInput) {
@@ -149,8 +161,13 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 		kind: input.kind,
 		scope: input.scope,
 		activityId: input.activityId,
+		userId: input.userId,
 	});
 	assertCertificateArchiveGate(preview.project);
+	await assertCertificateSignatureGate({
+		projectId: input.projectId,
+		settings: preview.settings,
+	});
 	const byUser = new Map(
 		preview.candidates.map((candidate) => [candidate.userId, candidate]),
 	);
@@ -181,7 +198,6 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 			skipped: input.rows.length,
 			issuedUserIds: [] as string[],
 			minimumNotMetUserIds,
-			supersededActivityCertificates: 0,
 		};
 	}
 
@@ -197,34 +213,20 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 			sql`select pg_advisory_xact_lock(hashtext(${`certificate-issue:${input.projectId}`}::text))`,
 		);
 
+		// Primeira emissão do evento: sela as regras que definem o que os
+		// certificados certificam (ver `seal.ts`).
+		await sealCertification(tx, input.projectId);
+
 		// Revalida a exclusividade com a trava adquirida: outra pessoa da
 		// organização pode ter emitido o certificado geral entre a prévia e
 		// esta transação.
-		const blockedUserIds = new Set<string>();
-		if (
-			input.scope === "activity" &&
-			preview.settings.overlapPolicy === "block" &&
-			selected.length > 0
-		) {
-			const activeEventCertificates = await tx
-				.select({ userId: eventCertificate.userId })
-				.from(eventCertificate)
-				.where(
-					and(
-						eq(eventCertificate.projectId, input.projectId),
-						eq(eventCertificate.kind, input.kind),
-						eq(eventCertificate.scope, "event"),
-						isNull(eventCertificate.revokedAt),
-						inArray(
-							eventCertificate.userId,
-							selected.map((item) => item.candidate.userId),
-						),
-					),
-				);
-			for (const row of activeEventCertificates) {
-				blockedUserIds.add(row.userId);
-			}
-		}
+		const blockedUserIds = await findBlockedByOtherDocument(tx, {
+			projectId: input.projectId,
+			kind: input.kind,
+			scope: input.scope,
+			userIds: selected.map((item) => item.candidate.userId),
+			overlapPolicy: preview.settings.overlapPolicy,
+		});
 		const effectiveSelected = selected.filter(
 			(item) => !blockedUserIds.has(item.candidate.userId),
 		);
@@ -266,13 +268,14 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 					kind: input.kind,
 					scope: input.scope,
 					activityId: candidate.activityId,
-					activityKey: candidate.activityId ?? "",
+					activityKey: activityKeyFor(candidate),
 					templateId: template.id,
 					templateVersion: template.version,
 					snapshot,
 					code: generateCertificateCode(),
 					issuedByUserId: input.actorUserId,
 					issuanceBatchId: batchId,
+					origin: input.origin ?? "organizer",
 				})
 				.onConflictDoNothing()
 				.returning({ id: eventCertificate.id });
@@ -286,24 +289,6 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 			}
 		}
 
-		const supersededActivityCertificateIds =
-			input.scope === "event" &&
-			preview.settings.overlapPolicy === "block"
-				? await supersedeActivityCertificates(tx, {
-						projectId: input.projectId,
-						kind: input.kind,
-						userIds: insertedCertificates.map((row) => row.userId),
-						eventCertificateIdByUser: new Map(
-							insertedCertificates.map((row) => [
-								row.userId,
-								row.id,
-							]),
-						),
-					})
-				: [];
-		const supersededActivityCertificates =
-			supersededActivityCertificateIds.length;
-
 		await tx.insert(eventLog).values({
 			projectId: input.projectId,
 			actorUserId: input.actorUserId,
@@ -315,7 +300,6 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 				activityId: input.activityId ?? null,
 				issued,
 				skipped: input.rows.length - issued,
-				supersededActivityCertificateIds,
 			},
 		});
 
@@ -325,7 +309,6 @@ export async function issueCertificates(input: IssueCertificatesInput) {
 			skipped: input.rows.length - issued,
 			issuedUserIds,
 			minimumNotMetUserIds,
-			supersededActivityCertificates,
 		};
 	});
 
@@ -379,6 +362,12 @@ export async function reissueCertificate(input: {
 		activityId: old.activityId,
 	});
 	assertCertificateArchiveGate(preview.project);
+	// Reemitir cria um documento novo com as mesmas promessas do original: se o
+	// evento exige assinaturas, elas precisam existir agora também.
+	await assertCertificateSignatureGate({
+		projectId: input.projectId,
+		settings: preview.settings,
+	});
 	const candidate = preview.candidates.find(
 		(row) => row.userId === old.userId && row.activityId === old.activityId,
 	);
@@ -386,12 +375,6 @@ export async function reissueCertificate(input: {
 		throw new TRPCError({
 			code: "NOT_FOUND",
 			message: "Pessoa não encontrada para reemissão.",
-		});
-	}
-	if (candidate.reason === "Já possui o certificado geral do evento.") {
-		throw new TRPCError({
-			code: "PRECONDITION_FAILED",
-			message: candidate.reason,
 		});
 	}
 
@@ -403,29 +386,23 @@ export async function reissueCertificate(input: {
 		await tx.execute(
 			sql`select pg_advisory_xact_lock(hashtext(${`certificate-issue:${input.projectId}`}::text))`,
 		);
-		if (
-			scope === "activity" &&
-			preview.settings.overlapPolicy === "block"
-		) {
-			const activeEventCertificate = await tx
-				.select({ id: eventCertificate.id })
-				.from(eventCertificate)
-				.where(
-					and(
-						eq(eventCertificate.projectId, input.projectId),
-						eq(eventCertificate.userId, candidate.userId),
-						eq(eventCertificate.kind, kind),
-						eq(eventCertificate.scope, "event"),
-						isNull(eventCertificate.revokedAt),
-					),
-				)
-				.limit(1);
-			if (activeEventCertificate.length > 0) {
-				throw new TRPCError({
-					code: "PRECONDITION_FAILED",
-					message: "Já possui o certificado geral do evento.",
-				});
-			}
+		// Reemissão também cria certificado: o selo vale aqui igual.
+		await sealCertification(tx, input.projectId);
+		const blocked = await findBlockedByOtherDocument(tx, {
+			projectId: input.projectId,
+			kind,
+			scope,
+			userIds: [candidate.userId],
+			overlapPolicy: preview.settings.overlapPolicy,
+		});
+		if (blocked.has(candidate.userId)) {
+			throw new TRPCError({
+				code: "PRECONDITION_FAILED",
+				message:
+					scope === "event"
+						? "Já possui outro documento deste evento."
+						: "Já possui o total do evento.",
+			});
 		}
 		const template = await ensureCertificateTemplate(tx, {
 			projectId: input.projectId,
@@ -471,7 +448,7 @@ export async function reissueCertificate(input: {
 				kind,
 				scope,
 				activityId: candidate.activityId,
-				activityKey: candidate.activityId ?? "",
+				activityKey: activityKeyFor(candidate),
 				templateId: template.id,
 				templateVersion: template.version,
 				snapshot: snapshotFor({
@@ -490,6 +467,9 @@ export async function reissueCertificate(input: {
 				code: generateCertificateCode(),
 				issuedByUserId: input.actorUserId,
 				issuanceBatchId: batchId,
+				// Reemissão é sempre ato da organização, mesmo que o
+				// documento original tenha sido emitido pelo titular.
+				origin: "organizer",
 			})
 			.returning({
 				id: eventCertificate.id,
@@ -507,20 +487,6 @@ export async function reissueCertificate(input: {
 			.set({ supersededByCertificateId: created.id })
 			.where(eq(eventCertificate.id, old.id));
 
-		const supersededActivityCertificateIds =
-			scope === "event" && preview.settings.overlapPolicy === "block"
-				? await supersedeActivityCertificates(tx, {
-						projectId: input.projectId,
-						kind,
-						userIds: [candidate.userId],
-						eventCertificateIdByUser: new Map([
-							[candidate.userId, created.id],
-						]),
-					})
-				: [];
-		const supersededActivityCertificates =
-			supersededActivityCertificateIds.length;
-
 		await tx.insert(eventLog).values({
 			projectId: input.projectId,
 			actorUserId: input.actorUserId,
@@ -530,7 +496,6 @@ export async function reissueCertificate(input: {
 				newCertificateId: created.id,
 				batchId,
 				overrides: overrides ?? {},
-				supersededActivityCertificateIds,
 			},
 		});
 
@@ -538,7 +503,6 @@ export async function reissueCertificate(input: {
 			certificateId: created.id,
 			code: created.code,
 			batchId,
-			supersededActivityCertificates,
 		};
 	});
 
@@ -595,7 +559,7 @@ export async function getActiveTemplateVersion(input: {
 		where: and(
 			eq(documentTemplate.projectId, input.projectId),
 			eq(documentTemplate.kind, `certificate_${input.kind}`),
-			eq(documentTemplate.scope, input.scope),
+			eq(documentTemplate.scope, templateScopeForIssueScope(input.scope)),
 		),
 	});
 }

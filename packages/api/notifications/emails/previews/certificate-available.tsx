@@ -1,20 +1,13 @@
-import { CertificateAvailableEmail } from "../certificate-available";
+import {
+	CertificateAvailableEmail,
+	certificateAvailablePreviewProps,
+} from "../certificate-available";
 
-import type { CertificateAvailableProps } from "../certificate-available";
-
-const props: CertificateAvailableProps = {
-	participantName: "Ana Paula de Souza",
-	eventName: "Semana de Computação",
-	accessUrl: "https://example.com/certificados",
-	certificates: [
-		{
-			label: "Participação",
-			workloadText: "40 horas",
-			code: "ABCD-EFGH-JKLM",
-		},
-	],
-};
-
-export default function Preview() {
-	return <CertificateAvailableEmail {...props} />;
+/**
+ * Dev-only entry point for `react-email dev` (see `pnpm --filter @verific/api
+ * email:dev`). As props vêm do template para a prévia não divergir do que o
+ * registry realmente envia.
+ */
+export default function CertificateAvailablePreview() {
+	return <CertificateAvailableEmail {...certificateAvailablePreviewProps} />;
 }

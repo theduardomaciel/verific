@@ -35,8 +35,16 @@ yarn-error.log*
 # Misc
 .DS_Store
 *.pem
+# Chave/certificado de teste do selo de certificados (ver docs/signatures-setup.md).
+# O .p12 carrega a chave privada: nunca pode entrar no repositório.
+*.p12
+*.key
+*.crt
 
 # Email previews written by the console notification provider (dev only)
 .email-previews/
 
 .vercel
+
+# Relatórios e anexos dos testes de navegador (Vitest browser mode)
+.vitest/

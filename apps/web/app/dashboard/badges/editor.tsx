@@ -462,7 +462,7 @@ export function BadgeEditor({
 		const qrOn = draft.items.some((i) => i.kind === "qr" && i.enabled);
 		if (qrOn && !profilesEnabled) {
 			list.push(
-				"Perfis desativados neste evento: o QR do perfil não leva a nada público. Ative os perfis ou desligue o QR.",
+				"Perfis desativados neste evento. O QR do perfil não leva a nada público; ative os perfis ou desligue o QR.",
 			);
 		}
 		for (const item of draft.items) {

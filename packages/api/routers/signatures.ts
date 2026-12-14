@@ -5,6 +5,7 @@ import { and, eq } from "@verific/drizzle/orm";
 import { eventSignature } from "@verific/drizzle/schema";
 import { z } from "@verific/zod";
 
+import { readableSignatureUrl } from "../certificates/signature-art";
 import { recordEvent } from "../lib/event-log";
 import { requireProjectPermission } from "../lib/project-access";
 import { storage } from "../lib/storage";
@@ -19,10 +20,21 @@ export const signaturesRouter = createTRPCRouter({
 				ctx.session.user.id,
 				"certificates.manage",
 			);
-			return db.query.eventSignature.findMany({
+			const rows = await db.query.eventSignature.findMany({
 				where: eq(eventSignature.projectId, input.projectId),
 				orderBy: (row, { asc }) => [asc(row.name)],
 			});
+			// `imageUrl` guarda a chave do objeto. Assinatura coletada por link
+			// vive em balde privado, então o navegador só abre o endereço
+			// assinado — e é ele que a tela usa como prévia.
+			return Promise.all(
+				rows.map(async (row) => ({
+					...row,
+					previewUrl:
+						(await readableSignatureUrl(row.imageUrl, 3600)) ??
+						row.imageUrl,
+				})),
+			);
 		}),
 
 	createSignature: protectedProcedure

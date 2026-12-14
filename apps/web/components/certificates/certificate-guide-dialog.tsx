@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import {
 	Archive,
 	ArrowRight,
 	Award,
+	BookOpen,
 	FileBadge,
 	Mail,
 	Settings2,
@@ -29,7 +31,7 @@ const STEPS = [
 		icon: Settings2,
 		title: "1. Configure o evento",
 		description:
-			"Em Configurações → Certificados, defina instituição emissora, edição, modalidade, crédito de recepção e carga mínima.",
+			"Em Configurações → Certificados, defina instituição emissora, edição, modalidade, crédito de participação no evento e carga mínima.",
 	},
 	{
 		icon: FileBadge,
@@ -47,13 +49,13 @@ const STEPS = [
 		icon: Award,
 		title: "4. Emita",
 		description:
-			"Em Certificados, revise a carga calculada (com o detalhamento de atividades e recepção), ajuste exceções e selecione quem recebe. O snapshot é gravado na emissão.",
+			"Em Certificados, revise a carga calculada (com o detalhamento de atividades e participação no evento), ajuste exceções e selecione quem recebe. Os dados são congelados no momento da emissão.",
 	},
 	{
 		icon: Mail,
 		title: "5. Entregue e valide",
 		description:
-			"Cada pessoa recebe por e-mail o link da página /certificados. A página /validar confirma a autenticidade pelo código ou QR.",
+			"Cada pessoa recebe por e-mail o link da página de certificados, e a página de verificação confirma a autenticidade pelo código ou pelo QR.",
 	},
 ];
 
@@ -64,10 +66,21 @@ export function CertificateGuideDialog({
 	trigger?: React.ReactNode;
 	archived?: boolean;
 }) {
+	// O guia aparece em três telas; o rodapé não oferece o caminho de casa
+	// para quem já está nela.
+	const pathname = usePathname();
+	const atCertificates = pathname === "/dashboard/certificates";
+	const atPreferences = pathname === "/dashboard/settings/preferences";
+
 	return (
 		<Dialog>
 			<DialogTrigger asChild>
-				{trigger ?? <Button variant="outline">Como funciona</Button>}
+				{trigger ?? (
+					<Button variant="outline">
+						<BookOpen />
+						Como funciona
+					</Button>
+				)}
 			</DialogTrigger>
 			<DialogContent className="max-h-[85svh] overflow-y-auto sm:max-w-2xl">
 				<DialogHeader>
@@ -117,12 +130,12 @@ export function CertificateGuideDialog({
 							ler bem no papel.
 						</li>
 						<li>
-							O certificado geral é o total oficial; os
-							certificados por atividade são partes dele e não
-							devem ser somados. A exclusividade já vem ativada
-							por padrão em Configurações → Certificados; se for
-							desativada, a mesma pessoa pode acumular os dois
-							documentos e somá-los por conta própria.
+							O total do evento é o total oficial; os certificados
+							por atividade são partes dele e não devem ser
+							somados. A exclusividade já vem ativada por padrão
+							em Configurações → Certificados; se for desativada,
+							a mesma pessoa pode acumular os dois documentos e
+							somá-los por conta própria.
 						</li>
 					</ul>
 					{archived === false ? (
@@ -137,7 +150,7 @@ export function CertificateGuideDialog({
 					<DialogClose asChild>
 						<Button variant="ghost">Fechar</Button>
 					</DialogClose>
-					{archived === false ? (
+					{archived === false && !atPreferences ? (
 						<Button asChild variant="outline">
 							<Link href="/dashboard/settings/preferences">
 								<Archive className="mr-2 h-4 w-4" />
@@ -145,12 +158,14 @@ export function CertificateGuideDialog({
 							</Link>
 						</Button>
 					) : null}
-					<Button asChild>
-						<Link href="/dashboard/certificates">
-							Ir para certificados
-							<ArrowRight className="ml-2 h-4 w-4" />
-						</Link>
-					</Button>
+					{atCertificates ? null : (
+						<Button asChild>
+							<Link href="/dashboard/certificates">
+								Ir para certificados
+								<ArrowRight className="ml-2 h-4 w-4" />
+							</Link>
+						</Button>
+					)}
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>

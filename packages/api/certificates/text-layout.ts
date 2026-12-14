@@ -8,8 +8,13 @@
  * `maxWidth` (pt no renderer, pt também na prévia) e `size` é o tamanho da
  * fonte nessa mesma unidade.
  *
- * Sintaxe suportada: `**negrito**`, `__sublinhado__`, `~~riscado~~` e
- * quebras de linha explícitas (`\n`).
+ * Sintaxe suportada: `**negrito**`, `^^itálico^^`, `__sublinhado__`,
+ * `~~riscado~~`, `{600}peso explícito{/}` e quebras de linha explícitas
+ * (`\n`).
+ *
+ * Peso explícito é absoluto (o organizador escolheu o peso daquele trecho) e
+ * `**` continua relativo (o degrau de ênfase acima do peso do bloco), para que
+ * um modelo salvo antes desta sintaxe imprima exatamente como antes.
  */
 
 export interface RichRun {
@@ -18,9 +23,13 @@ export interface RichRun {
 	italic?: boolean;
 	underline?: boolean;
 	strike?: boolean;
+	/** Peso pedido pelo token `{600}`. Ausente = o peso vem do bloco. */
+	weight?: number;
 }
 
 export interface LaidOutRun extends RichRun {
+	/** Peso já resolvido: é ele que escolhe a face impressa. */
+	weight: number;
 	width: number;
 }
 
@@ -29,12 +38,22 @@ export interface RichLine {
 	width: number;
 }
 
-export type TextMeasure = (text: string, bold: boolean, size: number) => number;
+/**
+ * Mede um trecho no peso resolvido do run. O peso é numérico porque a face
+ * impressa é escolhida por ele: `true/false` não distinguia 500 de 700.
+ */
+export type TextMeasure = (
+	text: string,
+	weight: number,
+	size: number,
+) => number;
 
 export interface TextLayoutInput {
 	text: string;
 	/** Tamanho inicial da fonte. */
 	size: number;
+	/** Peso do bloco, base do `**` relativo. Padrão: 400. */
+	weight?: number;
 	/** Tamanho mínimo antes de truncar. */
 	minSize: number;
 	maxWidth: number;
@@ -75,7 +94,9 @@ export const CERTIFICATE_WIDTH_SAFETY_PT = 0.75;
 export const CERTIFICATE_FALLBACK_ASCENT = 1;
 export const CERTIFICATE_FALLBACK_DESCENT = 0.25;
 
-type InlineFlags = Pick<RichRun, "bold" | "italic" | "underline" | "strike">;
+type InlineFlags = Pick<RichRun, "bold" | "italic" | "underline" | "strike"> & {
+	weight?: number;
+};
 
 const INLINE_MARKERS = [
 	{ token: "**", flag: "bold" },
@@ -83,6 +104,12 @@ const INLINE_MARKERS = [
 	{ token: "__", flag: "underline" },
 	{ token: "~~", flag: "strike" },
 ] as const;
+
+/** Abertura de peso explícito: `{600}`. O fechamento é sempre `{/}`. */
+const WEIGHT_TOKEN = /\{(\d{2,3})\}/;
+const WEIGHT_CLOSE = "{/}";
+const WEIGHT_MIN = 100;
+const WEIGHT_MAX = 900;
 
 function emptyFlags(): InlineFlags {
 	return {
@@ -94,6 +121,32 @@ function emptyFlags(): InlineFlags {
 }
 
 /**
+ * Peso com que um run é impresso. Explícito quando o texto pediu (`{600}`),
+ * relativo quando só há `**`: o degrau de ênfase acima do peso do bloco, que é
+ * o comportamento que os modelos salvos antes dos tokens já esperam.
+ */
+export function resolveRunWeight(
+	run: { bold?: boolean; weight?: number },
+	baseWeight: number,
+): number {
+	if (typeof run.weight === "number") return run.weight;
+	if (run.bold) return Math.max(700, Math.min(900, baseWeight + 300));
+	return baseWeight;
+}
+
+/**
+ * Pesos que o texto usa de fato, já resolvidos. Serve para carregar só as
+ * faces necessárias: um bloco sem token continua precisando de duas.
+ */
+export function collectTextWeights(text: string, baseWeight: number): number[] {
+	const weights = new Set<number>([baseWeight]);
+	for (const run of parseRichRuns(text)) {
+		weights.add(resolveRunWeight(run, baseWeight));
+	}
+	return [...weights].sort((a, b) => a - b);
+}
+
+/**
  * Parser simples de marcações inline. Suporta aninhamento (`**a __b__**`),
  * marcadores sem fechamento viram texto literal e a formatação é aplicada
  * por run — mantendo o texto puro serializável no layout.
@@ -101,7 +154,8 @@ function emptyFlags(): InlineFlags {
 function parseInline(text: string, flags: InlineFlags): RichRun[] {
 	let opening: {
 		token: string;
-		flag: keyof InlineFlags;
+		flag: keyof InlineFlags | null;
+		weight?: number;
 		index: number;
 	} | null = null;
 	for (const marker of INLINE_MARKERS) {
@@ -111,11 +165,28 @@ function parseInline(text: string, flags: InlineFlags): RichRun[] {
 			opening = { ...marker, index };
 		}
 	}
+	const weightMatch = WEIGHT_TOKEN.exec(text);
+	if (weightMatch) {
+		const value = Number(weightMatch[1]);
+		if (
+			value >= WEIGHT_MIN &&
+			value <= WEIGHT_MAX &&
+			(!opening || weightMatch.index < opening.index)
+		) {
+			opening = {
+				token: weightMatch[0],
+				flag: null,
+				weight: value,
+				index: weightMatch.index,
+			};
+		}
+	}
 	if (!opening) {
 		return text.length > 0 ? [{ text, ...flags }] : [];
 	}
+	const closeToken = opening.flag === null ? WEIGHT_CLOSE : opening.token;
 	const closeIndex = text.indexOf(
-		opening.token,
+		closeToken,
 		opening.index + opening.token.length,
 	);
 	if (closeIndex < 0) {
@@ -129,8 +200,11 @@ function parseInline(text: string, flags: InlineFlags): RichRun[] {
 	}
 	const before = text.slice(0, opening.index);
 	const inner = text.slice(opening.index + opening.token.length, closeIndex);
-	const after = text.slice(closeIndex + opening.token.length);
-	const innerFlags: InlineFlags = { ...flags, [opening.flag]: true };
+	const after = text.slice(closeIndex + closeToken.length);
+	const innerFlags: InlineFlags =
+		opening.flag === null
+			? { ...flags, bold: false, weight: opening.weight }
+			: { ...flags, [opening.flag]: true };
 	return [
 		...(before ? [{ text: before, ...flags }] : []),
 		...parseInline(inner, innerFlags),
@@ -149,6 +223,7 @@ export const parseBoldRuns = parseRichRuns;
 function sameStyle(a: RichRun, b: RichRun): boolean {
 	return (
 		a.bold === b.bold &&
+		a.weight === b.weight &&
 		Boolean(a.italic) === Boolean(b.italic) &&
 		Boolean(a.underline) === Boolean(b.underline) &&
 		Boolean(a.strike) === Boolean(b.strike)
@@ -175,18 +250,21 @@ interface Word {
 	italic: boolean;
 	underline: boolean;
 	strike: boolean;
+	/** Peso resolvido: é ele que mede e imprime. */
+	weight: number;
 }
 
 interface TextToken extends Word {
 	whitespace: boolean;
 }
 
-function flagsOf(run: RichRun): Omit<Word, "text"> {
+function flagsOf(run: RichRun, baseWeight: number): Omit<Word, "text"> {
 	return {
 		bold: run.bold,
 		italic: Boolean(run.italic),
 		underline: Boolean(run.underline),
 		strike: Boolean(run.strike),
+		weight: resolveRunWeight(run, baseWeight),
 	};
 }
 
@@ -195,7 +273,7 @@ function flagsOf(run: RichRun): Omit<Word, "text"> {
  * runs (`foo**bar**` continua "foobar", não "foo bar"). Espaços múltiplos
  * são colapsados em um.
  */
-function tokensOfParagraph(paragraph: string): TextToken[] {
+function tokensOfParagraph(paragraph: string, baseWeight: number): TextToken[] {
 	const tokens: TextToken[] = [];
 	for (const run of parseRichRuns(paragraph)) {
 		const pieces = run.text.split(/(\s+)/);
@@ -206,14 +284,14 @@ function tokensOfParagraph(paragraph: string): TextToken[] {
 				if (last && !last.whitespace) {
 					tokens.push({
 						text: " ",
-						...flagsOf(run),
+						...flagsOf(run, baseWeight),
 						whitespace: true,
 					});
 				}
 			} else {
 				tokens.push({
 					text: piece,
-					...flagsOf(run),
+					...flagsOf(run, baseWeight),
 					whitespace: false,
 				});
 			}
@@ -241,7 +319,7 @@ function splitWordToFit(
 	let current = "";
 	for (const char of chars) {
 		const candidate = current + char;
-		const width = measure(candidate, word.bold, size);
+		const width = measure(candidate, word.weight, size);
 		if (current && width > maxWidth + 1e-6) {
 			parts.push(current);
 			current = char;
@@ -264,7 +342,8 @@ function wrapParagraph(
 	let current: LaidOutRun[] = [];
 	let currentWidth = 0;
 	let pendingSpace: TextToken | null = null;
-	const spaceWidth = measure(" ", false, size);
+	const baseWeight = input.weight ?? 400;
+	const spaceWidth = measure(" ", baseWeight, size);
 
 	const pushLine = () => {
 		if (current.length === 0) return;
@@ -278,6 +357,7 @@ function wrapParagraph(
 		italic: token.italic,
 		underline: token.underline,
 		strike: token.strike,
+		weight: token.weight,
 	});
 
 	for (const token of tokens) {
@@ -285,7 +365,7 @@ function wrapParagraph(
 			if (current.length > 0) pendingSpace = token;
 			continue;
 		}
-		const width = measure(token.text, token.bold, size);
+		const width = measure(token.text, token.weight, size);
 		// Palavra maior que a linha: quebra no meio em vez de estourar ou
 		// encolher o bloco inteiro por causa de um único token.
 		if (width > input.maxWidth + 1e-6) {
@@ -294,7 +374,7 @@ function wrapParagraph(
 			const parts = splitWordToFit(token, size, measure, input.maxWidth);
 			for (let index = 0; index < parts.length; index++) {
 				const part = parts[index]!;
-				const partWidth = measure(part, token.bold, size);
+				const partWidth = measure(part, token.weight, size);
 				if (index < parts.length - 1) {
 					lines.push({
 						runs: [
@@ -357,7 +437,7 @@ function buildLines(
 	for (const paragraph of paragraphs) {
 		lines.push(
 			...wrapParagraph(
-				tokensOfParagraph(paragraph),
+				tokensOfParagraph(paragraph, input.weight ?? 400),
 				input,
 				size,
 				measure,
@@ -373,7 +453,7 @@ function lineFitsWidth(line: RichLine, maxWidth: number): boolean {
 
 /** Corta a linha até caber com reticências, preservando os runs. */
 function ellipsizeLine(line: RichLine, input: TextLayoutInput): RichLine {
-	const ellipsisWidth = input.measure("…", false, input.size);
+	const ellipsisWidth = input.measure("…", input.weight ?? 400, input.size);
 	const runs = line.runs.map((run) => ({ ...run }));
 	while (runs.length > 0) {
 		const last = runs[runs.length - 1]!;
@@ -384,7 +464,7 @@ function ellipsizeLine(line: RichLine, input: TextLayoutInput): RichLine {
 		}
 		chars.pop();
 		last.text = chars.join("");
-		last.width = input.measure(last.text, last.bold, input.size);
+		last.width = input.measure(last.text, last.weight, input.size);
 		const width =
 			runs.reduce((total, run) => total + run.width, 0) + ellipsisWidth;
 		if (width <= input.maxWidth + 1e-6) break;
@@ -401,6 +481,7 @@ function ellipsizeLine(line: RichLine, input: TextLayoutInput): RichLine {
 				italic: false,
 				underline: false,
 				strike: false,
+				weight: input.weight ?? 400,
 				width: ellipsisWidth,
 			},
 		],
@@ -482,7 +563,7 @@ export function layoutCertificateText(
 		const index = lines.length - 1;
 		const last = lines[index]!;
 		if (!last.runs.some((run) => run.text.endsWith("…"))) {
-			const ellipsisWidth = input.measure("…", false, size);
+			const ellipsisWidth = input.measure("…", input.weight ?? 400, size);
 			if (last.width + ellipsisWidth <= maxWidth + 1e-6) {
 				last.runs = [
 					...last.runs,
@@ -492,6 +573,7 @@ export function layoutCertificateText(
 						italic: false,
 						underline: false,
 						strike: false,
+						weight: input.weight ?? 400,
 						width: ellipsisWidth,
 					},
 				];

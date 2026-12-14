@@ -183,6 +183,48 @@
 			"when": 1793895064554,
 			"tag": "0025_luxuriant_killraven",
 			"breakpoints": true
+		},
+		{
+			"idx": 26,
+			"version": "7",
+			"when": 1796933465845,
+			"tag": "0026_light_union_jack",
+			"breakpoints": true
+		},
+		{
+			"idx": 27,
+			"version": "7",
+			"when": 1796935998500,
+			"tag": "0027_lame_sentinels",
+			"breakpoints": true
+		},
+		{
+			"idx": 28,
+			"version": "7",
+			"when": 1796937988066,
+			"tag": "0028_shallow_catseye",
+			"breakpoints": true
+		},
+		{
+			"idx": 29,
+			"version": "7",
+			"when": 1797070525584,
+			"tag": "0029_far_khan",
+			"breakpoints": true
+		},
+		{
+			"idx": 30,
+			"version": "7",
+			"when": 1797071495303,
+			"tag": "0030_woozy_bulldozer",
+			"breakpoints": true
+		},
+		{
+			"idx": 31,
+			"version": "7",
+			"when": 1797073169930,
+			"tag": "0031_yummy_komodo",
+			"breakpoints": true
 		}
 	]
 }

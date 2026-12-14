@@ -127,7 +127,7 @@ export function ExportImportActions({
 			const parsed = formVersionExportSchema.safeParse(json);
 			if (!parsed.success) {
 				toast.error(
-					"Arquivo inválido: não parece uma exportação do formulário.",
+					"Arquivo inválido. Não parece uma exportação do formulário.",
 				);
 				return;
 			}

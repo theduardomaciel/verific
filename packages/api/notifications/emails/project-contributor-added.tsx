@@ -38,7 +38,6 @@ export const projectContributorAddedSubject = (props: {
 export function ProjectContributorAddedEmail(
 	props: ProjectContributorAddedProps,
 ) {
-	const greetingName = props.recipientName;
 	return (
 		<VerificTransactionalLayout
 			brandName="verifIC"
@@ -48,16 +47,16 @@ export function ProjectContributorAddedEmail(
 			footerText="Você recebeu este e-mail porque foi adicionado como contribuidor de um projeto na verifIC."
 		>
 			<Text style={verificEmailStyles.badge}>Projeto compartilhado</Text>
-			<Text style={verificEmailStyles.title}>Novo acesso</Text>
+			<Text style={verificEmailStyles.title}>Você agora tem acesso</Text>
 			<Text style={verificEmailStyles.greeting}>
-				Olá, {greetingName}!
+				Olá, {props.recipientName}!
 			</Text>
 			<Text style={verificEmailStyles.paragraph}>
 				{props.addedByName
 					? `${props.addedByName} adicionou você como contribuidor do projeto `
 					: "Você foi adicionado como contribuidor do projeto "}
 				<strong>{props.projectName}</strong>. A partir de agora você
-				pode acessar o painel do projeto e colaborar na organização.
+				pode acessar o painel do projeto e ajudar na organização.
 			</Text>
 			<Section style={verificEmailStyles.panel}>
 				<Text style={verificEmailStyles.metaLabel}>Projeto</Text>

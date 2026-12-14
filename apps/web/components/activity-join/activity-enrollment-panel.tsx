@@ -79,7 +79,7 @@ export function ActivityEnrollmentPanel({
 			);
 		} else if (error) {
 			toast.error(
-				"Não foi possível confirmar: a oferta pode ter expirado.",
+				"Não foi possível confirmar. A oferta pode ter expirado.",
 			);
 		} else {
 			setSubmitted(true);
@@ -198,7 +198,7 @@ export function ActivityEnrollmentPanel({
 							<p className="text-muted-foreground text-sm">
 								{enrollment.hasForm
 									? "Preencha as informações abaixo para confirmar sua vaga."
-									: "Nenhuma informação adicional é necessária: confirme abaixo para garantir sua vaga."}
+									: "Nenhuma informação adicional é necessária. Confirme abaixo para garantir sua vaga."}
 							</p>
 							<ActivityEnrollmentForm
 								activity={activity}

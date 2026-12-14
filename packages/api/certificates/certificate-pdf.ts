@@ -1,6 +1,8 @@
 import { TRPCError } from "@trpc/server";
+import { createHash } from "node:crypto";
 
 import { db } from "@verific/drizzle";
+import { parseCertificateSettings } from "@verific/drizzle/certificate-settings";
 import { and, eq, sql } from "@verific/drizzle/orm";
 import {
 	documentTemplate,
@@ -9,10 +11,13 @@ import {
 } from "@verific/drizzle/schema";
 import { appUrl } from "@verific/env";
 
+import { recordEvent } from "../lib/event-log";
 import { getProjectAccess } from "../lib/project-access";
 import { storage } from "../lib/storage";
+import { sealCertificatePdf } from "../signatures/seal-pdf";
 import { certificateFileName } from "./format";
 import { renderCertificatePdf } from "./pdf";
+import { resolveSignatureArt } from "./signature-art";
 
 export interface CertificatePdfResult {
 	bytes: Uint8Array;
@@ -34,7 +39,7 @@ export async function getCertificatePdf(input: {
 		where: eq(eventCertificate.id, input.certificateId),
 		with: {
 			project: {
-				columns: { id: true, name: true },
+				columns: { id: true, name: true, certificateSettings: true },
 			},
 		},
 	});
@@ -135,13 +140,40 @@ export async function getCertificatePdf(input: {
 		}
 
 		const verificationUrl = `${appUrl}/validar/${certificate.code}`;
-		const bytes = await renderCertificatePdf({
+		// O renderer é puro: banco, storage e URL assinada ficam aqui.
+		const { art, log } = await resolveSignatureArt(layout);
+		const logSettings = parseCertificateSettings(
+			certificate.project.certificateSettings,
+		).signatureLog;
+		const rendered = await renderCertificatePdf({
 			layout,
 			snapshot: certificate.snapshot,
 			code: certificate.code,
 			verificationUrl,
 			issuedAt: certificate.issuedAt,
+			signatures: art,
+			signatureLog: logSettings.enabled
+				? {
+						entries: log,
+						options: {
+							showEmail: logSettings.showEmail,
+							showCpf: logSettings.showCpf,
+							showIp: logSettings.showIp,
+						},
+					}
+				: null,
 		});
+
+		// Selo PAdES. `null` só acontece fora de produção sem identidade
+		// configurada; nesse caso o PDF sai como foi renderizado e as colunas
+		// de selo ficam nulas, que é o que a verificação mostra.
+		const sealed = await sealCertificatePdf(rendered, {
+			location: certificate.snapshot.event.institution,
+		});
+		const bytes = sealed?.bytes ?? rendered;
+		// Hash dos bytes finais — depois do selo, nunca antes: assinar muda o
+		// arquivo, e o que a verificação recalcula é o que a pessoa baixou.
+		const pdfSha256 = createHash("sha256").update(bytes).digest("hex");
 
 		const key = `certificate-pdf/${certificate.projectId}/${certificate.id}/v${certificate.templateVersion}.pdf`;
 		try {
@@ -152,8 +184,29 @@ export async function getCertificatePdf(input: {
 			});
 			await db
 				.update(eventCertificate)
-				.set({ pdfKey: key, pdfRenderedAt: new Date() })
+				.set({
+					pdfKey: key,
+					pdfRenderedAt: new Date(),
+					pdfSha256,
+					sealedAt: sealed ? new Date() : null,
+					sealKind: sealed?.kind ?? null,
+					sealWarnings: sealed?.warnings ?? [],
+				})
 				.where(eq(eventCertificate.id, certificate.id));
+			if (sealed) {
+				await db.transaction(async (tx) => {
+					await recordEvent(tx, {
+						projectId: certificate.projectId,
+						type: "certificate.pdf_sealed",
+						metadata: {
+							certificateId: certificate.id,
+							sealKind: sealed.kind,
+							pdfSha256,
+							warnings: sealed.warnings.length,
+						},
+					});
+				});
+			}
 		} catch {
 			// Sem storage configurado, o download ainda funciona nesta requisição.
 		}

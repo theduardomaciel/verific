@@ -1,19 +1,24 @@
-import type { CertificateSnapshot } from "@verific/drizzle/certificate-template";
+import {
+	CERTIFICATE_RECEPTION_ACTIVITY_ID,
+	CERTIFICATE_RECEPTION_TITLE,
+	type CertificateSnapshot,
+} from "@verific/drizzle/certificate-template";
 import { DEFAULT_TIME_ZONE, formatInstant } from "@verific/drizzle/time";
 
 /**
  * Breakdown legível da carga horária congelada no snapshot. Usado na
  * página "Meus certificados" e na prévia de emissão.
  *
- * Módulo puro e client-safe. Certificados antigos não têm `reception`;
- * nesse caso a diferença entre o total e as atividades é exibida como
- * "outros créditos" (recepção), desde que o total não tenha sido ajustado
- * manualmente.
+ * Módulo puro e client-safe. Toda linha vem de `activities` ou de
+ * `reception`: o snapshot guarda a atividade sintética da recepção em
+ * `activities` para os placeholders do PDF, mas a exibição usa os créditos por
+ * dia/período, então a linha sintética é descartada aqui para não somar duas
+ * vezes.
  */
 
 export interface WorkloadBreakdownLine {
 	key: string;
-	group: "activity" | "reception" | "other";
+	group: "activity" | "reception";
 	label: string;
 	meta: string | null;
 	minutes: number;
@@ -24,7 +29,6 @@ type BreakdownSnapshot = Pick<
 	"activities" | "workloadMinutes"
 > & {
 	reception?: CertificateSnapshot["reception"] | null;
-	overrides?: CertificateSnapshot["overrides"] | null;
 };
 
 function shortDay(instant: string | null | undefined): string | null {
@@ -57,10 +61,15 @@ function dayLabel(day: string): string {
 export function buildWorkloadBreakdown(
 	snapshot: BreakdownSnapshot,
 ): WorkloadBreakdownLine[] {
-	const activities = [...snapshot.activities].sort(
-		(a, b) =>
-			new Date(a.dateStart).getTime() - new Date(b.dateStart).getTime(),
-	);
+	// A atividade sintética da recepção não vira linha de atividade: as horas
+	// dela saem agrupadas por período logo abaixo, a partir de `reception`.
+	const activities = snapshot.activities
+		.filter((activity) => activity.id !== CERTIFICATE_RECEPTION_ACTIVITY_ID)
+		.sort(
+			(a, b) =>
+				new Date(a.dateStart).getTime() -
+				new Date(b.dateStart).getTime(),
+		);
 	const lines: WorkloadBreakdownLine[] = activities.map((activity) => ({
 		key: `activity:${activity.id}`,
 		group: "activity",
@@ -78,8 +87,8 @@ export function buildWorkloadBreakdown(
 		const key = credit.periodLabel ?? "fixed";
 		const entry = creditsByPeriod.get(key) ?? {
 			label: credit.periodLabel
-				? `Recepção — ${credit.periodLabel}`
-				: "Recepção",
+				? `${CERTIFICATE_RECEPTION_TITLE} — ${credit.periodLabel}`
+				: CERTIFICATE_RECEPTION_TITLE,
 			minutes: 0,
 			days: new Set<string>(),
 		};
@@ -97,22 +106,6 @@ export function buildWorkloadBreakdown(
 			meta:
 				days.length === 1 ? dayLabel(days[0]!) : `${days.length} dias`,
 			minutes: credit.minutes,
-		});
-	}
-
-	const activitiesMinutes = activities.reduce(
-		(total, activity) => total + activity.durationMinutes,
-		0,
-	);
-	const overridden = snapshot.overrides?.workloadMinutes !== undefined;
-	const unaccounted = snapshot.workloadMinutes - activitiesMinutes;
-	if (!overridden && reception.length === 0 && unaccounted > 0) {
-		lines.push({
-			key: "other:reception",
-			group: "other",
-			label: "Recepção e outros créditos",
-			meta: null,
-			minutes: unaccounted,
 		});
 	}
 

@@ -10,6 +10,7 @@ export const formFieldTypes = [
 	"radio_group",
 	"checkbox",
 	"phone",
+	"cpf",
 	"email",
 	"social_links",
 ] as const;
@@ -28,6 +29,7 @@ export const formFieldTypeLabels: Record<FormFieldType, string> = {
 	radio_group: "Grupo de rádio",
 	checkbox: "Checkbox",
 	phone: "Telefone",
+	cpf: "CPF",
 	email: "E-mail",
 	social_links: "Links sociais",
 };
