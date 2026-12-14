@@ -424,9 +424,7 @@ async function getMeasureFont(family: string, weight: number) {
 	const cached = measureFonts.get(key);
 	if (cached) return cached;
 	const bytes = await loader.getFontBytes(family, weight);
-	const font = (await measureDocument.embedFont(
-		bytes,
-	)) as unknown as PdfMeasureFont;
+	const font = measureDocument.embedFont(bytes) as unknown as PdfMeasureFont;
 	measureFonts.set(key, font);
 	return font;
 }
@@ -1093,10 +1091,7 @@ export async function renderCertificatePdf(input: {
 
 	await drawBackground(pdf, layout, page, pageWidthPt, pageHeightPt);
 
-	const fontCache = new Map<
-		string,
-		Awaited<ReturnType<typeof pdf.embedFont>>
-	>();
+	const fontCache = new Map<string, ReturnType<typeof pdf.embedFont>>();
 	const getFont = async (
 		family: string,
 		weight: number,
@@ -1106,7 +1101,7 @@ export async function renderCertificatePdf(input: {
 		const cached = fontCache.get(key);
 		if (cached) return cached;
 		const bytes = await loader.getFontBytes(family, weight, style);
-		const font = await pdf.embedFont(bytes);
+		const font = pdf.embedFont(bytes);
 		fontCache.set(key, font);
 		return font;
 	};

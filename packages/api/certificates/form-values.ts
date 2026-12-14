@@ -15,6 +15,7 @@ function valueToString(value: unknown): string {
 	if (typeof value === "number" || typeof value === "boolean") {
 		return String(value);
 	}
+	if (typeof value === "bigint") return value.toString();
 	if (Array.isArray(value)) {
 		return value
 			.map((item) => valueToString(item))
@@ -31,7 +32,8 @@ function valueToString(value: unknown): string {
 			return "";
 		}
 	}
-	return String(value);
+	// Symbol e função não têm texto útil para impressão no certificado.
+	return "";
 }
 
 /**

@@ -111,8 +111,19 @@ function toWarnings(warnings: SignWarning[] | undefined) {
 	return warnings.map((warning) => {
 		const record = warning as unknown as Record<string, unknown>;
 		return {
-			code: String(record["code"] ?? record["type"] ?? "sign_warning"),
-			message: String(record["message"] ?? "Aviso do assinador de PDF."),
+			code:
+				warningText(record["code"]) ??
+				warningText(record["type"]) ??
+				"sign_warning",
+			message:
+				warningText(record["message"]) ?? "Aviso do assinador de PDF.",
 		};
 	});
+}
+
+/** Só texto vira aviso; o resto descarta e cai no genérico. */
+function warningText(value: unknown): string | undefined {
+	if (typeof value === "string") return value;
+	if (typeof value === "number") return String(value);
+	return undefined;
 }
