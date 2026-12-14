@@ -191,13 +191,18 @@ export function ActivityWaitlistedEmail(props: ActivityWaitlistedProps) {
 		>
 			<Text style={emailStyles.paragraph}>
 				As vagas de <strong>{props.activityName}</strong> estão
-				esgotadas no momento, então você entrou na fila de espera.
-				{props.position
-					? ` Sua posição atual é ${props.position}ª.`
-					: ""}{" "}
-				Se uma vaga abrir, avisaremos por e-mail e você terá um prazo
-				para confirmar.
+				esgotadas no momento, então você entrou na fila de espera. Se
+				uma vaga abrir, avisaremos por e-mail e você terá um prazo para
+				confirmar.
 			</Text>
+			{props.position ? (
+				<Section style={emailStyles.panel}>
+					<Text style={emailStyles.metaLabel}>Posição na fila</Text>
+					<Text
+						style={emailStyles.metaValue}
+					>{`${props.position}ª`}</Text>
+				</Section>
+			) : null}
 			<ActivityDetails
 				dateText={props.activityDateText}
 				location={props.activityLocation}
