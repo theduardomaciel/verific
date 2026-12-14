@@ -8,6 +8,7 @@ import {
 	estimateFontPayload,
 	filterFontCatalog,
 	normalizeSearch,
+	stepFontScale,
 } from "./font-picker-utils";
 
 const ENTRIES: FontCatalogEntry[] = [
@@ -119,5 +120,25 @@ describe("defaultFontForRole", () => {
 		expect(defaultFontForRole("heading").family).toBe("REM");
 		expect(defaultFontForRole("subtitle").family).toBe("REM");
 		expect(defaultFontForRole("body").family).toBe("Hanken Grotesk");
+	});
+});
+
+describe("stepFontScale", () => {
+	const heading = { min: 0.5, max: 1.5, step: 0.05 };
+
+	it("alinha no degrau de 5%", () => {
+		expect(stepFontScale(1.07, heading)).toBe(1.05);
+		expect(stepFontScale(1.08, heading)).toBe(1.1);
+	});
+
+	it("prende ao intervalo do papel", () => {
+		expect(stepFontScale(9, heading)).toBe(1.5);
+		expect(stepFontScale(0, heading)).toBe(0.5);
+	});
+
+	it("não deixa ruído de ponto flutuante na escala gravada", () => {
+		// 0.7 * 3 degraus = 1.0500000000000002 se somar em vez de alinhar.
+		expect(stepFontScale(1.05, heading)).toBe(1.05);
+		expect(stepFontScale(1, { min: 0.75, max: 1.25, step: 0.05 })).toBe(1);
 	});
 });
