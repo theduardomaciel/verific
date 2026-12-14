@@ -102,7 +102,7 @@ export async function renderCertificateAvailable(
 export const certificateAvailablePreviewProps: CertificateAvailableProps = {
 	participantName: "Ana Paula de Souza",
 	eventName: "Semana de Computação",
-	accessUrl: "https://example.com/certificados",
+	accessUrl: "https://example.com/certificados/semana-de-computacao",
 	certificates: [
 		{
 			label: "Total do evento",

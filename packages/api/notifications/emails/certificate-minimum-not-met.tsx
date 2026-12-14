@@ -46,8 +46,9 @@ export function CertificateMinimumNotMetEmail(
 			</Text>
 			<Text style={emailStyles.paragraph}>
 				O certificado considera a presença registrada nas atividades do
-				evento. Se você acredita que houve um erro no registro, fale com
-				a organização do evento.
+				evento. Se você participou de algo que não entrou na conta, peça
+				uma revisão pela página de certificados: a organização confere a
+				chamada e corrige a presença se for o caso.
 			</Text>
 			<EmailCta href={props.accessUrl} label="Abrir o evento" />
 		</EmailLayout>
@@ -76,5 +77,5 @@ export const certificateMinimumNotMetPreviewProps: CertificateMinimumNotMetProps
 	{
 		participantName: "Ana Paula de Souza",
 		eventName: "Semana de Computação",
-		accessUrl: "https://example.com/evento",
+		accessUrl: "https://example.com/certificados/semana-de-computacao",
 	};
