@@ -16,6 +16,7 @@ import {
 	parseCertificateSettings,
 	type CertificateSettings,
 } from "@verific/drizzle/certificate-settings";
+import { DEFAULT_TIME_ZONE, formatInstant } from "@verific/drizzle/time";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -302,7 +303,7 @@ function CertificateSettingsForm({
 							Este evento já tem {seal.certificateCount}{" "}
 							certificado(s) emitido(s)
 							{seal.sealedAt
-								? ` desde ${new Date(seal.sealedAt).toLocaleDateString("pt-BR")}`
+								? ` desde ${formatInstant(seal.sealedAt, DEFAULT_TIME_ZONE, { dateStyle: "short" })}`
 								: ""}
 							. Modo de emissão, crédito de participação no
 							evento, carga mínima, sobreposição e escopos por

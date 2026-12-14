@@ -5,11 +5,14 @@ import { useState } from "react";
 import { Copy, RotateCw, Send, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { formatInstant } from "@verific/drizzle/time";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { SignatureRequestDialog } from "@/components/certificates/signature-request-dialog";
+import { useEventTimeZone } from "@/components/event-time-zone";
 
 import { trpc } from "@/lib/trpc/react";
 
@@ -47,6 +50,7 @@ const STATUS_VARIANTS: Record<
 };
 
 export function SignatureRequestsCard({ projectId }: { projectId: string }) {
+	const timeZone = useEventTimeZone();
 	const utils = trpc.useUtils();
 	const [dialogOpen, setDialogOpen] = useState(false);
 	const list = trpc.listSignatureRequests.useQuery({ projectId });
@@ -124,6 +128,14 @@ export function SignatureRequestsCard({ projectId }: { projectId: string }) {
 						row.status === "viewed" ||
 						row.status === "authenticated" ||
 						row.status === "pending";
+					const timeline = row.signedAt
+						? `Assinou em ${formatDate(row.signedAt, timeZone)}`
+						: row.tokenExpiresAt
+							? `Convite válido até ${formatDate(
+									row.tokenExpiresAt,
+									timeZone,
+								)}`
+							: "Sem prazo";
 					return (
 						<div
 							key={row.id}
@@ -151,11 +163,7 @@ export function SignatureRequestsCard({ projectId }: { projectId: string }) {
 										: ""}
 								</p>
 								<p className="text-muted-foreground text-xs">
-									{row.signedAt
-										? `Assinou em ${formatDate(row.signedAt)}`
-										: row.tokenExpiresAt
-											? `Convite válido até ${formatDate(row.tokenExpiresAt)}`
-											: "Sem prazo"}
+									{timeline}
 								</p>
 							</div>
 							<div className="flex flex-wrap items-center gap-1">
@@ -242,12 +250,11 @@ export function SignatureRequestsCard({ projectId }: { projectId: string }) {
 	);
 }
 
-function formatDate(value: string | Date): string {
+function formatDate(value: string | Date, timeZone: string): string {
 	const date = value instanceof Date ? value : new Date(value);
 	if (Number.isNaN(date.getTime())) return "—";
-	return new Intl.DateTimeFormat("pt-BR", {
+	return formatInstant(date, timeZone, {
 		dateStyle: "short",
 		timeStyle: "short",
-		timeZone: "America/Maceio",
-	}).format(date);
+	});
 }
