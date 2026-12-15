@@ -374,3 +374,23 @@ A **prévia do documento** no editor fica de fora, de propósito: ela mostra o q
 impresso, e inverter por tema de navegador faria o editor mentir sobre o PDF. Para modelo
 de arte escura existe o controle `tone: "invert"` do próprio bloco, que vale igual no
 editor e no arquivo.
+
+## 19. Desenhar no celular: ampliar e girar
+
+Em pé, o celular não tem largura para um traço à mão. O pad de coleta
+(`SignaturePadInput`, usado em `/assinar/[token]`) tem um botão **Ampliar** que leva a
+área de desenho para a janela inteira e, no Chrome do Android, entra em tela cheia e
+trava a orientação em paisagem. A trava só vale em tela cheia, então ela vai junto com o
+`requestFullscreen` — e é o que resolve para quem está com o giro automático desligado. O
+Safari do iPhone não tem nem `requestFullscreen` nem `ScreenOrientation.lock`: lá a
+sobreposição ocupa a tela e uma dica pede para deitar o aparelho. A dica só aparece em
+tela estreita em pé (abaixo de 640 px de largura); num monitor em janela retrato ela
+mentiria sobre o que fazer.
+
+Redimensionar o canvas zera o traço, e a área muda de tamanho o tempo todo: girar o
+aparelho, abrir o modo ampliado, a barra do navegador aparecer. Por isso o `resize` guarda
+os pontos crus do `signature_pad` e os devolve reescalados para a área nova
+(`components/certificates/signature-stroke.ts`, coberto por `signature-stroke.test.ts`).
+A espessura fica como está: é o mesmo desenho, em outra proporção. Sair da tela cheia
+pelo gesto do sistema, apertar `Esc` ou tocar em **Concluir** desmonta o modo, para
+ninguém ficar preso numa sobreposição que já não ocupa a janela.
