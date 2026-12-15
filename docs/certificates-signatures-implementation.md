@@ -391,6 +391,27 @@ Redimensionar o canvas zera o traço, e a área muda de tamanho o tempo todo: gi
 aparelho, abrir o modo ampliado, a barra do navegador aparecer. Por isso o `resize` guarda
 os pontos crus do `signature_pad` e os devolve reescalados para a área nova
 (`components/certificates/signature-stroke.ts`, coberto por `signature-stroke.test.ts`).
-A espessura fica como está: é o mesmo desenho, em outra proporção. Sair da tela cheia
-pelo gesto do sistema, apertar `Esc` ou tocar em **Concluir** desmonta o modo, para
-ninguém ficar preso numa sobreposição que já não ocupa a janela.
+A geometria acompanha a área, e voltar ao tamanho anterior devolve o desenho pixel a pixel.
+Sair da tela cheia pelo gesto do sistema, apertar `Esc` ou tocar em **Concluir** desmonta
+o modo, para ninguém ficar preso numa sobreposição que já não ocupa a janela.
+
+### A espessura do traço muda, e é esperado
+
+O `signature_pad` não guarda a largura da pena: guarda `x`, `y`, `time` e `pressure` por
+ponto e rederiva a largura de `velocidade = distância / Δtime` a cada redesenho, presa
+entre `minWidth` 0.8 e `maxWidth` 2.6 CSS px. O rescalonamento mexe nas posições e deixa os
+tempos como estavam; estreitar a área encurta as distâncias com o mesmo Δtime, a velocidade
+cai e a pena engrossa. Medido no Chromium, traço desenhado numa área de 758 px e depois
+estreitado para 378 px: 2.85 px de tinta média → 3.73 px (+31%); de volta a 758 px, os
+pixels ficam idênticos aos originais. Na prática, girar no meio da assinatura deixa a parte
+já desenhada mais grossa que os traços feitos depois do giro.
+
+Isso fica como está porque a escala é anisotrópica (o eixo x muda ~0.5, o y ~1.0) e
+espessura é um escalar: não existe valor que preserve as duas direções. Escalar também os
+`time` pelo fator de x consertaria o traço horizontal e erraria o vertical. Duas coisas a
+**não** fazer: `velocityFilterWeight: 0` para "estabilizar" a largura, que achata a
+assinatura inteira numa linha de espessura única no primeiro giro; e multiplicar os `time`
+absolutos (≈ 1,7 × 10¹² ms) por fatores, porque a precisão do Δtime se degrada até dois
+pontos empatarem — e Δtime zero vira um segmento de `maxWidth`. O que chega ao PDF é o
+bitmap da tela no momento do envio (`toDataURL` é `canvas.toDataURL()`), então a espessura
+enviada é sempre a que a pessoa viu.
