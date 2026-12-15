@@ -40,6 +40,7 @@ export const SEALED_SETTING_KEYS = [
 	"overlapPolicy",
 	"speakerMode",
 	"monitorMode",
+	"perActivityParticipantAll",
 	"perActivityParticipantActivityIds",
 ] as const;
 
@@ -53,6 +54,8 @@ export const SEALED_SETTING_LABELS: Record<SealedSettingKey, string> = {
 	overlapPolicy: "sobreposição de certificados",
 	speakerMode: "certificados de palestrante",
 	monitorMode: "certificados de monitor",
+	perActivityParticipantAll:
+		"quais atividades emitem certificado por atividade",
 	perActivityParticipantActivityIds:
 		"atividades com certificado por atividade",
 };

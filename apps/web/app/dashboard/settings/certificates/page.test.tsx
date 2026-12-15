@@ -10,7 +10,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import CertificateSettingsPage from "./page";
 
-afterEach(cleanup);
+afterEach(() => {
+	cleanup();
+	state.activities = [];
+});
 
 beforeAll(() => {
 	vi.stubGlobal(
@@ -25,7 +28,15 @@ beforeAll(() => {
 });
 
 const { state } = vi.hoisted(() => ({
-	state: { sealed: true },
+	state: {
+		sealed: true,
+		activities: [] as Array<{
+			id: string;
+			name: string;
+			workload: number | null;
+			sessions: never[];
+		}>,
+	},
 }));
 
 vi.mock("@/lib/trpc/react", () => ({
@@ -79,7 +90,11 @@ vi.mock("@/lib/trpc/react", () => ({
 			useMutation: () => ({ mutate: vi.fn(), isPending: false }),
 		},
 		listCertificateActivities: {
-			useQuery: () => ({ data: [], isPending: false, isError: false }),
+			useQuery: () => ({
+				data: state.activities,
+				isPending: false,
+				isError: false,
+			}),
 		},
 		getCertificateFieldOptions: {
 			useQuery: () => ({
@@ -279,5 +294,43 @@ describe("CertificateSettingsPage campos da conferência", () => {
 		expect(
 			screen.getByText("Você tem alterações não salvas."),
 		).toBeTruthy();
+	});
+});
+
+/**
+ * A lista sempre abriu com tudo marcado: restringir o documento por atividade
+ * custava desmarcar uma a uma. A caixa do cabeçalho marca e desmarca o que a
+ * lista mostra, e o estado dela acompanha a seleção.
+ */
+describe("CertificateSettingsPage atividades que emitem", () => {
+	it("desmarca e remarca a lista inteira de uma vez", () => {
+		state.sealed = false;
+		state.activities = [
+			{
+				id: "44444444-4444-4444-8444-444444444444",
+				name: "Minicurso de Rust",
+				workload: 2,
+				sessions: [],
+			},
+			{
+				id: "55555555-5555-4555-8555-555555555555",
+				name: "Palestra de abertura",
+				workload: 1,
+				sessions: [],
+			},
+		];
+		render(<CertificateSettingsPage />);
+
+		const lista = card("Certificados por atividade");
+		const [todas, primeira] = lista.getAllByRole("checkbox");
+		expect(todas?.getAttribute("aria-checked")).toBe("true");
+		expect(primeira?.getAttribute("aria-checked")).toBe("true");
+
+		fireEvent.click(todas!);
+		expect(todas?.getAttribute("aria-checked")).toBe("false");
+		expect(primeira?.getAttribute("aria-checked")).toBe("false");
+
+		fireEvent.click(todas!);
+		expect(primeira?.getAttribute("aria-checked")).toBe("true");
 	});
 });

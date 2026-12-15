@@ -1,3 +1,4 @@
+import { allActivitiesEmit } from "@verific/drizzle/certificate-settings";
 import type { CertificateSettings } from "@verific/drizzle/certificate-settings";
 
 import type { CertificateKind, CertificateScope } from "./candidates";
@@ -44,8 +45,8 @@ export const SPEAKER_OPTION = {
  * pessoa (monitoria e palestra), por isso os ids chegam de fora — vêm dos
  * candidatos agregados, que já sabem onde cada um está inscrito.
  *
- * Na participação vale a mesma regra da emissão: lista vazia = todas, então
- * os ids vêm de fora também nesse caso.
+ * Na participação vale a mesma regra da emissão: quando todas as atividades
+ * emitem, os ids vêm de fora também.
  */
 export function partOptionSpecs(
 	settings: CertificateSettings,
@@ -56,10 +57,9 @@ export function partOptionSpecs(
 	} = {},
 ): CertificateOptionSpec[] {
 	const specs: CertificateOptionSpec[] = [];
-	const participantIds =
-		settings.perActivityParticipantActivityIds.length > 0
-			? settings.perActivityParticipantActivityIds
-			: (activities.participantActivityIds ?? []);
+	const participantIds = allActivitiesEmit(settings)
+		? (activities.participantActivityIds ?? [])
+		: settings.perActivityParticipantActivityIds;
 	for (const activityId of participantIds) {
 		specs.push({ kind: "participant", scope: "activity", activityId });
 	}

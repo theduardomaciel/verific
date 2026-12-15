@@ -195,9 +195,11 @@ O que exige atenção:
 - **Sobreposição bloqueada** (padrão) impede a mesma pessoa de ter o total do evento e as
   partes. Desligar mostra o alerta "Risco de uso indevido" e é uma decisão institucional, não
   um ajuste de tela: o titular passa a poder somar os PDFs.
-- **Atividades liberadas**: a lista vazia significa **todas**, inclusive as criadas depois.
-  Ao desmarcar a primeira, a lista inteira é materializada e atividades novas deixam de entrar
-  sozinhas.
+- **Atividades liberadas**: sem nenhuma desmarcada, **todas** emitem, inclusive as criadas
+  depois. Ao desmarcar a primeira, a lista inteira é materializada e atividades novas deixam de
+  entrar sozinhas. A caixa de cima marca ou desmarca de uma vez as atividades que a lista está
+  mostrando (o filtro), então desmarcar todas deixa o evento sem documento por atividade — o
+  total do evento continua sendo emitido.
 - **Papéis por tipo de atividade** alimentam `{{role}}`, `{{do_da}}`, `{{no_na}}` e
   `{{realizado}}` nos modelos. O rótulo na tela é a chave da categoria (`lecture`,
   `workshop`, …), não o nome em português.

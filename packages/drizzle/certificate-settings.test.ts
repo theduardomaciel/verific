@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+	allowsPerActivityParticipant,
 	certificateSettingsSchema,
 	defaultCertificateSettings,
 	parseCertificateSettings,
 } from "./certificate-settings";
+
+const ACTIVITY_ID = "3f1c6f0e-1f4e-4c34-9d2b-1b1e0b0a9c11";
+const OTHER_ACTIVITY_ID = "5a8f2d61-6c2b-4f7e-8a1d-2c9f4b3e7d05";
 
 describe("certificateSettingsSchema", () => {
 	it("aplica defaults seguros", () => {
@@ -178,5 +182,51 @@ describe("certificateSettingsSchema", () => {
 			sendMinimumNotMet: false,
 			sendReadyToIssue: true,
 		});
+	});
+});
+
+/**
+ * A marca de "todas as atividades" é o que separa "todas" de "nenhuma": sem
+ * ela, a lista vazia só sabia dizer todas.
+ */
+describe("atividades do documento por atividade", () => {
+	it("vale como todas em uma linha antiga com a lista vazia", () => {
+		const settings = parseCertificateSettings({
+			perActivityParticipantActivityIds: [],
+		});
+
+		expect(settings.perActivityParticipantAll).toBe(true);
+		expect(allowsPerActivityParticipant(settings, ACTIVITY_ID)).toBe(true);
+	});
+
+	it("deriva da lista explícita de uma linha antiga", () => {
+		const settings = parseCertificateSettings({
+			perActivityParticipantActivityIds: [ACTIVITY_ID],
+		});
+
+		expect(settings.perActivityParticipantAll).toBe(false);
+		expect(allowsPerActivityParticipant(settings, ACTIVITY_ID)).toBe(true);
+		expect(allowsPerActivityParticipant(settings, OTHER_ACTIVITY_ID)).toBe(
+			false,
+		);
+	});
+
+	it("não deixa nenhuma atividade emitir com a marca desligada", () => {
+		const settings = parseCertificateSettings({
+			perActivityParticipantAll: false,
+			perActivityParticipantActivityIds: [],
+		});
+
+		expect(settings.perActivityParticipantAll).toBe(false);
+		expect(allowsPerActivityParticipant(settings, ACTIVITY_ID)).toBe(false);
+	});
+
+	it("ignora a lista enquanto todas as atividades emitem", () => {
+		const settings = parseCertificateSettings({
+			perActivityParticipantAll: true,
+			perActivityParticipantActivityIds: [OTHER_ACTIVITY_ID],
+		});
+
+		expect(allowsPerActivityParticipant(settings, ACTIVITY_ID)).toBe(true);
 	});
 });
