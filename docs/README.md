@@ -24,6 +24,7 @@ Leia antes de mexer na área correspondente. Descrevem o comportamento atual, n�
 | [`gamification.md`](./gamification.md)                                                     | pontos, ranking público e adesivos                                  |
 | [`certificates-signatures-implementation.md`](./certificates-signatures-implementation.md) | arquitetura da assinatura remota e do selo PAdES                    |
 | [`signatures-setup.md`](./signatures-setup.md)                                             | para deixar a assinatura de certificados funcionando na sua máquina |
+| [`certificates-setup.md`](./certificates-setup.md)                                         | para configurar o módulo de certificados de ponta a ponta           |
 | [`certificates-privacy.md`](./certificates-privacy.md)                                     | o que é guardado, por quê, e como responder a pedidos LGPD          |
 
 ## 3. Notas diferidas
