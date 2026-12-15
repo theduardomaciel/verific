@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { formatInstant } from "@verific/drizzle/time";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	Dialog,
 	DialogClose,
@@ -20,6 +21,7 @@ import {
 	DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 import { useEventTimeZone } from "@/components/event-time-zone";
 
@@ -289,18 +291,21 @@ export function AddUsersDialog({
 
 						{allowOverCapacity && isFull ? (
 							<div className="flex w-full flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3">
-								<label className="flex cursor-pointer items-start gap-3">
-									<input
-										type="checkbox"
+								<div className="flex items-start gap-3">
+									<Checkbox
 										id="overbook-checkbox"
-										aria-label="Adicionar mesmo sem vagas"
-										className="mt-1"
+										aria-labelledby="overbook-checkbox-label"
 										checked={overbook}
-										onChange={(e) =>
-											setOverbook(e.target.checked)
+										onCheckedChange={(checked) =>
+											setOverbook(checked === true)
 										}
+										className="mt-1"
 									/>
-									<span className="flex flex-col gap-0.5">
+									<Label
+										id="overbook-checkbox-label"
+										htmlFor="overbook-checkbox"
+										className="flex cursor-pointer flex-col gap-0.5 font-normal"
+									>
 										<span className="text-sm font-medium">
 											Adicionar mesmo sem vagas
 										</span>
@@ -310,8 +315,8 @@ export function AddUsersDialog({
 											chamada. Use quando a organização
 											decidir acomodar alguém.
 										</span>
-									</span>
-								</label>
+									</Label>
+								</div>
 								{overbook ? (
 									<Input
 										placeholder="Motivo (opcional)"

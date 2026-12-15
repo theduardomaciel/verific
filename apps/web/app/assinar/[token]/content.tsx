@@ -10,6 +10,7 @@ import { DEFAULT_TIME_ZONE, formatInstant } from "@verific/drizzle/time";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -477,15 +478,19 @@ function CaptureStep({ token, data }: { token: string; data: ViewData }) {
 			</div>
 
 			<div className="flex items-start gap-2">
-				<input
+				<Checkbox
 					id={consentId}
-					type="checkbox"
+					aria-labelledby={`${consentId}-text`}
 					checked={consent}
 					disabled={submit.isPending}
-					onChange={(event) => setConsent(event.target.checked)}
-					className="mt-1 size-4 shrink-0"
+					onCheckedChange={(checked) => setConsent(checked === true)}
+					className="mt-1"
 				/>
-				<label htmlFor={consentId} className="text-sm leading-relaxed">
+				<Label
+					id={`${consentId}-text`}
+					htmlFor={consentId}
+					className="text-sm leading-relaxed font-normal"
+				>
 					Declaro que sou <strong>{data.signerName}</strong> e que
 					assino voluntariamente os certificados de{" "}
 					<strong>{data.eventName}</strong>. Tenho ciência de que se
@@ -493,7 +498,7 @@ function CaptureStep({ token, data }: { token: string; data: ViewData }) {
 					registrados a data, a hora, o endereço IP e o navegador
 					utilizados, além do código de confirmação enviado por
 					e-mail.
-				</label>
+				</Label>
 			</div>
 
 			{error ? (
