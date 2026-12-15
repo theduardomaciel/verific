@@ -119,6 +119,23 @@ describe("changedSealedSettings", () => {
 			"perActivityParticipantActivityIds",
 		]);
 	});
+
+	it("acusa deixar de emitir por atividade para todas", () => {
+		const activityId = "3f1c6f0e-1f4e-4c34-9d2b-1b1e0b0a9c11";
+		const before = withSettings({
+			perActivityParticipantAll: true,
+			perActivityParticipantActivityIds: [],
+		});
+		const after = withSettings({
+			perActivityParticipantAll: false,
+			perActivityParticipantActivityIds: [activityId],
+		});
+
+		expect(changedSealedSettings(before, after)).toEqual([
+			"perActivityParticipantAll",
+			"perActivityParticipantActivityIds",
+		]);
+	});
 });
 
 describe("assertSealedSettingsUnchanged", () => {

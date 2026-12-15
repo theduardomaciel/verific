@@ -257,11 +257,20 @@ export const certificateSettingsSchema = z
 		speakerMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
 		monitorMode: z.enum(["aggregate", "per_activity"]).default("aggregate"),
 		/**
+		 * Todas as atividades emitem o documento por atividade do participante,
+		 * inclusive as criadas depois.
+		 *
+		 * Opcional porque as linhas gravadas antes de a tela separar "todas" de
+		 * "nenhuma" não têm a marca: `allActivitiesEmit` a deriva da lista, que
+		 * vazia valia como todas.
+		 */
+		perActivityParticipantAll: z.boolean().optional(),
+		/**
 		 * Atividades que emitem o documento por atividade do participante.
 		 *
-		 * Lista vazia = todas: o evento só materializa a lista quando a
-		 * organização desmarca alguma atividade, e atividades criadas depois
-		 * continuam valendo.
+		 * Vale quando `perActivityParticipantAll` está desligado: aí a lista é
+		 * explícita, vazia significa nenhuma, e atividades criadas depois não
+		 * entram sozinhas.
 		 */
 		perActivityParticipantActivityIds: z.array(z.uuid()).default([]),
 		/**
@@ -365,36 +374,73 @@ export const certificateSettingsSchema = z
 
 export type CertificateSettings = z.infer<typeof certificateSettingsSchema>;
 
+/** Os dois campos que decidem quais atividades emitem o documento por atividade. */
+export type PerActivityParticipantSelection = Pick<
+	CertificateSettings,
+	"perActivityParticipantAll" | "perActivityParticipantActivityIds"
+>;
+
+/**
+ * Todas as atividades emitem o documento por atividade do participante.
+ *
+ * A marca é opcional para que uma linha antiga, gravada quando a lista vazia
+ * valia como todas, continue emitindo o mesmo: sem a marca, quem decide é a
+ * lista.
+ */
+export function allActivitiesEmit(
+	selection: PerActivityParticipantSelection,
+): boolean {
+	if (selection.perActivityParticipantAll !== undefined) {
+		return selection.perActivityParticipantAll;
+	}
+	return selection.perActivityParticipantActivityIds.length === 0;
+}
+
 /**
  * A atividade está liberada para o documento por atividade do participante.
  *
- * Lista vazia significa "todas" (ver o comentário do campo no schema), então
- * esta é a única regra que decide — tela e emissão precisam concordar.
+ * Esta é a única regra que decide — tela e emissão precisam concordar.
  */
 export function allowsPerActivityParticipant(
-	settings: CertificateSettings,
+	selection: PerActivityParticipantSelection,
 	activityId: string,
 ): boolean {
-	const allowed = settings.perActivityParticipantActivityIds;
-	return allowed.length === 0 || allowed.includes(activityId);
+	if (allActivitiesEmit(selection)) return true;
+	return selection.perActivityParticipantActivityIds.includes(activityId);
+}
+
+/**
+ * Completa a marca de "todas as atividades" em uma linha gravada antes de ela
+ * existir: lista vazia significava todas, e uma lista explícita significava
+ * exatamente aquelas atividades.
+ */
+function withActivitySelection(input: unknown): unknown {
+	if (!input || typeof input !== "object") return input;
+	const record = input as Record<string, unknown>;
+	if (record.perActivityParticipantAll !== undefined) return record;
+	const ids = record.perActivityParticipantActivityIds;
+	return {
+		...record,
+		perActivityParticipantAll: !Array.isArray(ids) || ids.length === 0,
+	};
 }
 
 export function parseCertificateSettings(input: unknown): CertificateSettings {
-	const parsed = certificateSettingsSchema.safeParse(input ?? {});
-	if (parsed.success) {
-		return {
-			...parsed.data,
-			roleMap: {
-				...DEFAULT_CERTIFICATE_ROLE_MAP,
-				...parsed.data.roleMap,
-			},
-		};
-	}
-	return certificateSettingsSchema.parse({});
+	const parsed = certificateSettingsSchema.safeParse(
+		withActivitySelection(input ?? {}),
+	);
+	const data = parsed.success
+		? parsed.data
+		: certificateSettingsSchema.parse({});
+	return {
+		...data,
+		roleMap: { ...DEFAULT_CERTIFICATE_ROLE_MAP, ...data.roleMap },
+		perActivityParticipantAll: allActivitiesEmit(data),
+	};
 }
 
 export function defaultCertificateSettings(): CertificateSettings {
-	return certificateSettingsSchema.parse({});
+	return parseCertificateSettings({});
 }
 
 export const CERTIFICATE_ISSUANCE_MODE_LABELS = {

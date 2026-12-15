@@ -15,6 +15,7 @@ import {
 	CERTIFICATE_MODALITY_LABELS,
 	parseCertificateSettings,
 	type CertificateSettings,
+	type PerActivityParticipantSelection,
 } from "@verific/drizzle/certificate-settings";
 import { DEFAULT_TIME_ZONE, formatInstant } from "@verific/drizzle/time";
 
@@ -54,6 +55,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { useDashboard } from "@/components/dashboard/dashboard-context";
 
 import { trpc } from "@/lib/trpc/react";
+
+import {
+	toggleActivity,
+	toggleListedActivities,
+	visibleSelectionState,
+} from "./activity-selection";
 
 function Section({
 	title,
@@ -215,42 +222,55 @@ function CertificateSettingsForm({
 	const [activityFilter, setActivityFilter] = useState("");
 	// `issuable` é a mesma conta da emissão: carga declarada ou a soma das
 	// sessões. Sem nenhuma das duas não há horas para certificar.
-	const activityChoices = useMemo(() => {
-		const term = activityFilter.trim().toLowerCase();
-		return (activities.data ?? [])
-			.map((activity) => ({
+	const activityItems = useMemo(
+		() =>
+			(activities.data ?? []).map((activity) => ({
 				id: activity.id,
 				name: activity.name,
 				issuable: activityMinutes(activity) > 0,
-			}))
-			.filter(
-				(activity) =>
-					!term || activity.name.toLowerCase().includes(term),
-			);
-	}, [activities.data, activityFilter]);
+			})),
+		[activities.data],
+	);
 
-	// Lista vazia = todas as atividades, o padrão do evento.
-	const participatingIds = settings.perActivityParticipantActivityIds;
+	const activityChoices = useMemo(() => {
+		const term = activityFilter.trim().toLowerCase();
+		return activityItems.filter(
+			(activity) => !term || activity.name.toLowerCase().includes(term),
+		);
+	}, [activityItems, activityFilter]);
+
+	// O universo da seleção são as atividades emissíveis; marcar e desmarcar de
+	// uma vez agem sobre o recorte que o filtro está mostrando.
+	const issuableIds = useMemo(
+		() =>
+			activityItems
+				.filter((item) => item.issuable)
+				.map((item) => item.id),
+		[activityItems],
+	);
+	const visibleIssuableIds = useMemo(
+		() =>
+			activityChoices
+				.filter((item) => item.issuable)
+				.map((item) => item.id),
+		[activityChoices],
+	);
+
 	const participates = (activityId: string) =>
 		allowsPerActivityParticipant(settings, activityId);
 
-	/**
-	 * Desmarcar a primeira atividade materializa a lista inteira, menos ela: a
-	 * partir daí o evento tem uma lista explícita e atividades criadas depois
-	 * não entram sozinhas.
-	 */
+	const applyActivitySelection = (
+		selection: PerActivityParticipantSelection,
+	) => setSettings((current) => ({ ...current, ...selection }));
+
 	function toggleParticipating(activityId: string, checked: boolean) {
-		const base =
-			participatingIds.length > 0
-				? participatingIds
-				: activityChoices
-						.filter((activity) => activity.issuable)
-						.map((activity) => activity.id);
-		update(
-			"perActivityParticipantActivityIds",
-			checked
-				? [...new Set([...base, activityId])]
-				: base.filter((id) => id !== activityId),
+		applyActivitySelection(
+			toggleActivity({
+				selection: settings,
+				issuableIds,
+				activityId,
+				checked,
+			}),
 		);
 	}
 
@@ -470,22 +490,27 @@ function CertificateSettingsForm({
 					label="Anexar o registro ao certificado"
 					tip="Desligue para emitir o certificado em uma página, mesmo com assinaturas coletadas."
 				>
-					<label className="flex items-center gap-2 text-sm">
-						<input
-							type="checkbox"
+					<div className="flex items-center gap-2">
+						<Checkbox
+							id="signature-log-enabled"
 							checked={settings.signatureLog.enabled}
-							onChange={(event) =>
+							onCheckedChange={(checked) =>
 								setSettings((current) => ({
 									...current,
 									signatureLog: {
 										...current.signatureLog,
-										enabled: event.target.checked,
+										enabled: checked === true,
 									},
 								}))
 							}
 						/>
-						Incluir página de registro
-					</label>
+						<Label
+							htmlFor="signature-log-enabled"
+							className="text-sm font-normal"
+						>
+							Incluir página de registro
+						</Label>
+					</div>
 				</Field>
 				<div className="flex flex-col gap-2 text-sm">
 					<LabelWithTip tip="Nome, cargo, método e datas constam sempre, pois são o que a assinatura atesta. E-mail, CPF e IP passam a constar no arquivo se marcados, e o PDF pode ser encaminhado a terceiros.">
@@ -499,25 +524,27 @@ function CertificateSettingsForm({
 								["showIp", "IP de origem"],
 							] as const
 						).map(([key, label]) => (
-							<label
-								key={key}
-								className="flex items-center gap-2"
-							>
-								<input
-									type="checkbox"
+							<div key={key} className="flex items-center gap-2">
+								<Checkbox
+									id={`signature-log-${key}`}
 									checked={settings.signatureLog[key]}
-									onChange={(event) =>
+									onCheckedChange={(checked) =>
 										setSettings((current) => ({
 											...current,
 											signatureLog: {
 												...current.signatureLog,
-												[key]: event.target.checked,
+												[key]: checked === true,
 											},
 										}))
 									}
 								/>
-								{label}
-							</label>
+								<Label
+									htmlFor={`signature-log-${key}`}
+									className="text-sm font-normal"
+								>
+									{label}
+								</Label>
+							</div>
 						))}
 					</div>
 				</div>
@@ -945,46 +972,50 @@ function CertificateSettingsForm({
 									field.key,
 								);
 							return (
-								<label
+								<div
 									key={field.key}
-									className="flex items-start gap-2 text-sm"
+									className="flex items-start gap-2"
 								>
-									<input
-										type="checkbox"
-										className="mt-0.5"
+									<Checkbox
+										id={`public-field-${field.key}`}
 										checked={checked}
-										onChange={(event) =>
+										onCheckedChange={(next) =>
 											setSettings((current) => ({
 												...current,
 												publicPage: {
 													...current.publicPage,
-													allowedFormFieldKeys: event
-														.target.checked
-														? [
-																...current
-																	.publicPage
-																	.allowedFormFieldKeys,
-																field.key,
-															]
-														: current.publicPage.allowedFormFieldKeys.filter(
-																(key) =>
-																	key !==
+													allowedFormFieldKeys:
+														next === true
+															? [
+																	...current
+																		.publicPage
+																		.allowedFormFieldKeys,
 																	field.key,
-															),
+																]
+															: current.publicPage.allowedFormFieldKeys.filter(
+																	(key) =>
+																		key !==
+																		field.key,
+																),
 												},
 											}))
 										}
 									/>
-									<span>
-										{field.label}
+									<div className="flex flex-col">
+										<Label
+											htmlFor={`public-field-${field.key}`}
+											className="text-sm font-normal"
+										>
+											{field.label}
+										</Label>
 										{sensitive ? (
-											<span className="text-destructive block text-xs">
+											<span className="text-destructive text-xs">
 												Campo sensível — revise antes de
 												expor.
 											</span>
 										) : null}
-									</span>
-								</label>
+									</div>
+								</div>
 							);
 						})}
 					</div>
@@ -1069,38 +1100,75 @@ function CertificateSettingsForm({
 								: "O evento ainda não tem atividades."}
 						</p>
 					) : (
-						<div className="grid max-h-64 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-							{activityChoices.map((activity) => (
-								<label
-									key={activity.id}
-									className="flex items-center gap-2 text-sm"
-								>
-									<input
-										type="checkbox"
-										checked={
-											activity.issuable &&
-											participates(activity.id)
-										}
-										disabled={!activity.issuable}
-										onChange={(event) =>
-											toggleParticipating(
-												activity.id,
-												event.target.checked,
+						<>
+							{visibleIssuableIds.length === 0 ? null : (
+								<div className="flex items-center gap-2">
+									<Checkbox
+										id="activity-list-all"
+										disabled={sealed}
+										checked={visibleSelectionState(
+											settings,
+											visibleIssuableIds,
+										)}
+										onCheckedChange={(checked) =>
+											applyActivitySelection(
+												toggleListedActivities({
+													selection: settings,
+													issuableIds,
+													visibleIssuableIds,
+													checked: checked === true,
+												}),
 											)
 										}
 									/>
-									<span className="flex items-center gap-1.5">
-										{activity.name}
+									<Label
+										htmlFor="activity-list-all"
+										className="text-sm font-normal"
+									>
+										{activityFilter.trim()
+											? "Marcar as atividades filtradas"
+											: "Marcar todas as atividades"}
+									</Label>
+								</div>
+							)}
+							<div className="grid max-h-64 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+								{activityChoices.map((activity) => (
+									<div
+										key={activity.id}
+										className="flex items-center gap-2"
+									>
+										<Checkbox
+											id={`activity-${activity.id}`}
+											disabled={
+												sealed || !activity.issuable
+											}
+											checked={
+												activity.issuable &&
+												participates(activity.id)
+											}
+											onCheckedChange={(checked) =>
+												toggleParticipating(
+													activity.id,
+													checked === true,
+												)
+											}
+										/>
+										<Label
+											htmlFor={`activity-${activity.id}`}
+											className="text-sm font-normal"
+										>
+											{activity.name}
+										</Label>
 										{activity.issuable ? null : (
 											<InfoTip
 												text="Sem carga horária e sem horário de sessão: não há horas para o documento."
 												label="Por que esta atividade não emite"
 											/>
 										)}
-									</span>
-								</label>
-							))}
-						</div>
+									</div>
+								))}
+							</div>
+						</>
 					)}
 				</div>
 

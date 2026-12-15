@@ -183,17 +183,19 @@ export const certificatesRouter = createTRPCRouter({
 			);
 
 			// Selo: as regras que definem o que um certificado certifica param
-			// de mudar depois da primeira emissão.
+			// de mudar depois da primeira emissão. O parse completa a marca de
+			// "todas as atividades", que a tela não precisa mandar.
+			const settings = parseCertificateSettings(input.settings);
 			assertSealedSettingsUnchanged({
 				before: parseCertificateSettings(row.certificateSettings),
-				after: input.settings,
+				after: settings,
 				seal: await getCertificateSeal(input.projectId),
 			});
 
 			await db.transaction(async (tx) => {
 				await tx
 					.update(project)
-					.set({ certificateSettings: input.settings })
+					.set({ certificateSettings: settings })
 					.where(eq(project.id, input.projectId));
 				await recordEvent(tx, {
 					projectId: input.projectId,
