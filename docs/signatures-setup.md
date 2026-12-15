@@ -37,6 +37,105 @@ são derivados de uma subchave de `BETTER_AUTH_SECRET` e o PDF sai sem selo.
 Todas opcionais na validação de import: nada disso impede o boot. O que é exigido em produção
 é cobrado em runtime, com mensagem dizendo qual variável falta.
 
+### 2.1 Como obter ou gerar cada valor
+
+Os segredos são gerados aqui mesmo; os outros vêm de um painel ou de um arquivo que você já tem.
+
+**`SIGNATURE_TOKEN_SECRET` — gerar.** Qualquer sequência de 32+ caracteres serve; o jeito curto
+é `openssl rand -base64 48` (ou
+`node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"`). Ele é a chave
+HMAC de duas coisas: do token do link, um HMAC-SHA256 sobre `uuid:versão` (`tokens.ts`), e do
+hash do código de 6 dígitos (`otp.ts`). Quem tem o segredo forja link e código; quem tem só o
+banco não tem nenhum dos dois — por isso o código é guardado como HMAC e não como `sha256`
+puro: 10⁶ possibilidades caem numa tabela em menos de um segundo.
+
+Gire raramente: cada rotação invalida **todos** os convites vivos, porque o HMAC gravado no link
+deixa de bater, e reenviar convite é a única saída. Em dev, sem esta variável, o app deriva uma
+subchave de `BETTER_AUTH_SECRET`.
+
+**`CRON_SECRET` — gerar.** `openssl rand -base64 32`. A Vercel manda o valor sozinha no header
+`Authorization` das execuções agendadas; fora dela, quem chama precisa fazer o mesmo:
+
+```bash
+curl -X POST http://localhost:3000/api/cron/sweep -H "Authorization: Bearer $CRON_SECRET"
+```
+
+**`SIGNING_IDENTITY_P12` e companhia — obter ou gerar.**
+
+- **ICP-Brasil A1 e-CNPJ (pago):** exporte pelo software que emitiu o certificado; a AC entrega
+  um `.pfx`/`.p12` com senha. Essa senha é o `SIGNING_IDENTITY_PASSPHRASE` — se o arquivo sair
+  sem senha, deixe a variável vazia.
+- **Autoemitida (grátis):** a receita com `openssl` está na seção 3.
+
+Os dois entram como base64 de **uma linha só**:
+
+```bash
+base64 -w0 selo.p12              # Linux e Git Bash
+base64 -i selo.p12 | tr -d '\n'  # macOS
+```
+
+Antes de colar, confira o que você tem — serve para escolher o `KIND` e para não descobrir uma
+identidade vencida depois do deploy:
+
+```bash
+openssl pkcs12 -in selo.p12 -nokeys -passin pass:"$SENHA" \
+  | openssl x509 -noout -subject -issuer -dates
+```
+
+`issuer` de uma AC de verdade → `SIGNING_IDENTITY_KIND=icp_brasil`. `issuer` igual ao `subject`
+(`CN=...`, assinado por si mesmo) → `self_issued`, e aí a verificação pública diz com todas as
+letras que a identidade é autoemitida. Repare no `notAfter`: identidade vencida continua
+assinando, mas o leitor do PDF passa a acusar certificado expirado.
+
+**`TIMESTAMP_AUTHORITY_URL` — obter.** É a URL de uma ACT RFC 3161: a do provedor de confiança
+da instituição ou uma pública, como `https://freetsa.org/tsr`. Dá para testar antes de
+configurar:
+
+```bash
+printf 'ok\n' > data.txt
+openssl ts -query -data data.txt -sha256 -no_nonce -out req.tsq
+curl -sS -H "Content-Type: application/timestamp-query" \
+  --data-binary @req.tsq https://freetsa.org/tsr -o resp.tsr
+openssl ts -reply -in resp.tsr -text | head -5
+```
+
+`Status: Granted.` na resposta quer dizer que serve. A consulta usa um arquivo de verdade, e não
+`<(echo ...)`, porque no Git Bash do Windows o `openssl` não consegue abrir o descritor de
+processo. ACT fora do ar não bloqueia emissão: o selo cai para **B-B** e o motivo fica em
+`seal_warnings`.
+
+**`EMAIL_PROVIDER` / `EMAIL_FROM` e credenciais — obter.** O código de 6 dígitos sai por envio
+imediato (não passa pela fila que espera o cron), então o provedor precisa responder na hora:
+
+- **Resend:** crie a API key no painel e verifique o domínio de `EMAIL_FROM` (SPF e DKIM) →
+  `RESEND_API_KEY`.
+- **SES:** usuário IAM com `ses:SendEmail` (API SESv2) → `AWS_ACCESS_KEY_ID`,
+  `AWS_SECRET_ACCESS_KEY` e `SES_REGION` da região do recurso. Conta em **sandbox** entrega
+  apenas para endereços verificados — peça acesso de produção antes de convidar signatários.
+
+`EMAIL_FROM` tem de ser de um domínio verificado no provedor escolhido, no formato
+`Verific <nao-responder@seudominio>`. `console` imprime no terminal e não entrega nada: o
+signatário fica sem o código e o código fica no log do servidor.
+
+**`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` — obter (opcional).** Console da Upstash
+→ seu Redis → aba **REST API**. Sem as duas o limitador do fluxo público fica desligado
+(fail-open) e estas proteções não existem:
+
+| Etapa                 | Balde                                               |
+| --------------------- | --------------------------------------------------- |
+| Abrir o link          | 60/min por IP                                       |
+| Pedir código          | 5/10 min por convite e 10/10 min por IP             |
+| Conferir código       | 10/15 min por convite, além do teto de 5 tentativas |
+| Passar para o celular | 10/5 min por convite                                |
+| Gravar a assinatura   | 5/h por convite                                     |
+| Criar convites        | 120/h por evento                                    |
+
+`NEXT_PUBLIC_APP_URL` é a origem que o e-mail do convite imprime; como toda variável
+`NEXT_PUBLIC_*`, ela entra no bundle **no build**, não no runtime.
+
+`EMAIL_*` e `UPSTASH_*` são do app inteiro, não só deste módulo: elas aparecem aqui porque o
+código do convite sai por e-mail e porque `/assinar` é superfície não autenticada.
+
 ## 3. Identidade do selo (só para ver o PDF selado em dev)
 
 Um `.p12` autoemitido serve para desenvolvimento: a assinatura é criptograficamente real
