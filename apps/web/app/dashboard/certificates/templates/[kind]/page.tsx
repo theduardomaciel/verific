@@ -36,7 +36,7 @@ import { ArtworkUpload } from "@/components/ui/artwork-upload";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
+import { CheckboxField } from "@/components/ui/checkbox-field";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Label } from "@/components/ui/label";
 import { LabelWithTip } from "@/components/ui/label-with-tip";
@@ -1096,21 +1096,15 @@ function TemplateForm({
 						<CardHeader>
 							<CardTitle className="flex flex-wrap items-center gap-3 text-base">
 								Layout
-								<div className="text-muted-foreground flex items-center gap-2 text-xs">
-									<Checkbox
-										id="template-show-grid"
-										checked={showGrid}
-										onCheckedChange={(checked) =>
-											setShowGrid(checked === true)
-										}
-									/>
-									<Label
-										htmlFor="template-show-grid"
-										className="text-xs font-normal"
-									>
-										Grade
-									</Label>
-								</div>
+								<CheckboxField
+									id="template-show-grid"
+									className="text-muted-foreground text-xs"
+									labelClassName="text-xs"
+									checked={showGrid}
+									onCheckedChange={setShowGrid}
+								>
+									Grade
+								</CheckboxField>
 							</CardTitle>
 						</CardHeader>
 						<CardContent className="flex flex-col gap-3">
@@ -1729,84 +1723,46 @@ function ElementPanel({
 							Legenda abaixo da assinatura
 						</LabelWithTip>
 						<div className="grid gap-1.5 sm:grid-cols-2">
-							<div className="flex items-center gap-2">
-								<Checkbox
-									id={`showSignerName-${element.id}`}
-									checked={element.showSignerName !== false}
-									disabled={element.locked}
-									onCheckedChange={(checked) =>
-										onChange({
-											showSignerName: checked === true,
-										})
-									}
-								/>
-								<Label
-									htmlFor={`showSignerName-${element.id}`}
-									className="text-sm font-normal"
-								>
-									Nome
-								</Label>
-							</div>
-							<div className="flex items-center gap-2">
-								<Checkbox
-									id={`showSignerTitle-${element.id}`}
-									checked={element.showSignerTitle !== false}
-									disabled={element.locked}
-									onCheckedChange={(checked) =>
-										onChange({
-											showSignerTitle: checked === true,
-										})
-									}
-								/>
-								<Label
-									htmlFor={`showSignerTitle-${element.id}`}
-									className="text-sm font-normal"
-								>
-									Cargo
-								</Label>
-							</div>
-							<div className="flex items-center gap-2">
-								<Checkbox
-									id={`showSignerTimestamp-${element.id}`}
-									checked={
-										element.showSignerTimestamp !== false
-									}
-									disabled={element.locked}
-									onCheckedChange={(checked) =>
-										onChange({
-											showSignerTimestamp:
-												checked === true,
-										})
-									}
-								/>
-								<Label
-									htmlFor={`showSignerTimestamp-${element.id}`}
-									className="text-sm font-normal"
-								>
-									Data e hora
-								</Label>
-							</div>
-							<div className="flex items-center gap-2">
-								<Checkbox
-									id={`showSignerEvidence-${element.id}`}
-									checked={
-										element.showSignerEvidence !== false
-									}
-									disabled={element.locked}
-									onCheckedChange={(checked) =>
-										onChange({
-											showSignerEvidence:
-												checked === true,
-										})
-									}
-								/>
-								<Label
-									htmlFor={`showSignerEvidence-${element.id}`}
-									className="text-sm font-normal"
-								>
-									Linha de autenticação
-								</Label>
-							</div>
+							<CheckboxField
+								id={`showSignerName-${element.id}`}
+								checked={element.showSignerName !== false}
+								disabled={element.locked}
+								onCheckedChange={(checked) =>
+									onChange({ showSignerName: checked })
+								}
+							>
+								Nome
+							</CheckboxField>
+							<CheckboxField
+								id={`showSignerTitle-${element.id}`}
+								checked={element.showSignerTitle !== false}
+								disabled={element.locked}
+								onCheckedChange={(checked) =>
+									onChange({ showSignerTitle: checked })
+								}
+							>
+								Cargo
+							</CheckboxField>
+							<CheckboxField
+								id={`showSignerTimestamp-${element.id}`}
+								checked={element.showSignerTimestamp !== false}
+								disabled={element.locked}
+								onCheckedChange={(checked) =>
+									onChange({ showSignerTimestamp: checked })
+								}
+							>
+								Data e hora
+							</CheckboxField>
+							<CheckboxField
+								id={`showSignerEvidence-${element.id}`}
+								checked={element.showSignerEvidence !== false}
+								disabled={element.locked}
+								onCheckedChange={(checked) =>
+									onChange({ showSignerEvidence: checked })
+								}
+							>
+								Linha de autenticação
+							</CheckboxField>
 						</div>
 					</div>
 				) : null}
@@ -1850,36 +1806,24 @@ function ElementPanel({
 								</p>
 							) : null}
 						</div>
-						<div className="flex items-center gap-2">
-							<Checkbox
-								id={`showQr-${element.id}`}
-								checked={element.showQr ?? true}
-								onCheckedChange={(checked) =>
-									onChange({ showQr: checked === true })
-								}
-							/>
-							<Label
-								htmlFor={`showQr-${element.id}`}
-								className="text-sm font-normal"
-							>
-								QR Code
-							</Label>
-						</div>
-						<div className="flex items-center gap-2">
-							<Checkbox
-								id={`showCode-${element.id}`}
-								checked={element.showCode ?? true}
-								onCheckedChange={(checked) =>
-									onChange({ showCode: checked === true })
-								}
-							/>
-							<Label
-								htmlFor={`showCode-${element.id}`}
-								className="text-sm font-normal"
-							>
-								Código impresso
-							</Label>
-						</div>
+						<CheckboxField
+							id={`showQr-${element.id}`}
+							checked={element.showQr ?? true}
+							onCheckedChange={(checked) =>
+								onChange({ showQr: checked })
+							}
+						>
+							QR Code
+						</CheckboxField>
+						<CheckboxField
+							id={`showCode-${element.id}`}
+							checked={element.showCode ?? true}
+							onCheckedChange={(checked) =>
+								onChange({ showCode: checked })
+							}
+						>
+							Código impresso
+						</CheckboxField>
 						<label
 							className="flex flex-col gap-2 text-sm"
 							htmlFor={`qr-size-${element.id}`}
@@ -2183,24 +2127,17 @@ function ElementPanel({
 								<LabelWithTip tip="Quando desligado, a altura da caixa decide quantas linhas cabem.">
 									Máx. linhas
 								</LabelWithTip>
-								<div className="flex items-center gap-2">
-									<Checkbox
-										id={`max-lines-${element.id}`}
-										checked={element.maxLines !== null}
-										onCheckedChange={(checked) =>
-											onChange({
-												maxLines:
-													checked === true ? 4 : null,
-											})
-										}
-									/>
-									<Label
-										htmlFor={`max-lines-${element.id}`}
-										className="text-sm font-normal"
-									>
-										Limitar linhas
-									</Label>
-								</div>
+								<CheckboxField
+									id={`max-lines-${element.id}`}
+									checked={element.maxLines !== null}
+									onCheckedChange={(checked) =>
+										onChange({
+											maxLines: checked ? 4 : null,
+										})
+									}
+								>
+									Limitar linhas
+								</CheckboxField>
 								{element.maxLines !== null ? (
 									<NumberField
 										value={element.maxLines}

@@ -28,7 +28,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
+import { CheckboxField } from "@/components/ui/checkbox-field";
 import {
 	Dialog,
 	DialogContent,
@@ -490,27 +490,21 @@ function CertificateSettingsForm({
 					label="Anexar o registro ao certificado"
 					tip="Desligue para emitir o certificado em uma página, mesmo com assinaturas coletadas."
 				>
-					<div className="flex items-center gap-2">
-						<Checkbox
-							id="signature-log-enabled"
-							checked={settings.signatureLog.enabled}
-							onCheckedChange={(checked) =>
-								setSettings((current) => ({
-									...current,
-									signatureLog: {
-										...current.signatureLog,
-										enabled: checked === true,
-									},
-								}))
-							}
-						/>
-						<Label
-							htmlFor="signature-log-enabled"
-							className="text-sm font-normal"
-						>
-							Incluir página de registro
-						</Label>
-					</div>
+					<CheckboxField
+						id="signature-log-enabled"
+						checked={settings.signatureLog.enabled}
+						onCheckedChange={(checked) =>
+							setSettings((current) => ({
+								...current,
+								signatureLog: {
+									...current.signatureLog,
+									enabled: checked,
+								},
+							}))
+						}
+					>
+						Incluir página de registro
+					</CheckboxField>
 				</Field>
 				<div className="flex flex-col gap-2 text-sm">
 					<LabelWithTip tip="Nome, cargo, método e datas constam sempre, pois são o que a assinatura atesta. E-mail, CPF e IP passam a constar no arquivo se marcados, e o PDF pode ser encaminhado a terceiros.">
@@ -524,27 +518,22 @@ function CertificateSettingsForm({
 								["showIp", "IP de origem"],
 							] as const
 						).map(([key, label]) => (
-							<div key={key} className="flex items-center gap-2">
-								<Checkbox
-									id={`signature-log-${key}`}
-									checked={settings.signatureLog[key]}
-									onCheckedChange={(checked) =>
-										setSettings((current) => ({
-											...current,
-											signatureLog: {
-												...current.signatureLog,
-												[key]: checked === true,
-											},
-										}))
-									}
-								/>
-								<Label
-									htmlFor={`signature-log-${key}`}
-									className="text-sm font-normal"
-								>
-									{label}
-								</Label>
-							</div>
+							<CheckboxField
+								key={key}
+								id={`signature-log-${key}`}
+								checked={settings.signatureLog[key]}
+								onCheckedChange={(checked) =>
+									setSettings((current) => ({
+										...current,
+										signatureLog: {
+											...current.signatureLog,
+											[key]: checked,
+										},
+									}))
+								}
+							>
+								{label}
+							</CheckboxField>
 						))}
 					</div>
 				</div>
@@ -972,50 +961,41 @@ function CertificateSettingsForm({
 									field.key,
 								);
 							return (
-								<div
+								<CheckboxField
 									key={field.key}
-									className="flex items-start gap-2"
+									id={`public-field-${field.key}`}
+									className="items-start"
+									labelClassName="flex flex-col"
+									checked={checked}
+									onCheckedChange={(next) =>
+										setSettings((current) => ({
+											...current,
+											publicPage: {
+												...current.publicPage,
+												allowedFormFieldKeys: next
+													? [
+															...current
+																.publicPage
+																.allowedFormFieldKeys,
+															field.key,
+														]
+													: current.publicPage.allowedFormFieldKeys.filter(
+															(key) =>
+																key !==
+																field.key,
+														),
+											},
+										}))
+									}
 								>
-									<Checkbox
-										id={`public-field-${field.key}`}
-										checked={checked}
-										onCheckedChange={(next) =>
-											setSettings((current) => ({
-												...current,
-												publicPage: {
-													...current.publicPage,
-													allowedFormFieldKeys:
-														next === true
-															? [
-																	...current
-																		.publicPage
-																		.allowedFormFieldKeys,
-																	field.key,
-																]
-															: current.publicPage.allowedFormFieldKeys.filter(
-																	(key) =>
-																		key !==
-																		field.key,
-																),
-												},
-											}))
-										}
-									/>
-									<div className="flex flex-col">
-										<Label
-											htmlFor={`public-field-${field.key}`}
-											className="text-sm font-normal"
-										>
-											{field.label}
-										</Label>
-										{sensitive ? (
-											<span className="text-destructive text-xs">
-												Campo sensível — revise antes de
-												expor.
-											</span>
-										) : null}
-									</div>
-								</div>
+									{field.label}
+									{sensitive ? (
+										<span className="text-destructive text-xs">
+											Campo sensível — revise antes de
+											expor.
+										</span>
+									) : null}
+								</CheckboxField>
 							);
 						})}
 					</div>
@@ -1102,42 +1082,36 @@ function CertificateSettingsForm({
 					) : (
 						<>
 							{visibleIssuableIds.length === 0 ? null : (
-								<div className="flex items-center gap-2">
-									<Checkbox
-										id="activity-list-all"
-										disabled={sealed}
-										checked={visibleSelectionState(
-											settings,
-											visibleIssuableIds,
-										)}
-										onCheckedChange={(checked) =>
-											applyActivitySelection(
-												toggleListedActivities({
-													selection: settings,
-													issuableIds,
-													visibleIssuableIds,
-													checked: checked === true,
-												}),
-											)
-										}
-									/>
-									<Label
-										htmlFor="activity-list-all"
-										className="text-sm font-normal"
-									>
-										{activityFilter.trim()
-											? "Marcar as atividades filtradas"
-											: "Marcar todas as atividades"}
-									</Label>
-								</div>
+								<CheckboxField
+									id="activity-list-all"
+									disabled={sealed}
+									checked={visibleSelectionState(
+										settings,
+										visibleIssuableIds,
+									)}
+									onCheckedChange={(checked) =>
+										applyActivitySelection(
+											toggleListedActivities({
+												selection: settings,
+												issuableIds,
+												visibleIssuableIds,
+												checked,
+											}),
+										)
+									}
+								>
+									{activityFilter.trim()
+										? "Marcar as atividades filtradas"
+										: "Marcar todas as atividades"}
+								</CheckboxField>
 							)}
 							<div className="grid max-h-64 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
 								{activityChoices.map((activity) => (
 									<div
 										key={activity.id}
-										className="flex items-center gap-2"
+										className="flex items-center gap-1.5"
 									>
-										<Checkbox
+										<CheckboxField
 											id={`activity-${activity.id}`}
 											disabled={
 												sealed || !activity.issuable
@@ -1149,16 +1123,12 @@ function CertificateSettingsForm({
 											onCheckedChange={(checked) =>
 												toggleParticipating(
 													activity.id,
-													checked === true,
+													checked,
 												)
 											}
-										/>
-										<Label
-											htmlFor={`activity-${activity.id}`}
-											className="text-sm font-normal"
 										>
 											{activity.name}
-										</Label>
+										</CheckboxField>
 										{activity.issuable ? null : (
 											<InfoTip
 												text="Sem carga horária e sem horário de sessão: não há horas para o documento."
@@ -1261,43 +1231,34 @@ function CertificateSettingsForm({
 					) : (
 						<div className="grid gap-2 sm:grid-cols-2">
 							{(fields.data?.fields ?? []).map((field) => (
-								<div
+								<CheckboxField
 									key={field.key}
-									className="flex items-center gap-2"
+									id={`confirmation-field-${field.key}`}
+									checked={settings.confirmation.editableFieldKeys.includes(
+										field.key,
+									)}
+									onCheckedChange={(checked) =>
+										setSettings((current) => ({
+											...current,
+											confirmation: {
+												editableFieldKeys: checked
+													? [
+															...current
+																.confirmation
+																.editableFieldKeys,
+															field.key,
+														]
+													: current.confirmation.editableFieldKeys.filter(
+															(key) =>
+																key !==
+																field.key,
+														),
+											},
+										}))
+									}
 								>
-									<Checkbox
-										id={`confirmation-field-${field.key}`}
-										checked={settings.confirmation.editableFieldKeys.includes(
-											field.key,
-										)}
-										onCheckedChange={(checked) =>
-											setSettings((current) => ({
-												...current,
-												confirmation: {
-													editableFieldKeys:
-														checked === true
-															? [
-																	...current
-																		.confirmation
-																		.editableFieldKeys,
-																	field.key,
-																]
-															: current.confirmation.editableFieldKeys.filter(
-																	(key) =>
-																		key !==
-																		field.key,
-																),
-												},
-											}))
-										}
-									/>
-									<Label
-										htmlFor={`confirmation-field-${field.key}`}
-										className="text-sm font-normal"
-									>
-										{field.label}
-									</Label>
-								</div>
+									{field.label}
+								</CheckboxField>
 							))}
 						</div>
 					)}

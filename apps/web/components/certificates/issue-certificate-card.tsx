@@ -10,7 +10,7 @@ import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
+import { CheckboxField } from "@/components/ui/checkbox-field";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
@@ -300,27 +300,16 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 											prossiga com a emissão do
 											certificado geral do evento.
 										</p>
-										<div className="flex items-start gap-2">
-											<Checkbox
-												id={closureConsentId}
-												checked={ackClosure}
-												onCheckedChange={(checked) =>
-													setAckClosure(
-														checked === true,
-													)
-												}
-												className="mt-0.5"
-											/>
-											<Label
-												htmlFor={closureConsentId}
-												className="text-sm font-normal"
-											>
-												Entendo que, ao emitir o total
-												do evento, não poderei emitir os
-												certificados avulsos deste
-												evento.
-											</Label>
-										</div>
+										<CheckboxField
+											id={closureConsentId}
+											className="items-start"
+											checked={ackClosure}
+											onCheckedChange={setAckClosure}
+										>
+											Entendo que, ao emitir o total do
+											evento, não poderei emitir os
+											certificados avulsos deste evento.
+										</CheckboxField>
 									</div>
 								) : null}
 							</div>
