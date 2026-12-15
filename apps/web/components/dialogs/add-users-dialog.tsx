@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { formatInstant } from "@verific/drizzle/time";
 
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { CheckboxField } from "@/components/ui/checkbox-field";
 import {
 	Dialog,
 	DialogClose,
@@ -21,7 +21,6 @@ import {
 	DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 import { useEventTimeZone } from "@/components/event-time-zone";
 
@@ -291,32 +290,23 @@ export function AddUsersDialog({
 
 						{allowOverCapacity && isFull ? (
 							<div className="flex w-full flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3">
-								<div className="flex items-start gap-3">
-									<Checkbox
-										id="overbook-checkbox"
-										aria-labelledby="overbook-checkbox-label"
-										checked={overbook}
-										onCheckedChange={(checked) =>
-											setOverbook(checked === true)
-										}
-										className="mt-1"
-									/>
-									<Label
-										id="overbook-checkbox-label"
-										htmlFor="overbook-checkbox"
-										className="flex cursor-pointer flex-col gap-0.5 font-normal"
-									>
-										<span className="text-sm font-medium">
-											Adicionar mesmo sem vagas
-										</span>
-										<span className="text-muted-foreground text-xs">
-											O vínculo fica marcado como
-											overbooking e a fila de espera não é
-											chamada. Use quando a organização
-											decidir acomodar alguém.
-										</span>
-									</Label>
-								</div>
+								<CheckboxField
+									id="overbook-checkbox"
+									className="items-start gap-3"
+									labelClassName="flex flex-col gap-0.5"
+									checked={overbook}
+									onCheckedChange={setOverbook}
+								>
+									<span className="text-sm font-medium">
+										Adicionar mesmo sem vagas
+									</span>
+									<span className="text-muted-foreground text-xs">
+										O vínculo fica marcado como overbooking
+										e a fila de espera não é chamada. Use
+										quando a organização decidir acomodar
+										alguém.
+									</span>
+								</CheckboxField>
 								{overbook ? (
 									<Input
 										placeholder="Motivo (opcional)"
