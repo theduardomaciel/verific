@@ -20,3 +20,18 @@ if (typeof window !== "undefined") {
 		configurable: true,
 	});
 }
+
+// `@radix-ui/react-use-size` — usado pela caixa de seleção — mede o elemento
+// com `ResizeObserver`, que o jsdom não implementa. Um observador vazio basta:
+// nenhum teste depende da medida.
+if (typeof window !== "undefined" && !("ResizeObserver" in window)) {
+	Object.defineProperty(window, "ResizeObserver", {
+		value: class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		},
+		writable: true,
+		configurable: true,
+	});
+}

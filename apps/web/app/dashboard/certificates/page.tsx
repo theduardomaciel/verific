@@ -28,6 +28,7 @@ import { allowsPerActivityParticipant } from "@verific/drizzle/certificate-setti
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Combobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1165,22 +1166,24 @@ export default function CertificatesPage() {
 															className="border-t align-top"
 														>
 															<td className="p-3">
-																<input
-																	type="checkbox"
+																<Checkbox
+																	aria-label={`Selecionar ${
+																		override.holderName ||
+																		candidate.holderName
+																	}`}
 																	disabled={
 																		!candidate.eligible
 																	}
 																	checked={selected.has(
 																		candidate.userId,
 																	)}
-																	onChange={(
-																		event,
+																	onCheckedChange={(
+																		checked,
 																	) =>
 																		setCandidateSelected(
 																			candidate.userId,
-																			event
-																				.target
-																				.checked,
+																			checked ===
+																				true,
 																		)
 																	}
 																/>

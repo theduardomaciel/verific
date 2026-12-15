@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { Download, Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
@@ -135,6 +136,7 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 	);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [ackClosure, setAckClosure] = useState(false);
+	const closureConsentId = useId();
 	const [confirmOpen, setConfirmOpen] = useState(false);
 	const [issued, setIssued] = useState<{ id: string; code: string } | null>(
 		null,
@@ -298,24 +300,27 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 											prossiga com a emissão do
 											certificado geral do evento.
 										</p>
-										<label className="flex items-start gap-2">
-											<input
-												type="checkbox"
-												className="mt-0.5"
+										<div className="flex items-start gap-2">
+											<Checkbox
+												id={closureConsentId}
 												checked={ackClosure}
-												onChange={(event) =>
+												onCheckedChange={(checked) =>
 													setAckClosure(
-														event.target.checked,
+														checked === true,
 													)
 												}
+												className="mt-0.5"
 											/>
-											<span>
+											<Label
+												htmlFor={closureConsentId}
+												className="text-sm font-normal"
+											>
 												Entendo que, ao emitir o total
 												do evento, não poderei emitir os
 												certificados avulsos deste
 												evento.
-											</span>
-										</label>
+											</Label>
+										</div>
 									</div>
 								) : null}
 							</div>
