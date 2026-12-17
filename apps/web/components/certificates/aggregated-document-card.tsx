@@ -44,12 +44,19 @@ export function AggregatedDocumentCard({
 	onViewCertificate,
 }: AggregatedDocumentCardProps) {
 	const issuable = options.some((option) => option.eligible);
-	const accent = issuable ? "text-primary" : "text-muted-foreground";
+	// Já emitido é o documento que a pessoa tem: o painel mantém a cor da
+	// marca. Ele fica neutro só quando o agregado está bloqueado — as partes
+	// já saíram e ele não é (nem pode ser) o documento dela.
+	const issued = options.some(
+		(option) => option.eligibility === "already_issued",
+	);
+	const highlighted = issuable || issued;
+	const accent = highlighted ? "text-primary" : "text-muted-foreground";
 	return (
 		<div
 			className={cn(
 				"flex flex-col gap-3 rounded-lg border p-3",
-				issuable
+				highlighted
 					? "border-primary/40 bg-primary/5"
 					: "border-muted-foreground/20 bg-muted/30",
 			)}
@@ -68,7 +75,7 @@ export function AggregatedDocumentCard({
 					variant="outline"
 					className={cn(
 						"ml-auto hidden md:block",
-						issuable
+						highlighted
 							? "border-primary/40 text-primary"
 							: "border-muted-foreground/30 text-muted-foreground",
 					)}
