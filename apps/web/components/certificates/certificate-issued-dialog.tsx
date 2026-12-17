@@ -114,7 +114,11 @@ export function CertificateIssuedDialog({
 					</DialogDescription>
 				</DialogHeader>
 
-				<CertificatePreview kind={kind} {...branding} />
+				{/* Prévia, não o assunto da tela: até 3/4 da largura, para o
+				    código e o botão de baixar caberem sem rolagem. */}
+				<div className="mx-auto w-full max-w-[75%]">
+					<CertificatePreview kind={kind} {...branding} />
+				</div>
 
 				<div className="bg-muted/50 flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm">
 					<span className="text-muted-foreground">
