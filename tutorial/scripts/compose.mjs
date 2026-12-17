@@ -17,13 +17,17 @@ const { screen } = JSON.parse(
 const input = path.join(RAW, "videos", "mobile-fluxo.webm");
 const output = path.join(OUT, "tutorial-certificados-mobile.mp4");
 
-const TRIM_START = 3.0; // skip the initial page load
-const DURATION = 37.0;
+const TRIM_START = 2.8; // skip the initial page load
+const DURATION = 43.3;
 
 const filter = [
 	// cadeia da gravação: enquadra no retângulo da tela e corta o carregamento
 	`[1:v]scale=${screen.w}:${screen.h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${screen.w}:${screen.h},unsharp=5:5:0.6:5:5:0.0,fps=25,trim=start=${TRIM_START}:duration=${DURATION},setpts=PTS-STARTPTS[vid]`,
-	`[0:v][vid]overlay=${screen.x}:${screen.y}:shortest=1[withscreen]`,
+	// os cantos: a gravação é retangular, a tela do aparelho não — a máscara
+	// vira o alfa para nada vazar para fora da moldura
+	`[3:v]format=gray,trim=duration=${DURATION},setpts=PTS-STARTPTS[mask]`,
+	`[vid][mask]alphamerge[rounded]`,
+	`[0:v][rounded]overlay=${screen.x}:${screen.y}:shortest=1[withscreen]`,
 	`[withscreen][2:v]overlay=0:0:shortest=1,fade=t=in:st=0:d=0.6,fade=t=out:st=${DURATION - 0.8}:d=0.8,format=yuv420p[out]`,
 ].join(";");
 
@@ -43,6 +47,10 @@ execFileSync(
 		"1",
 		"-i",
 		path.join(RAW, "frame-fg.png"),
+		"-loop",
+		"1",
+		"-i",
+		path.join(RAW, "screen-mask.png"),
 		"-filter_complex",
 		filter,
 		"-map",
@@ -56,7 +64,7 @@ execFileSync(
 		"-preset",
 		"slow",
 		"-crf",
-		"20",
+		"23",
 		"-movflags",
 		"+faststart",
 		output,

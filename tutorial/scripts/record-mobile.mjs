@@ -1,10 +1,16 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-// Records the same issuance flow at mobile width (390x844, DPR 3) for the
-// portrait video. One continuous video; the phone frame is added later by
-// frame.mjs + compose.sh.
+// Records the same issuance flow at mobile width (390x844) for the portrait
+// video. One continuous video; the phone frame and the rounded corners are
+// added later by frame.mjs + compose.mjs.
+//
+// The video passes through both paths (the separate certificates in "Partes do
+// evento", then the aggregated document) so the viewer sees that the choice
+// exists before the flow picks one.
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { resetHolder } from "./reset-demo.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..");
@@ -42,6 +48,35 @@ async function moveTo(page, x, y, ms = 420) {
 		await sleep(ms / steps);
 	}
 }
+// Rola a página em passos com easeOut, em vez do salto do scrollIntoView:
+// no vídeo o movimento precisa parecer o de quem arrasta a tela.
+async function scrollBy(page, delta, ms = 620) {
+	if (Math.abs(delta) < 2) return;
+	const start = await page.evaluate(() => window.scrollY);
+	const steps = Math.max(6, Math.round(ms / 16));
+	for (let i = 1; i <= steps; i++) {
+		const t = i / steps;
+		const eased = 1 - (1 - t) * (1 - t);
+		await page.evaluate(
+			(y) => window.scrollTo(0, y),
+			start + delta * eased,
+		);
+		await sleep(ms / steps);
+	}
+}
+/**
+ * Leva o elemento para a altura `offset` da tela (0 = topo da janela, 0.5 =
+ * meio) com a rolagem suave. Devolve `true` quando precisou rolar.
+ */
+async function scrollTo(page, locator, offset = 0.3, ms = 620) {
+	const box = await locator.boundingBox();
+	if (!box) return false;
+	const delta = Math.round(box.y - VIEW.height * offset);
+	if (Math.abs(delta) < 2) return false;
+	await scrollBy(page, delta, ms);
+	await sleep(180);
+	return true;
+}
 async function click(page, locator, label) {
 	await locator.scrollIntoViewIfNeeded();
 	const b = await locator.boundingBox();
@@ -56,6 +91,9 @@ async function click(page, locator, label) {
 }
 
 async function main() {
+	// começa sem documento emitido: o vídeo mostra a escolha, não o resultado
+	// de uma gravação anterior
+	await resetHolder(session);
 	const browser = await chromium.launch({ headless: true });
 	const context = await browser.newContext({
 		viewport: VIEW,
@@ -91,11 +129,22 @@ async function main() {
 	await sleep(1200);
 	mark("02-pagina");
 
-	await click(
-		page,
-		page.locator('label:has-text("Total do evento")').first(),
-		"Total do evento",
-	);
+	// passagem pelas partes: o vídeo mostra que existem os dois caminhos antes
+	// de escolher o documento agregado
+	const presence = page
+		.locator('label:has-text("Participação no evento")')
+		.first();
+	await scrollTo(page, presence, 0.42, 700);
+	await sleep(3000);
+	mark("03-partes");
+	const totalLabel = page
+		.locator('label:has-text("Total do evento")')
+		.first();
+	await scrollTo(page, totalLabel, 0.3, 700);
+	await sleep(900);
+	mark("03-volta");
+
+	await click(page, totalLabel, "Total do evento");
 	await page.waitForSelector(
 		"text=Entendo que, ao emitir o total do evento",
 		{

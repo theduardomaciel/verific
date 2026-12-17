@@ -3,14 +3,21 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 // server (http://localhost:3000) using Playwright, producing one WebM video
 // per logical step plus a segments.json with the cut points.
 //
+// Two paths are recorded with the same holder: the aggregated document
+// (02-05-fluxo) and the separate certificates — presence + per activity
+// (03-partes). Between them the issued documents are deleted, because each
+// path needs a clean state (emitting one closes the other).
+//
 // Visual treatment (injected via addInitScript, so it lands in the video):
 //   - native cursor hidden, replaced by a smooth custom arrow cursor;
 //   - every click spawns a colored ripple ring at the pointer.
 //
-// Usage: node record.mjs [--only=01,02] [--base=http://localhost:3000]
+// Usage: node record.mjs [--only=01,02,03,06] [--base=http://localhost:3000]
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { resetHolder } from "./reset-demo.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..");
@@ -164,7 +171,16 @@ async function step02to05(browser) {
 	});
 	await page.waitForSelector("text=Emitir", { timeout: 60000 });
 	await page.waitForSelector("text=Total do evento", { timeout: 60000 });
-	await sleep(1400);
+	await sleep(1200);
+	// as duas abas: o cursor passa por elas antes de ficar na aba Emitir
+	await hover(
+		page,
+		page.getByRole("tab", { name: "Seus certificados" }),
+		"aba Seus certificados",
+	);
+	await sleep(800);
+	await hover(page, page.getByRole("tab", { name: "Emitir" }), "aba Emitir");
+	await sleep(800);
 	mark("02-pagina-aberta");
 
 	// 03 — escolher "Total do evento" e confirmar o fechamento das partes
@@ -257,6 +273,93 @@ async function step02to05(browser) {
 	await finish({ context, page, videoName: "02-05-fluxo" });
 }
 
+async function step03partes(browser) {
+	console.log("step 03-partes (certificados separados)");
+	currentVideo = "03-partes";
+	t0 = Date.now();
+	const { context, page } = await newPage(browser, {
+		videoName: "03-partes",
+		withCookie: true,
+	});
+
+	await page.goto(`${base}/certificados/${SLUG}`, {
+		waitUntil: "domcontentloaded",
+	});
+	await page.waitForSelector("text=Partes do evento", { timeout: 60000 });
+	await sleep(1200);
+	mark("03-pagina");
+
+	// 03a — as partes: a presença e os documentos por atividade
+	const presence = page
+		.locator('label:has-text("Participação no evento")')
+		.first();
+	await presence.scrollIntoViewIfNeeded();
+	await sleep(700);
+	mark("03-partes-na-tela");
+	await hover(page, presence, "Participação no evento");
+	await sleep(1000);
+	const activity = page
+		.locator('label:has-text("Oficina de Emissão de Certificados")')
+		.first();
+	await hover(page, activity, "atividade");
+	await sleep(1000);
+	mark("03-opcoes");
+
+	// 03b — escolher um dos documentos separados
+	await click(page, presence, "opção Participação no evento");
+	await sleep(900);
+	mark("03-selecionada");
+
+	await click(
+		page,
+		page.locator('button:has-text("Emitir certificado")').last(),
+		"botão Emitir certificado",
+	);
+	await page.waitForSelector("text=Confira seus dados", { timeout: 15000 });
+	await sleep(1000);
+	mark("03-dialogo");
+
+	// o CPF ficou em branco na inscrição — a conferência pede o mesmo dado
+	// antes de emitir qualquer documento
+	const cpf = page.getByLabel("CPF").first();
+	await click(page, cpf, "campo CPF");
+	await page.keyboard.type("529.982.247-25", { delay: 55 });
+	await sleep(500);
+	mark("03-dados");
+
+	// daqui para frente é a mesma conferência da outra etapa, resumida
+	await click(
+		page,
+		page.locator('button:has-text("Continuar")'),
+		"Continuar",
+	);
+	await page.waitForSelector("text=Confirme a emissão", { timeout: 15000 });
+	await sleep(1500);
+	mark("03-revisao");
+
+	await click(
+		page,
+		page.locator('button:has-text("Emitir certificado")').last(),
+		"confirmar emissão",
+	);
+	await page.waitForSelector("text=Certificado emitido!", { timeout: 60000 });
+	await sleep(1600);
+	mark("03-emitido");
+
+	// 03c — fechado o diálogo, o total do evento já não pode ser emitido
+	await page.keyboard.press("Escape");
+	await sleep(800);
+	const total = page.locator('label:has-text("Total do evento")').first();
+	await total.scrollIntoViewIfNeeded();
+	await hover(page, total, "Total do evento bloqueado");
+	await sleep(2400);
+	mark("03-bloqueado");
+	await sleep(700);
+	mark("end");
+
+	await finish({ context, page, videoName: "03-partes" });
+}
+
 async function step06(browser, code) {
 	console.log("step 06-validar");
 	const { context, page } = await newPage(browser, {
@@ -270,6 +373,9 @@ async function step06(browser, code) {
 	await sleep(1500);
 	await finish({ context, page, videoName: "06-validar" });
 }
+
+// Os dois caminhos precisam de estado limpo — emitir o total fecha as partes e
+// emitir uma parte fecha o total (ver reset-demo.mjs).
 
 async function main() {
 	// warm up dev-server routes so recordings don't show compilation spinners
@@ -291,7 +397,16 @@ async function main() {
 	const browser = await chromium.launch({ headless: true });
 	const want = (n) => !only || only.includes(n);
 
+	// a gravação anterior pode ter deixado documento emitido; o 01 não depende
+	// disso, mas os dois caminhos sim
+	await resetHolder(session);
+
 	if (want("01")) await step01(browser);
+	// os separados primeiro: gravados no estado limpo do setup
+	if (want("03")) {
+		await step03partes(browser);
+		await resetHolder(session);
+	}
 	if (want("02")) await step02to05(browser);
 
 	// código do certificado emitido (para a página de validação)

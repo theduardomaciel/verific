@@ -25,32 +25,34 @@ const only = arg("only", "").split(",").filter(Boolean);
 
 const STEPS = [
 	// [saída, vídeo, início, fim, ajustes]
-	["01-entrar", "01-entrar", 1.0, 6.1, {}],
-	["02-abrir-certificados", "02-05-fluxo", 3.9, 7.5, {}],
-	["03-escolher-o-certificado", "02-05-fluxo", 7.3, 12.0, {}],
+	["01-entrar", "01-entrar", 0.5, 4.9, {}],
+	["02-abrir-certificados", "02-05-fluxo", 3.4, 8.0, {}],
+	["03-escolher-o-certificado", "02-05-fluxo", 8.3, 14.9, {}],
 	[
-		"04-conferir-os-dados",
+		"04-certificados-separados",
+		"03-partes",
+		4.9,
+		16.5,
+		{ fps: 10, colors: 96, dither: "none" },
+	],
+	["05-escolha-sem-volta", "03-partes", 30.5, 32.7, { colors: 128 }],
+	[
+		"06-conferir-os-dados",
 		"02-05-fluxo",
-		12.5,
-		24.9,
-		{ fps: 10, colors: 160 },
+		15.0,
+		27.3,
+		{ fps: 10, colors: 128 },
 	],
 	[
-		"05-emitir-o-certificado",
+		"07-emitir-o-certificado",
 		"02-05-fluxo",
-		25.2,
-		32.0,
-		{ fps: 8, colors: 64, dither: "none" },
+		26.9,
+		33.3,
+		{ fps: 8, colors: 32, dither: "none" },
 	],
-	[
-		"06-baixar-o-pdf",
-		"02-05-fluxo",
-		32.2,
-		34.4,
-		{ fps: 9, colors: 64, dither: "none" },
-	],
-	["07-seus-certificados", "02-05-fluxo", 38.7, 43.9, {}],
-	["08-validar", "06-validar", 0.8, 5.5, {}],
+	["08-baixar-o-pdf", "02-05-fluxo", 36.4, 38.4, { fps: 9, colors: 96 }],
+	["09-seus-certificados", "02-05-fluxo", 39.8, 43.3, {}],
+	["10-validar", "06-validar", 0.6, 4.5, {}],
 ];
 
 let total = 0;
