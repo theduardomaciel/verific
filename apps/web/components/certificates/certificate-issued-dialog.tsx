@@ -121,13 +121,6 @@ export function CertificateIssuedDialog({
 					) : null}
 					<Button
 						type="button"
-						variant="outline"
-						onClick={() => onOpenChange(false)}
-					>
-						Fechar
-					</Button>
-					<Button
-						type="button"
 						disabled={downloading}
 						onClick={() => void handleDownload()}
 					>
