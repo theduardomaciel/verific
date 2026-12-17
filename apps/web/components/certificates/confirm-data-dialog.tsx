@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ShieldCheck } from "lucide-react";
+import { Loader2, ShieldCheck } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -26,7 +26,6 @@ import {
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 
 import { DynamicField } from "@/components/forms/dynamic/DynamicField";
 
@@ -310,7 +309,13 @@ export function ConfirmDataDialog({
 	return (
 		<Dialog open={open} onOpenChange={handleOpenChange}>
 			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px] lg:max-w-[760px]">
-				<DialogHeader>
+				{/* A troca de passo remonta header, corpo e rodapé com animação de
+				    entrada: de "confira" para "confirme" não dá um salto seco. As
+				    chaves precisam ser únicas entre os irmãos (header/rodapé). */}
+				<DialogHeader
+					key={`header-${step}`}
+					className="animate-in fade-in-0 slide-in-from-top-2 duration-200"
+				>
 					<DialogTitle>
 						{step === "review"
 							? "Confirme a emissão"
@@ -323,7 +328,15 @@ export function ConfirmDataDialog({
 					</DialogDescription>
 				</DialogHeader>
 
-				{data.isPending ? <Skeleton className="h-64 w-full" /> : null}
+				{data.isPending ? (
+					<div
+						role="status"
+						className="text-muted-foreground flex flex-col items-center justify-center gap-3 py-16 text-sm"
+					>
+						<Loader2 className="h-6 w-6 animate-spin" />
+						Carregando seus dados…
+					</div>
+				) : null}
 
 				{data.isError ? (
 					<p className="text-muted-foreground text-sm">
@@ -341,7 +354,7 @@ export function ConfirmDataDialog({
 				{data.data?.enrolled && step === "review" ? (
 					// Colunas acompanham a largura do diálogo: o nome ocupa a
 					// linha inteira e as respostas se distribuem.
-					<dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+					<dl className="animate-in fade-in-0 zoom-in-95 grid grid-cols-1 gap-x-6 gap-y-4 text-sm duration-200 sm:grid-cols-2 lg:grid-cols-3">
 						<div className="col-span-full flex flex-col gap-0.5">
 							<dt className="text-muted-foreground text-xs">
 								Nome no certificado
@@ -369,7 +382,7 @@ export function ConfirmDataDialog({
 							onSubmit={(event) =>
 								void form.handleSubmit(handleReview)(event)
 							}
-							className="flex flex-col gap-5"
+							className="animate-in fade-in-0 zoom-in-95 flex flex-col gap-5 duration-200"
 						>
 							<div className="flex flex-col gap-1.5">
 								<Label htmlFor="confirm-holder-name">
@@ -431,7 +444,10 @@ export function ConfirmDataDialog({
 					</Form>
 				) : null}
 
-				<DialogFooter>
+				<DialogFooter
+					key={`footer-${step}`}
+					className="animate-in fade-in-0 slide-in-from-bottom-2 duration-200"
+				>
 					{step === "review" ? (
 						<>
 							<Button

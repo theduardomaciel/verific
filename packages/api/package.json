@@ -20,6 +20,7 @@
 		"./signatures/sweep": "./signatures/sweep.ts",
 		"./signatures/signing-identity": "./signatures/signing-identity.ts",
 		"./certificates/format": "./certificates/format.ts",
+		"./certificates/eligibility": "./certificates/eligibility.ts",
 		"./certificates/summary": "./certificates/summary.ts",
 		"./certificates/activity-load": "./certificates/activity-load.ts",
 		"./certificates/breakdown": "./certificates/breakdown.ts",

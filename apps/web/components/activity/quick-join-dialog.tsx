@@ -76,8 +76,8 @@ export function QuickJoinDialog({
 	const [showSuccess, setShowSuccess] = useState(false);
 	const wasOpenRef = useRef(open);
 
-	// Confetti explosion on success dialog open
-	useDialogConfetti(showSuccess);
+	// Confetti explosion + rain on success dialog open
+	useDialogConfetti(showSuccess, { rain: true });
 
 	// Reset form state when dialog opens (only on transition from closed to open)
 	useEffect(() => {

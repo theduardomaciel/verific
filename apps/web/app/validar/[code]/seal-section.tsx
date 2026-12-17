@@ -52,8 +52,7 @@ export function SealSection({ seal }: { seal: SealInfo }) {
 					Este certificado foi emitido antes do selo digital. Os dados
 					acima continuam corretos, pois vêm do registro da
 					instituição, mas o arquivo PDF não tem assinatura
-					criptográfica: não há como atestar que ele não foi alterado
-					fora do sistema. Solicite a reemissão se precisar dessa
+					criptográfica. <br /> Solicite a reemissão se precisar dessa
 					garantia.
 				</p>
 			</div>

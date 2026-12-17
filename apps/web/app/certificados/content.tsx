@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
 	ArrowUpRight,
 	Award,
 	Download,
 	FileBadge,
+	FileClock,
 	Loader2,
 	ShieldCheck,
 } from "lucide-react";
@@ -27,11 +28,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-import { IssueCertificateCard } from "@/components/certificates/issue-certificate-card";
+import {
+	IssueCertificateCard,
+	type CertificateOptionRef,
+} from "@/components/certificates/issue-certificate-card";
 import { RequestReviewCard } from "@/components/certificates/request-review-card";
 
 import { downloadCertificatePdf } from "@/lib/certificates/download";
 import { trpc } from "@/lib/trpc/react";
+import { cn } from "@/lib/utils";
 
 import { MyCertificatesSkeleton } from "./skeleton";
 
@@ -57,6 +62,8 @@ interface CertificateRowItemProps {
 	/** Id do documento sendo baixado: trava os outros botões. */
 	downloading: string | null;
 	onDownload: (certificateId: string) => void;
+	/** Destacado pelo cartão de emissão ("Ver certificado" numa opção já emitida). */
+	highlighted?: boolean;
 }
 
 /** Um documento emitido: carga, código, o que cobre e as ações. */
@@ -65,7 +72,18 @@ function CertificateRowItem({
 	relationship,
 	downloading,
 	onDownload,
+	highlighted = false,
 }: CertificateRowItemProps) {
+	const rowRef = useRef<HTMLDivElement>(null);
+	// Vindo do cartão de emissão, rola até o documento correspondente.
+	useEffect(() => {
+		if (highlighted) {
+			rowRef.current?.scrollIntoView({
+				behavior: "smooth",
+				block: "center",
+			});
+		}
+	}, [highlighted]);
 	const breakdown =
 		certificate.scope === "event"
 			? buildWorkloadBreakdown(certificate.snapshot)
@@ -80,11 +98,18 @@ function CertificateRowItem({
 				: (activityLabel ?? "Atividade");
 
 	return (
-		<div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between">
+		<div
+			ref={rowRef}
+			className={cn(
+				"flex flex-col gap-3 p-3 transition-colors sm:flex-row sm:items-start sm:justify-between",
+				highlighted && "bg-primary/5 ring-2 ring-primary ring-inset",
+			)}
+		>
 			<div className="flex min-w-0 flex-col gap-1">
 				<span className="font-medium">{scopeLabel}</span>
 				<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-					<span className="text-muted-foreground text-sm">
+					<span className="text-muted-foreground flex items-center gap-1 text-sm">
+						<FileClock className="inline h-3.5 w-3.5" />
 						{formatWorkloadMinutes(
 							certificate.snapshot.workloadMinutes,
 						)}
@@ -93,7 +118,7 @@ function CertificateRowItem({
 						variant="outline"
 						className="font-mono text-[0.7rem] font-normal tracking-tight"
 					>
-						{certificate.code}
+						{certificate.code.match(/.{1,4}/g)?.join("-")}
 					</Badge>
 					{relationship === "part" ? (
 						<Badge variant="secondary" className="font-normal">
@@ -164,6 +189,8 @@ interface KindSectionProps {
 	showTitle: boolean;
 	downloading: string | null;
 	onDownload: (certificateId: string) => void;
+	/** Documento a destacar, vindo do cartão de emissão. */
+	highlightedCertificateId: string | null;
 }
 
 /** Documentos de um mesmo tipo: participação, monitoria ou palestra. */
@@ -174,6 +201,7 @@ function KindSection({
 	showTitle,
 	downloading,
 	onDownload,
+	highlightedCertificateId,
 }: KindSectionProps) {
 	const group = summary.groups.find((candidate) => candidate.kind === kind);
 	// O total do evento vem primeiro: as partes aparecem como o que ele cobre.
@@ -214,6 +242,9 @@ function KindSection({
 						}
 						downloading={downloading}
 						onDownload={onDownload}
+						highlighted={
+							certificate.id === highlightedCertificateId
+						}
 					/>
 				))}
 			</div>
@@ -238,6 +269,11 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 	const [tab, setTab] = useState<string | null>(null);
 	// Um download por vez: o PDF é gerado no primeiro acesso e pode demorar.
 	const [downloading, setDownloading] = useState<string | null>(null);
+	// Documento destacado na lista, vindo do "Ver certificado" do cartão de
+	// emissão; trocar de aba manualmente limpa o destaque.
+	const [highlightedCertificateId, setHighlightedCertificateId] = useState<
+		string | null
+	>(null);
 
 	async function downloadPdf(certificateId: string) {
 		if (downloading) return;
@@ -274,6 +310,20 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 				(certificate) => certificate.projectId === projectId,
 			)
 		: certificates.data;
+
+	// "Ver certificado" numa opção já emitida: abre a aba "Seus certificados"
+	// destacando o documento correspondente (mesmo tipo, escopo e atividade).
+	function viewCertificateOf(option: CertificateOptionRef) {
+		const match = visibleCertificates.find(
+			(certificate) =>
+				certificate.kind === option.kind &&
+				certificate.scope === option.scope &&
+				(certificate.activityId ?? null) ===
+					(option.activityId ?? null),
+		);
+		setTab("certificates");
+		setHighlightedCertificateId(match?.id ?? null);
+	}
 	const projectRows = new Map<string, CertificateRow[]>();
 	for (const certificate of visibleCertificates) {
 		const rows = projectRows.get(certificate.projectId) ?? [];
@@ -319,7 +369,14 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 
 	return (
 		<main className="container-p py-container-v flex flex-col gap-6">
-			<Tabs value={activeTab} onValueChange={setTab} className="gap-6">
+			<Tabs
+				value={activeTab}
+				onValueChange={(value) => {
+					setTab(value);
+					setHighlightedCertificateId(null);
+				}}
+				className="gap-6"
+			>
 				<div className="flex flex-wrap items-center justify-between gap-4">
 					<div>
 						<h1 className="text-2xl font-semibold">
@@ -366,6 +423,7 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 						<IssueCertificateCard
 							projectId={projectId}
 							onViewCertificates={() => setTab("certificates")}
+							onViewCertificate={viewCertificateOf}
 						/>
 						<RequestReviewCard projectId={projectId} />
 					</TabsContent>
@@ -438,6 +496,9 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 												}
 												downloading={downloading}
 												onDownload={downloadPdf}
+												highlightedCertificateId={
+													highlightedCertificateId
+												}
 											/>
 										),
 									)}
