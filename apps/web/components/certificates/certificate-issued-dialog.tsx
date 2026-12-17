@@ -46,7 +46,13 @@ export function CertificateIssuedDialog({
 	onViewCertificates,
 }: Props) {
 	// Confete só quando há documento: abrir o diálogo vazio não celebra nada.
-	useDialogConfetti(open && certificate !== null);
+	// Fica abaixo do fundo do diálogo (z-40 < z-50 do overlay/conteúdo) para não
+	// cobrir o texto, e a chuva começa só depois da explosão inicial.
+	useDialogConfetti(open && certificate !== null, {
+		zIndex: 40,
+		rain: true,
+		rainDelay: 800,
+	});
 	const [downloading, setDownloading] = useState(false);
 
 	if (!certificate) return null;

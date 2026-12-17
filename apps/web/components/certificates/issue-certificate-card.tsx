@@ -2,9 +2,10 @@
 
 import { useId, useMemo, useState } from "react";
 
-import { ShieldCheck } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
+import { CERTIFICATE_ALREADY_ISSUED_REASON } from "@verific/api/certificates/eligibility";
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,7 @@ import {
 import { ConfirmDataDialog } from "@/components/certificates/confirm-data-dialog";
 
 import { trpc } from "@/lib/trpc/react";
+import { cn } from "@/lib/utils";
 
 /**
  * Emissão do próprio certificado (modo sob demanda).
@@ -49,6 +51,12 @@ type Option = {
 	/** Emitir esta opção fecha as outras do mesmo tipo (total do evento). */
 	closesOtherOptions: boolean;
 };
+
+/** O que identifica uma opção na lista de certificados já emitidos. */
+export type CertificateOptionRef = Pick<
+	Option,
+	"kind" | "scope" | "activityId"
+>;
 
 function optionKey(option: Option) {
 	return `${option.kind}:${option.scope}:${option.activityId ?? ""}`;
@@ -83,50 +91,79 @@ function describe(option: Option): string | null {
 
 /**
  * Uma linha do grupo de opções. O documento oficial dispensa a borda porque
- * já está dentro do painel destacado; as partes usam a borda padrão.
+ * já está dentro do painel destacado; as partes usam a borda padrão. Opção já
+ * emitida fica apagada, com ícone de concluído, cursor bloqueado e o botão que
+ * leva ao documento na aba de certificados.
  */
 function OptionRow({
 	option,
 	bordered = true,
+	onViewCertificate,
 }: {
 	option: Option;
 	bordered?: boolean;
+	onViewCertificate?: (option: CertificateOptionRef) => void;
 }) {
 	const key = optionKey(option);
 	const description = describe(option);
+	const alreadyIssued =
+		!option.eligible && option.reason === CERTIFICATE_ALREADY_ISSUED_REASON;
 	return (
 		<div
-			className={
+			className={cn(
 				bordered
 					? "flex items-start gap-3 rounded-md border p-3"
-					: "flex items-start gap-3"
-			}
+					: "flex items-start gap-3",
+				alreadyIssued && "cursor-not-allowed",
+			)}
 		>
-			<RadioGroupItem
-				id={`certificate-option-${key}`}
-				value={key}
-				disabled={!option.eligible}
-				className="mt-0.5"
-			/>
-			<div className="flex flex-col gap-0.5">
-				<Label
-					htmlFor={`certificate-option-${key}`}
-					className="font-medium"
-				>
-					{option.label} ·{" "}
-					{formatWorkloadMinutes(option.workloadMinutes)}
-				</Label>
-				{description ? (
-					<span className="text-muted-foreground text-xs">
-						{description}
-					</span>
-				) : null}
-				{option.reason ? (
-					<span className="text-muted-foreground text-xs">
-						{option.reason}
-					</span>
-				) : null}
+			<div
+				className={cn(
+					"flex min-w-0 flex-1 items-start gap-3",
+					alreadyIssued && "opacity-60",
+				)}
+			>
+				<RadioGroupItem
+					id={`certificate-option-${key}`}
+					value={key}
+					disabled={!option.eligible}
+					className="mt-0.5"
+				/>
+				<div className="flex flex-col gap-0.5">
+					<Label
+						htmlFor={`certificate-option-${key}`}
+						className="font-medium"
+					>
+						{alreadyIssued ? (
+							<BadgeCheck className="text-primary mr-1 inline-block h-4 w-4" />
+						) : null}
+						{option.label} ·{" "}
+						{formatWorkloadMinutes(option.workloadMinutes)}
+					</Label>
+					{description ? (
+						<span className="text-muted-foreground text-xs">
+							{description}
+						</span>
+					) : null}
+					{option.reason ? (
+						<span className="text-muted-foreground text-xs">
+							{option.reason}
+						</span>
+					) : null}
+				</div>
 			</div>
+			{alreadyIssued && onViewCertificate ? (
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					className="ml-auto shrink-0"
+					onClick={() => onViewCertificate(option)}
+				>
+					<ArrowUpRight />
+					Ver certificado
+				</Button>
+			) : null}
 		</div>
 	);
 }
@@ -134,10 +171,13 @@ function OptionRow({
 export function IssueCertificateCard({
 	projectId,
 	onViewCertificates,
+	onViewCertificate,
 }: {
 	projectId: string;
 	/** Abre a lista de certificados emitidos, quando a tela tem uma. */
 	onViewCertificates?: () => void;
+	/** Abre a lista destacando o certificado já emitido desta opção. */
+	onViewCertificate?: (option: CertificateOptionRef) => void;
 }) {
 	const utils = trpc.useUtils();
 	const offer = trpc.getMyCertificateOffer.useQuery(
@@ -268,6 +308,7 @@ export function IssueCertificateCard({
 										key={optionKey(option)}
 										option={option}
 										bordered={false}
+										onViewCertificate={onViewCertificate}
 									/>
 								))}
 								{closesOthers ? (
@@ -319,6 +360,7 @@ export function IssueCertificateCard({
 									<OptionRow
 										key={optionKey(option)}
 										option={option}
+										onViewCertificate={onViewCertificate}
 									/>
 								))}
 								{activityGroups.map((group) => (
@@ -333,6 +375,9 @@ export function IssueCertificateCard({
 											<OptionRow
 												key={optionKey(option)}
 												option={option}
+												onViewCertificate={
+													onViewCertificate
+												}
 											/>
 										))}
 									</div>
