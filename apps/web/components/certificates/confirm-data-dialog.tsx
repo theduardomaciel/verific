@@ -331,6 +331,8 @@ export function ConfirmDataDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={handleOpenChange}>
+			{/* Sem `relative` aqui: o conteúdo já é `fixed` (é ele que centraliza
+			    com translate) e serve de âncora para o véu absoluto. */}
 			<DialogContent
 				className="max-h-[90vh] overflow-y-auto sm:max-w-[640px] lg:max-w-[760px]"
 				// Gravação/emissão em curso: o diálogo não some por um clique
@@ -384,124 +386,103 @@ export function ConfirmDataDialog({
 					</p>
 				) : null}
 
-				<div className="relative">
-					{data.data?.enrolled && step === "review" ? (
-						// Colunas acompanham a largura do diálogo: o nome ocupa a
-						// linha inteira e as respostas se distribuem.
-						<dl className="animate-in fade-in-0 zoom-in-95 grid grid-cols-1 gap-x-6 gap-y-4 text-sm duration-200 sm:grid-cols-2 lg:grid-cols-3">
-							<div className="col-span-full flex flex-col gap-0.5">
-								<dt className="text-muted-foreground text-xs">
-									Nome no certificado
-								</dt>
-								<dd className="font-medium">
-									{holderName || "—"}
-								</dd>
-							</div>
-							{reviewFields.map((row) => (
-								<div
-									key={row.field.id}
-									className="flex min-w-0 flex-col gap-0.5"
-								>
-									<dt className="text-muted-foreground text-xs">
-										{row.field.label}
-									</dt>
-									<dd className="break-words">{row.value}</dd>
-								</div>
-							))}
-						</dl>
-					) : null}
-
-					{data.data?.enrolled && step === "edit" ? (
-						<Form {...form}>
-							<form
-								id="confirm-certificate-data"
-								onSubmit={(event) =>
-									void form.handleSubmit(handleReview)(event)
-								}
-								className="animate-in fade-in-0 zoom-in-95 flex flex-col gap-5 duration-200"
+				{data.data?.enrolled && step === "review" ? (
+					// Colunas acompanham a largura do diálogo: o nome ocupa a
+					// linha inteira e as respostas se distribuem.
+					<dl className="animate-in fade-in-0 zoom-in-95 grid grid-cols-1 gap-x-6 gap-y-4 text-sm duration-200 sm:grid-cols-2 lg:grid-cols-3">
+						<div className="col-span-full flex flex-col gap-0.5">
+							<dt className="text-muted-foreground text-xs">
+								Nome no certificado
+							</dt>
+							<dd className="font-medium">{holderName || "—"}</dd>
+						</div>
+						{reviewFields.map((row) => (
+							<div
+								key={row.field.id}
+								className="flex min-w-0 flex-col gap-0.5"
 							>
-								<div className="flex flex-col gap-1.5">
-									<Label htmlFor="confirm-holder-name">
-										Nome no certificado
-									</Label>
-									{/* O nome registrado vira placeholder: limpar o
+								<dt className="text-muted-foreground text-xs">
+									{row.field.label}
+								</dt>
+								<dd className="break-words">{row.value}</dd>
+							</div>
+						))}
+					</dl>
+				) : null}
+
+				{data.data?.enrolled && step === "edit" ? (
+					<Form {...form}>
+						<form
+							id="confirm-certificate-data"
+							onSubmit={(event) =>
+								void form.handleSubmit(handleReview)(event)
+							}
+							className="animate-in fade-in-0 zoom-in-95 flex flex-col gap-5 duration-200"
+						>
+							<div className="flex flex-col gap-1.5">
+								<Label htmlFor="confirm-holder-name">
+									Nome no certificado
+								</Label>
+								{/* O nome registrado vira placeholder: limpar o
 								    campo devolve o valor da inscrição como
 								    referência, sem repetir o que já está nele. */}
-									<Input
-										id="confirm-holder-name"
-										value={holderName}
-										placeholder={registeredName}
-										autoComplete="off"
-										onChange={(event) =>
-											setEditedName(event.target.value)
-										}
-									/>
+								<Input
+									id="confirm-holder-name"
+									value={holderName}
+									placeholder={registeredName}
+									autoComplete="off"
+									onChange={(event) =>
+										setEditedName(event.target.value)
+									}
+								/>
+							</div>
+
+							{grouped.map((group) => (
+								<div
+									key={group.section.id}
+									className="flex flex-col gap-3"
+								>
+									{showSectionTitles &&
+									group.section.title ? (
+										<h4 className="text-sm font-bold">
+											{group.section.title}
+										</h4>
+									) : null}
+									{group.rows.map((row, rowIndex) => (
+										<div
+											key={
+												row.fields
+													.map((field) => field.id)
+													.join("-") ||
+												`row-${rowIndex}`
+											}
+											className={
+												row.fields.length === 2
+													? "grid w-full grid-cols-1 gap-4 md:grid-cols-2"
+													: "w-full"
+											}
+										>
+											{row.fields.map((field) => (
+												<DynamicField
+													key={field.id}
+													field={field}
+													control={
+														form.control as never
+													}
+													name={field.key}
+												/>
+											))}
+										</div>
+									))}
 								</div>
-
-								{grouped.map((group) => (
-									<div
-										key={group.section.id}
-										className="flex flex-col gap-3"
-									>
-										{showSectionTitles &&
-										group.section.title ? (
-											<h4 className="text-sm font-bold">
-												{group.section.title}
-											</h4>
-										) : null}
-										{group.rows.map((row, rowIndex) => (
-											<div
-												key={
-													row.fields
-														.map(
-															(field) => field.id,
-														)
-														.join("-") ||
-													`row-${rowIndex}`
-												}
-												className={
-													row.fields.length === 2
-														? "grid w-full grid-cols-1 gap-4 md:grid-cols-2"
-														: "w-full"
-												}
-											>
-												{row.fields.map((field) => (
-													<DynamicField
-														key={field.id}
-														field={field}
-														control={
-															form.control as never
-														}
-														name={field.key}
-													/>
-												))}
-											</div>
-										))}
-									</div>
-								))}
-							</form>
-						</Form>
-					) : null}
-
-					{/* Emissão em curso: o resumo continua ali, coberto por um
-					    véu com o spinner — nada muda de lugar enquanto o
-					    documento sai. */}
-					{emitting ? (
-						<div
-							role="status"
-							className="bg-background/80 animate-in fade-in-0 absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-md backdrop-blur-sm duration-200"
-						>
-							<Loader2 className="text-primary h-7 w-7 animate-spin" />
-							<span className="text-sm font-medium">
-								Emitindo seu certificado…
-							</span>
-						</div>
-					) : null}
-				</div>
+							))}
+						</form>
+					</Form>
+				) : null}
 
 				<DialogFooter
 					key={`footer-${step}`}
-					className="animate-in fade-in-0 slide-in-from-bottom-2 duration-200"
+					className="animate-in fade-in-0 slide-in-from-bottom-2 relative z-20 duration-200"
 				>
 					{step === "review" ? (
 						<>
@@ -552,6 +533,22 @@ export function ConfirmDataDialog({
 						</>
 					)}
 				</DialogFooter>
+
+				{/* Emissão em curso: o resumo continua ali, coberto por um véu
+				    com o spinner. O véu cobre o diálogo inteiro — dentro do
+				    wrapper do corpo ele parava no padding e o blur aparecia
+				    cortado nas laterais. O rodapé fica acima (z-20). */}
+				{emitting ? (
+					<div
+						role="status"
+						className="bg-background/80 animate-in fade-in-0 absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 backdrop-blur-sm duration-200"
+					>
+						<Loader2 className="text-primary h-7 w-7 animate-spin" />
+						<span className="text-sm font-medium">
+							Emitindo seu certificado…
+						</span>
+					</div>
+				) : null}
 			</DialogContent>
 		</Dialog>
 	);
