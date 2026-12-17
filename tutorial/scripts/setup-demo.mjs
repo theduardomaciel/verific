@@ -8,12 +8,16 @@
 //   - fictional participant "Mariana Alves de Souza" (mariana.tutorial@seed.verific.test)
 //     enrolled, with attendance in both activities and check-ins on 2 days;
 //   - a better-auth session row for that user, plus the signed cookie value to
-//     inject into the browser (printed at the end as JSON).
+//     inject into the browser (written to tutorial/raw/demo-session.json).
 //
 // Re-running is safe: everything tagged with the tutorial slug/emails is
 // deleted first. See cleanup-demo.mjs to remove it all.
 import { createHmac, randomBytes } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
+import { cleanup } from "./cleanup-demo.mjs";
 import { devPool, q, loadDevEnv } from "./db.mjs";
 
 export const DEMO = {
@@ -34,123 +38,13 @@ export const DEMO = {
 	seedEventUrl: "seed-certificados",
 };
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
 const uuid = () => crypto.randomUUID();
 const hex = (n) => randomBytes(n).toString("hex");
 // The neon driver serializes JS arrays as Postgres array literals; jsonb
 // columns need real JSON text.
 const json = (v) => (v == null ? null : JSON.stringify(v));
-
-async function cleanup(pool) {
-	const demoProject = await q(
-		pool,
-		"select id from projects where url like 'tutorial-certificados%'",
-	);
-	const projectIds = demoProject.map((r) => r.id);
-	const demoUsers = await q(
-		pool,
-		"select id from users where email like '%.tutorial@seed.verific.test'",
-	);
-	const userIds = demoUsers.map((r) => r.id);
-
-	if (userIds.length) {
-		await q(pool, "delete from sessions where user_id = any($1::uuid[])", [
-			userIds,
-		]);
-		await q(pool, "delete from accounts where user_id = any($1::uuid[])", [
-			userIds,
-		]);
-	}
-	if (projectIds.length) {
-		const p = projectIds;
-		await q(
-			pool,
-			"delete from event_certificates where project_id = any($1::uuid[])",
-			[p],
-		);
-		await q(
-			pool,
-			"delete from signature_requests where project_id = any($1::uuid[])",
-			[p],
-		);
-		await q(
-			pool,
-			"delete from certificate_requests where project_id = any($1::uuid[])",
-			[p],
-		);
-		await q(
-			pool,
-			`delete from session_attendances where participant_id in
-			   (select id from participants where project_id = any($1::uuid[]))`,
-			[p],
-		);
-		await q(
-			pool,
-			`delete from participant_checkins where participant_id in
-			   (select id from participants where project_id = any($1::uuid[]))`,
-			[p],
-		);
-		await q(
-			pool,
-			`delete from participant_activities where participant_id in
-			   (select id from participants where project_id = any($1::uuid[]))`,
-			[p],
-		);
-		await q(
-			pool,
-			`delete from form_answers where participant_id in
-			   (select id from participants where project_id = any($1::uuid[]))`,
-			[p],
-		);
-		await q(
-			pool,
-			"delete from participants where project_id = any($1::uuid[])",
-			[p],
-		);
-		await q(
-			pool,
-			`delete from activity_sessions where activity_id in
-			   (select id from activities where project_id = any($1::uuid[]))`,
-			[p],
-		);
-		await q(
-			pool,
-			"delete from activities where project_id = any($1::uuid[])",
-			[p],
-		);
-		await q(
-			pool,
-			"delete from form_fields where project_id = any($1::uuid[])",
-			[p],
-		);
-		await q(
-			pool,
-			"delete from form_sections where project_id = any($1::uuid[])",
-			[p],
-		);
-		await q(
-			pool,
-			"delete from form_versions where project_id = any($1::uuid[])",
-			[p],
-		);
-		await q(
-			pool,
-			`delete from document_template_versions where template_id in
-			   (select id from document_templates where project_id = any($1::uuid[]))`,
-			[p],
-		);
-		await q(
-			pool,
-			"delete from document_templates where project_id = any($1::uuid[])",
-			[p],
-		);
-		await q(pool, "delete from projects where id = any($1::uuid[])", [p]);
-	}
-	if (userIds.length) {
-		await q(pool, "delete from users where id = any($1::uuid[])", [
-			userIds,
-		]);
-	}
-}
 
 async function main() {
 	const pool = devPool();
@@ -484,7 +378,10 @@ async function main() {
 	const signed = sign(secret, token);
 	const cookie = `better-auth.session_token=${signed}`;
 
-	console.log(
+	const sessionFile = path.join(ROOT, "raw", "demo-session.json");
+	mkdirSync(path.dirname(sessionFile), { recursive: true });
+	writeFileSync(
+		sessionFile,
 		JSON.stringify(
 			{
 				projectId,
@@ -492,6 +389,7 @@ async function main() {
 				participantId,
 				slug: DEMO.slug,
 				email: DEMO.userEmail,
+				url: `http://localhost:3000/certificados/${DEMO.slug}`,
 				sessionToken: token,
 				cookie,
 			},
@@ -499,6 +397,10 @@ async function main() {
 			2,
 		),
 	);
+	console.log(
+		`evento de demonstração: http://localhost:3000/certificados/${DEMO.slug}`,
+	);
+	console.log(`sessão gravada em ${sessionFile}`);
 	await pool.end();
 }
 
