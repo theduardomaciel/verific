@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 
-import { Download, Loader2, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
@@ -16,9 +16,12 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 
+import {
+	CertificateIssuedDialog,
+	type IssuedCertificate,
+} from "@/components/certificates/certificate-issued-dialog";
 import { ConfirmDataDialog } from "@/components/certificates/confirm-data-dialog";
 
-import { downloadCertificatePdf } from "@/lib/certificates/download";
 import { trpc } from "@/lib/trpc/react";
 
 /**
@@ -28,7 +31,7 @@ import { trpc } from "@/lib/trpc/react";
  * dá. Emitir passa primeiro pela conferência dos dados, que tem dois passos:
  * corrigir o que a organização liberou e reler o rascunho. Nada é gravado até o
  * segundo passo, e é ele que emite — o documento é definitivo (o snapshot não
- * muda depois).
+ * muda depois). A emissão bem-sucedida abre o diálogo de sucesso com confete.
  *
  * Cada opção diz o que cobre: o total do evento, a participação no evento
  * (só a presença) ou uma atividade. O total substitui as partes — por isso a
@@ -128,7 +131,14 @@ function OptionRow({
 	);
 }
 
-export function IssueCertificateCard({ projectId }: { projectId: string }) {
+export function IssueCertificateCard({
+	projectId,
+	onViewCertificates,
+}: {
+	projectId: string;
+	/** Abre a lista de certificados emitidos, quando a tela tem uma. */
+	onViewCertificates?: () => void;
+}) {
 	const utils = trpc.useUtils();
 	const offer = trpc.getMyCertificateOffer.useQuery(
 		{ projectId },
@@ -138,28 +148,9 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 	const [ackClosure, setAckClosure] = useState(false);
 	const closureConsentId = useId();
 	const [confirmOpen, setConfirmOpen] = useState(false);
-	const [issued, setIssued] = useState<{ id: string; code: string } | null>(
-		null,
-	);
-	const [downloading, setDownloading] = useState(false);
-
-	// Download por blob: um `<a href>` cru levaria a pessoa para a rota do PDF
-	// quando ela responde erro (PDF em geração, sessão vencida).
-	async function downloadIssued() {
-		if (!issued || downloading) return;
-		setDownloading(true);
-		try {
-			await downloadCertificatePdf(issued.id);
-		} catch (error) {
-			toast.error(
-				error instanceof Error
-					? error.message
-					: "Não foi possível baixar o certificado.",
-			);
-		} finally {
-			setDownloading(false);
-		}
-	}
+	// O certificado emitido abre o diálogo de sucesso; fechar o diálogo
+	// limpa o estado.
+	const [issued, setIssued] = useState<IssuedCertificate | null>(null);
 
 	const options = useMemo<Option[]>(
 		() => (offer.data?.options ?? []) as Option[],
@@ -194,12 +185,12 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 
 	const issue = trpc.issueMyCertificate.useMutation({
 		onSuccess: async (result) => {
-			setIssued({ id: result.certificateId, code: result.code });
-			toast.success(
-				result.alreadyIssued
-					? "Você já tinha este certificado — é este aqui."
-					: "Certificado emitido.",
-			);
+			// O diálogo de sucesso (com confete) é o aviso da emissão.
+			setIssued({
+				id: result.certificateId,
+				code: result.code,
+				alreadyIssued: result.alreadyIssued,
+			});
 			await utils.getMyCertificateOffer.invalidate({ projectId });
 			await utils.getMyCertificates.invalidate();
 		},
@@ -351,28 +342,6 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 					</RadioGroup>
 				)}
 
-				{issued ? (
-					<div className="bg-muted/50 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
-						<span>
-							Emitido. Código: <strong>{issued.code}</strong>
-						</span>
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							disabled={downloading}
-							onClick={() => void downloadIssued()}
-						>
-							{downloading ? (
-								<Loader2 className="animate-spin" />
-							) : (
-								<Download />
-							)}
-							{downloading ? "Baixando…" : "Baixar PDF"}
-						</Button>
-					</div>
-				) : null}
-
 				<div className="flex justify-end">
 					<Button
 						disabled={
@@ -396,6 +365,15 @@ export function IssueCertificateCard({ projectId }: { projectId: string }) {
 				// correção dos dados, depois lê o que vai para o PDF e só então
 				// confirma — o documento é definitivo.
 				onConfirmed={confirmAndIssue}
+			/>
+
+			<CertificateIssuedDialog
+				open={issued !== null}
+				certificate={issued}
+				onOpenChange={(open) => {
+					if (!open) setIssued(null);
+				}}
+				onViewCertificates={onViewCertificates}
 			/>
 		</Card>
 	);

@@ -363,7 +363,10 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 
 				{projectId && canEmit ? (
 					<TabsContent value="emit" className="flex flex-col gap-6">
-						<IssueCertificateCard projectId={projectId} />
+						<IssueCertificateCard
+							projectId={projectId}
+							onViewCertificates={() => setTab("certificates")}
+						/>
 						<RequestReviewCard projectId={projectId} />
 					</TabsContent>
 				) : null}
