@@ -41,8 +41,11 @@ interface Props {
 	/** Evento emissor: a prévia desenha o documento com a marca dele. */
 	branding: CertificatePreviewBranding;
 	onOpenChange: (open: boolean) => void;
-	/** Leva à lista de certificados quando a tela tem uma aba para isso. */
-	onViewCertificates?: () => void;
+	/**
+	 * Leva à lista de certificados quando a tela tem uma aba para isso,
+	 * recebendo o id do documento emitido para destacá-lo na lista.
+	 */
+	onViewCertificates?: (certificateId: string) => void;
 }
 
 /**
@@ -94,7 +97,9 @@ export function CertificateIssuedDialog({
 
 	function handleViewCertificates() {
 		onOpenChange(false);
-		onViewCertificates?.();
+		// O id vai junto: a lista abre destacando o documento que acabou de
+		// ser emitido, não só a aba.
+		onViewCertificates?.(id);
 	}
 
 	return (

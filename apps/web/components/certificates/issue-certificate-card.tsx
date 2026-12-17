@@ -48,8 +48,11 @@ export function IssueCertificateCard({
 	onViewCertificate,
 }: {
 	projectId: string;
-	/** Abre a lista de certificados emitidos, quando a tela tem uma. */
-	onViewCertificates?: () => void;
+	/**
+	 * Abre a lista de certificados emitidos, quando a tela tem uma, com o id
+	 * do documento recém-emitido para destacá-lo.
+	 */
+	onViewCertificates?: (certificateId: string) => void;
 	/** Abre a lista destacando o certificado já emitido desta opção. */
 	onViewCertificate?: (option: CertificateOptionRef) => void;
 }) {
