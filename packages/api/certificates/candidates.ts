@@ -34,6 +34,8 @@ import {
 	type CertificateCandidateSort,
 } from "./candidates-sort";
 import {
+	CERTIFICATE_OVERLAP_EVENT_BLOCKED_REASON,
+	CERTIFICATE_OVERLAP_PART_BLOCKED_REASON,
 	resolveCertificateEligibility,
 	type CertificateCandidateEligibility,
 } from "./eligibility";
@@ -95,10 +97,12 @@ export function exclusivityReason(
 	if (overlapPolicy !== "block") return null;
 	if (scope === "event") {
 		return hasPartialCertificate(overlap)
-			? "Já possui outro documento deste evento."
+			? CERTIFICATE_OVERLAP_EVENT_BLOCKED_REASON
 			: null;
 	}
-	return overlap.hasEventCertificate ? "Já possui o total do evento." : null;
+	return overlap.hasEventCertificate
+		? CERTIFICATE_OVERLAP_PART_BLOCKED_REASON
+		: null;
 }
 
 export interface CertificateCandidate {

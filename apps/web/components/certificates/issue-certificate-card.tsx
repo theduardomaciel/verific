@@ -2,10 +2,10 @@
 
 import { useId, useMemo, useState } from "react";
 
-import { ArrowUpRight, BadgeCheck, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, Vote, StickyNotes } from "lucide-react";
 import { toast } from "sonner";
 
-import { CERTIFICATE_ALREADY_ISSUED_REASON } from "@verific/api/certificates/eligibility";
+import type { CertificateCandidateEligibility } from "@verific/api/certificates/eligibility";
 import { formatWorkloadMinutes } from "@verific/api/certificates/format";
 
 import { Badge } from "@/components/ui/badge";
@@ -47,6 +47,8 @@ type Option = {
 	label: string;
 	workloadMinutes: number;
 	eligible: boolean;
+	/** Estado estável de `eligible`/`reason` (vem da API; opcional nos mocks). */
+	eligibility?: CertificateCandidateEligibility;
 	reason: string | null;
 	/** Emitir esta opção fecha as outras do mesmo tipo (total do evento). */
 	closesOtherOptions: boolean;
@@ -91,9 +93,12 @@ function describe(option: Option): string | null {
 
 /**
  * Uma linha do grupo de opções. O documento oficial dispensa a borda porque
- * já está dentro do painel destacado; as partes usam a borda padrão. Opção já
- * emitida fica apagada, com ícone de concluído, cursor bloqueado e o botão que
- * leva ao documento na aba de certificados.
+ * já está dentro do painel destacado; as partes usam a borda padrão.
+ *
+ * Já emitido: o rádio some (não há o que marcar), fica o ícone de concluído e
+ * o botão que leva ao documento na aba de certificados. Bloqueio por
+ * sobreposição (emitiu o total e sobrou parte, ou o contrário): a linha fica
+ * apagada com cursor bloqueado, e o rádio continua visível e desabilitado.
  */
 function OptionRow({
 	option,
@@ -106,28 +111,32 @@ function OptionRow({
 }) {
 	const key = optionKey(option);
 	const description = describe(option);
+	// O estado estruturado diz o motivo: já emitido (rádio escondido, botão de
+	// "Ver certificado") ou bloqueio por sobreposição (apagado + cursor bloqueado).
 	const alreadyIssued =
-		!option.eligible && option.reason === CERTIFICATE_ALREADY_ISSUED_REASON;
+		!option.eligible && option.eligibility === "already_issued";
+	const blockedByOverlap =
+		!option.eligible && option.eligibility === "overlap_blocked";
 	return (
 		<div
 			className={cn(
 				bordered
 					? "flex items-start gap-3 rounded-md border p-3"
 					: "flex items-start gap-3",
-				alreadyIssued && "cursor-not-allowed",
+				blockedByOverlap && "cursor-not-allowed",
 			)}
 		>
 			<div
 				className={cn(
 					"flex min-w-0 flex-1 items-start gap-3",
-					alreadyIssued && "opacity-60",
+					blockedByOverlap && "opacity-60",
 				)}
 			>
 				<RadioGroupItem
 					id={`certificate-option-${key}`}
 					value={key}
 					disabled={!option.eligible}
-					className="mt-0.5"
+					className={cn("mt-0.5", alreadyIssued && "hidden")}
 				/>
 				<div className="flex flex-col gap-0.5">
 					<Label
@@ -135,18 +144,18 @@ function OptionRow({
 						className="font-medium"
 					>
 						{alreadyIssued ? (
-							<BadgeCheck className="text-primary mr-1 inline-block h-4 w-4" />
+							<Vote className="text-primary mt-px inline-block h-4 w-4" />
 						) : null}
 						{option.label} ·{" "}
 						{formatWorkloadMinutes(option.workloadMinutes)}
 					</Label>
 					{description ? (
-						<span className="text-muted-foreground text-xs">
+						<span className="text-muted-foreground cursor-default text-xs">
 							{description}
 						</span>
 					) : null}
 					{option.reason ? (
-						<span className="text-muted-foreground text-xs">
+						<span className="text-muted-foreground cursor-default text-xs">
 							{option.reason}
 						</span>
 					) : null}
@@ -292,7 +301,7 @@ export function IssueCertificateCard({
 						{official.length > 0 ? (
 							<div className="border-primary/40 bg-primary/5 flex flex-col gap-3 rounded-lg border p-3">
 								<div className="flex flex-wrap items-center gap-2">
-									<ShieldCheck className="text-primary h-4 w-4" />
+									<StickyNotes className="text-primary h-4 w-4" />
 									<span className="text-primary text-xs font-semibold tracking-wide uppercase">
 										Documento agregado
 									</span>

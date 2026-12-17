@@ -101,7 +101,7 @@ function CertificateRowItem({
 		<div
 			ref={rowRef}
 			className={cn(
-				"flex flex-col gap-3 p-3 transition-colors sm:flex-row sm:items-start sm:justify-between",
+				"flex flex-col gap-3 p-3 transition duration-700 first:rounded-t-lg last:rounded-b-lg sm:flex-row sm:items-start sm:justify-between",
 				highlighted && "bg-primary/5 ring-2 ring-primary ring-inset",
 			)}
 		>
@@ -274,6 +274,15 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 	const [highlightedCertificateId, setHighlightedCertificateId] = useState<
 		string | null
 	>(null);
+	// O destaque é temporário: some sozinho depois de 1 segundo.
+	useEffect(() => {
+		if (!highlightedCertificateId) return;
+		const timeout = setTimeout(
+			() => setHighlightedCertificateId(null),
+			1000,
+		);
+		return () => clearTimeout(timeout);
+	}, [highlightedCertificateId]);
 
 	async function downloadPdf(certificateId: string) {
 		if (downloading) return;
