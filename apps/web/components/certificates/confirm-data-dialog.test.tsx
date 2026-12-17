@@ -148,7 +148,8 @@ describe("ConfirmDataDialog", () => {
 		renderDialog();
 
 		expect(screen.getByDisplayValue("Ana Paula")).toBeTruthy();
-		expect(screen.getByText("Da sua inscrição: Ana Paula")).toBeTruthy();
+		// O valor registrado fica no placeholder: limpar o campo o devolve.
+		expect(screen.getByPlaceholderText("Ana Paula")).toBeTruthy();
 		expect(screen.getByLabelText(/CPF/)).toBeTruthy();
 	});
 
@@ -312,7 +313,7 @@ describe("ConfirmDataDialog títulos de seção", () => {
 		});
 
 		expect(screen.queryByText("Dados")).toBeNull();
-		expect(screen.getByText("Da sua inscrição: Ana Paula")).toBeTruthy();
+		expect(screen.getByDisplayValue("Ana Paula")).toBeTruthy();
 	});
 
 	/** Uma seção só não distingue nada: o título repetiria o do diálogo. */

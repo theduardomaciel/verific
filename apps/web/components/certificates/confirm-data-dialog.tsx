@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, ShieldCheck } from "lucide-react";
+import { Certificate, Loader2, ShieldCheck } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -388,17 +388,18 @@ export function ConfirmDataDialog({
 								<Label htmlFor="confirm-holder-name">
 									Nome no certificado
 								</Label>
+								{/* O nome registrado vira placeholder: limpar o
+								    campo devolve o valor da inscrição como
+								    referência, sem repetir o que já está nele. */}
 								<Input
 									id="confirm-holder-name"
 									value={holderName}
+									placeholder={registeredName}
 									autoComplete="off"
 									onChange={(event) =>
 										setEditedName(event.target.value)
 									}
 								/>
-								<p className="text-muted-foreground text-xs">
-									Da sua inscrição: {registeredName || "—"}
-								</p>
 							</div>
 
 							{grouped.map((group) => (
@@ -461,6 +462,11 @@ export function ConfirmDataDialog({
 								onClick={finish}
 								disabled={confirm.isPending}
 							>
+								{confirm.isPending ? (
+									<Loader2 className="animate-spin" />
+								) : onConfirmed ? (
+									<Certificate />
+								) : null}
 								{confirm.isPending
 									? "Confirmando…"
 									: onConfirmed
