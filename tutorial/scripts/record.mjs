@@ -38,36 +38,8 @@ const SLUG = session.slug;
 
 const VIEW = { width: 1440, height: 900 };
 
-// Injected into every page: custom cursor + click ripples.
-const CURSOR_INIT = `
-(() => {
-  const style = document.createElement('style');
-  style.textContent = '*, *::before, *::after { cursor: none !important; }';
-  document.head.appendChild(style);
-
-  const cursor = document.createElement('div');
-  cursor.id = 'demo-cursor';
-  cursor.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;';
-  cursor.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))"><path d="M5 3l14 7.2-6.2 1.6L9.6 18 5 3z" fill="#111827" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
-  document.documentElement.appendChild(cursor);
-
-  let tx = innerWidth / 2, ty = innerHeight / 2, x = tx, y = ty;
-  addEventListener('mousemove', (e) => { tx = e.clientX; ty = e.clientY; }, { passive: true });
-  (function loop() {
-    x += (tx - x) * 0.28; y += (ty - y) * 0.28;
-    cursor.style.transform = 'translate(' + (x - 4) + 'px,' + (y - 2) + 'px)';
-    requestAnimationFrame(loop);
-  })();
-
-  addEventListener('mousedown', (e) => {
-    const ring = document.createElement('div');
-    ring.style.cssText = 'position:fixed;z-index:2147483646;pointer-events:none;border:3px solid #2563eb;border-radius:9999px;width:14px;height:14px;left:' + e.clientX + 'px;top:' + e.clientY + 'px;transform:translate(-50%,-50%) scale(.4);opacity:.95;transition:transform .45s ease-out,opacity .45s ease-out;';
-    document.documentElement.appendChild(ring);
-    requestAnimationFrame(() => { ring.style.transform = 'translate(-50%,-50%) scale(3.2)'; ring.style.opacity = '0'; });
-    setTimeout(() => ring.remove(), 500);
-  }, { passive: true });
-})();
-`;
+// cursor + ripples + dev indicator hidden, shared with the mobile recorder
+const CURSOR_INIT = readFileSync(path.join(here, "cursor-init.js"), "utf8");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -242,52 +214,38 @@ async function step02to05(browser) {
 	await sleep(1200);
 	mark("04-revisao");
 
-	// 05 — confirmar a emissão na revisão e baixar o PDF
+	// 05 — confirmar a emissão na revisão, baixar o PDF e ver o documento
+	// na lista (o diálogo de sucesso tem prévia, código e confete)
 	await click(
 		page,
 		page.locator('button:has-text("Emitir certificado")').last(),
 		"confirmar emissão",
 	);
-	await page.waitForSelector("text=Emitido. Código:", { timeout: 30000 });
-	// espera o diálogo fechar de vez (overlay não pode interceptar o clique)
-	await page.waitForSelector("[role=dialog]", {
-		state: "detached",
-		timeout: 20000,
-	});
-	await sleep(1200);
+	await page.waitForSelector("text=Certificado emitido!", { timeout: 60000 });
+	await sleep(1800); // confete + leitura do código
 	mark("05-emitido");
 
-	const dl = page.locator('button:has-text("Baixar PDF")').first();
-	await dl.scrollIntoViewIfNeeded();
-	await sleep(400);
-	let pdfRequested = false;
-	page.on("request", (r) => {
-		if (r.url().includes("/api/certificates/") && r.url().endsWith("/pdf"))
-			pdfRequested = true;
-	});
+	// botão do rodapé do diálogo de sucesso (sem toast por cima)
+	const dl = page.locator('button:has-text("Baixar PDF")').last();
 	const downloadPromise = page.waitForEvent("download", { timeout: 120000 });
-	await click(page, dl, "Baixar PDF (banner)");
-	if (!pdfRequested) {
-		await sleep(3000);
-		if (!pdfRequested) await click(page, dl, "Baixar PDF (tentativa 2)");
-	}
+	await click(page, dl, "Baixar PDF");
 	const download = await downloadPromise;
 	const dlPath = path.join(RAW, "downloads", download.suggestedFilename());
 	mkdirSync(path.dirname(dlPath), { recursive: true });
 	await download.saveAs(dlPath);
 	console.log("  download:", dlPath);
-	await sleep(1200);
+	await sleep(900);
 	mark("05-pdf-baixado");
 
-	// aba "Seus certificados"
+	// "Ver certificados" fecha o diálogo e destaca o documento na lista
 	await click(
 		page,
-		page.locator('[role=tab]:has-text("Seus certificados")'),
-		"aba Seus certificados",
+		page.locator('button:has-text("Ver certificados")'),
+		"Ver certificados",
 	);
-	await page.waitForSelector('button:has-text("PDF")', { timeout: 15000 });
-	await sleep(1200);
-	mark("05-aba-certificados");
+	await page.waitForSelector('button:has-text("PDF")', { timeout: 30000 });
+	await sleep(700);
+	mark("05-ver-certificados");
 	await hover(
 		page,
 		page.locator('button:has-text("PDF")').first(),
