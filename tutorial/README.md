@@ -17,7 +17,7 @@ Nada aqui é mock: os quadros vêm de uma execução automatizada do fluxo de em
 | ---------------------------------------- | -------------------------------------------------------------------------------- |
 | `email.md`                               | Rascunho do e-mail, com cada instrução associada ao seu GIF                      |
 | `gifs/01…10-*.gif`                       | Demonstrações por etapa (1200 px de largura)                                     |
-| `video/tutorial-certificados-mobile.mp4` | Vídeo vertical 1080×1920, 43 s, com a interface no celular e moldura de aparelho |
+| `video/tutorial-certificados-mobile.mp4` | Vídeo vertical 1080×1920, 42 s, com a interface no celular e moldura de aparelho |
 | `exemplo-certificado.pdf`                | PDF emitido na demonstração, para conferência                                    |
 | `scripts/`                               | Automação: dados de demonstração, gravação, corte dos GIFs, moldura e composição |
 
@@ -25,18 +25,18 @@ Nada aqui é mock: os quadros vêm de uma execução automatizada do fluxo de em
 
 | Arquivo                         | Etapa                                                  | Duração | Tamanho |
 | ------------------------------- | ------------------------------------------------------ | ------- | ------- |
-| `01-entrar.gif`                 | Tela de entrada (Continuar com Google)                 | 4,4 s   | 0,64 MB |
-| `02-abrir-certificados.gif`     | Abrir a página do evento e passar pelas duas abas      | 4,6 s   | 0,79 MB |
-| `03-escolher-o-certificado.gif` | Escolher “Total do evento” e aceitar o aviso           | 6,6 s   | 1,82 MB |
-| `04-certificados-separados.gif` | Escolher presença ou atividade em “Partes do evento”   | 11,6 s  | 1,51 MB |
-| `05-escolha-sem-volta.gif`      | O total fica indisponível depois de emitir um separado | 2,2 s   | 0,45 MB |
-| `06-conferir-os-dados.gif`      | Conferir nome/CPF e revisar                            | 12,3 s  | 2,58 MB |
-| `07-emitir-o-certificado.gif`   | Emitir, com a janela de sucesso e o código             | 6,4 s   | 2,14 MB |
-| `08-baixar-o-pdf.gif`           | Baixar o PDF                                           | 2,0 s   | 0,98 MB |
-| `09-seus-certificados.gif`      | Lista “Seus certificados” e botão PDF                  | 3,5 s   | 0,56 MB |
-| `10-validar.gif`                | Verificação pública pelo código                        | 3,9 s   | 0,66 MB |
+| `01-entrar.gif`                 | Tela de entrada (Continuar com Google)                 | 2,9 s   | 0,45 MB |
+| `02-abrir-certificados.gif`     | Abrir a página do evento e passar pelas duas abas      | 4,7 s   | 0,75 MB |
+| `03-escolher-o-certificado.gif` | Escolher “Total do evento” e aceitar o aviso           | 6,7 s   | 2,03 MB |
+| `04-certificados-separados.gif` | Escolher presença ou atividade em “Partes do evento”   | 12,2 s  | 1,63 MB |
+| `05-escolha-sem-volta.gif`      | O total fica indisponível depois de emitir um separado | 2,2 s   | 0,36 MB |
+| `06-conferir-os-dados.gif`      | Conferir nome/CPF e revisar                            | 12,6 s  | 2,47 MB |
+| `07-emitir-o-certificado.gif`   | Emitir, com a janela de sucesso e o código             | 7,1 s   | 2,23 MB |
+| `08-baixar-o-pdf.gif`           | Baixar o PDF                                           | 3,7 s   | 1,59 MB |
+| `09-seus-certificados.gif`      | Lista “Seus certificados” e botão PDF                  | 3,7 s   | 0,53 MB |
+| `10-validar.gif`                | Verificação pública pelo código                        | 3,3 s   | 0,68 MB |
 
-Total: ~12,1 MB. Todos têm 1200 px de largura e 8–12 fps; os passos com mais movimento
+Total: ~12,7 MB. Todos têm 1200 px de largura e 8–12 fps; os passos com mais movimento
 (4, 6 e 7) usam paleta menor e dithering desligado porque o confete e a digitação custam
 caro em GIF.
 
@@ -54,7 +54,8 @@ caro em GIF.
    _Mariana Alves de Souza_ com presenças e check-ins, e uma sessão de login. As regras do
    evento são de emissão sob demanda, sem exigência de assinatura, com sobreposição
    bloqueada (é o que produz o aviso da etapa 3) e escopos de evento, presença e atividade
-   todos visíveis.
+   todos visíveis. O formulário copiado é enxugado para o cenário: a restrição alimentar
+   fica de fora e a dica do CPF sai, porque nada disso aparece no certificado.
 3. **Gravação** — `scripts/record.mjs` conduz o navegador com movimentos suavizados, cursor
    próprio, pulso de escala no clique, anel de clique e o indicador de desenvolvimento do
    Next escondido. Grava dois vídeos contínuos: os certificados separados (`03-partes`) e o
@@ -63,9 +64,10 @@ caro em GIF.
    fecha o outro. Os tempos de cada etapa ficam em `raw/segments.json`.
 4. **Corte** — `scripts/convert.mjs` fatia os vídeos nos GIFs com paleta por etapa.
 5. **Vídeo vertical** — `scripts/record-mobile.mjs` repete o fluxo em 390×844 (layout de
-   celular), passando pelas partes do evento antes de escolher o total e rolando a página
-   com animação (nada de salto); `scripts/frame.mjs` desenha a moldura e a máscara de cantos
-   e `scripts/compose.mjs` encaixa a gravação na tela.
+   celular), passando pelas partes do evento antes de escolher o total. A rolagem é animada
+   dentro da própria página (`requestAnimationFrame`) e só acontece quando o alvo sai da
+   faixa confortável da tela; `scripts/frame.mjs` desenha a moldura e a máscara de cantos e
+   `scripts/compose.mjs` encaixa a gravação na tela.
 
 ## Reproduzindo
 
@@ -127,9 +129,9 @@ Saídas em `tutorial/raw/` (vídeos, logs, quadros) e nos destinos finais `gifs/
   imagem — ele já está escrito para ser compreensível sem a animação.
 - O `email.md` referencia `gifs/…` para pré-visualização; ao montar o HTML, troque por
   `cid:` ou pelas URLs finais.
-- Tamanho: ~12 MB no total. Se o disparo tiver limite menor, remova o passo 6 (o maior) e
+- Tamanho: ~12,7 MB no total. Se o disparo tiver limite menor, remova o passo 6 (o maior) e
   mantenha o texto — ou reexporte com `--only=06` e `fps` mais baixo.
-- O vídeo vertical (3,9 MB) é material de divulgação em redes/mensageiros, não anexo do
+- O vídeo vertical (4,2 MB) é material de divulgação em redes/mensageiros, não anexo do
   e-mail.
 
 ## Decisões e limitações

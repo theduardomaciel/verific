@@ -49,40 +49,85 @@ async function moveTo(page, x, y, ms = 420) {
 	}
 }
 // Rola a página em passos com easeOut, em vez do salto do scrollIntoView:
-// no vídeo o movimento precisa parecer o de quem arrasta a tela.
-async function scrollBy(page, delta, ms = 620) {
+// no vídeo o movimento precisa parecer o de quem arrasta a tela. A animação
+// acontece dentro da página (`requestAnimationFrame`): em passos de fora, cada
+// `page.evaluate` somava um round-trip e a rolagem saía lenta.
+async function scrollBy(page, delta, ms = 460) {
 	if (Math.abs(delta) < 2) return;
-	const start = await page.evaluate(() => window.scrollY);
-	const steps = Math.max(6, Math.round(ms / 16));
-	for (let i = 1; i <= steps; i++) {
-		const t = i / steps;
-		const eased = 1 - (1 - t) * (1 - t);
-		await page.evaluate(
-			(y) => window.scrollTo(0, y),
-			start + delta * eased,
-		);
-		await sleep(ms / steps);
-	}
+	await page.evaluate(
+		([dy, duration]) =>
+			new Promise((resolve) => {
+				const start = window.scrollY;
+				const t0 = performance.now();
+				const step = (now) => {
+					const t = Math.min(1, (now - t0) / duration);
+					const eased = 1 - (1 - t) * (1 - t);
+					window.scrollTo(0, start + dy * eased);
+					if (t < 1) requestAnimationFrame(step);
+					else resolve(undefined);
+				};
+				requestAnimationFrame(step);
+			}),
+		[delta, ms],
+	);
+	await sleep(100);
 }
 /**
  * Leva o elemento para a altura `offset` da tela (0 = topo da janela, 0.5 =
  * meio) com a rolagem suave. Devolve `true` quando precisou rolar.
  */
-async function scrollTo(page, locator, offset = 0.3, ms = 620) {
+async function scrollTo(page, locator, offset = 0.3, ms = 460) {
 	const box = await locator.boundingBox();
 	if (!box) return false;
 	const delta = Math.round(box.y - VIEW.height * offset);
 	if (Math.abs(delta) < 2) return false;
 	await scrollBy(page, delta, ms);
-	await sleep(180);
+	await sleep(140);
 	return true;
 }
+/**
+ * Só rola quando o alvo sai da faixa confortável da tela, e só o suficiente
+ * para trazê-lo de volta — o clique no rodapé de um painel que acabou de
+ * crescer (o aceite do total) era o que aparecia como corte seco no vídeo.
+ */
+async function ensureVisible(page, locator, ms = 460) {
+	const box = await locator.boundingBox();
+	if (!box) return;
+	const safeTop = VIEW.height * 0.16;
+	const safeBottom = VIEW.height * 0.78;
+	if (box.y + box.height > safeBottom) {
+		await scrollBy(page, Math.round(box.y + box.height - safeBottom), ms);
+	} else if (box.y < safeTop) {
+		await scrollBy(page, Math.round(box.y - safeTop), ms);
+	}
+}
 async function click(page, locator, label) {
-	await locator.scrollIntoViewIfNeeded();
-	const b = await locator.boundingBox();
-	if (!b) throw new Error("sem caixa para " + label);
-	await moveTo(page, b.x + b.width / 2, b.y + b.height / 2, 420);
-	await sleep(160);
+	await ensureVisible(page, locator);
+	const first = await locator.boundingBox();
+	if (!first) throw new Error("sem caixa para " + label);
+	await moveTo(
+		page,
+		first.x + first.width / 2,
+		first.y + first.height / 2,
+		420,
+	);
+	// A caixa pode andar entre a medida e o clique (o painel cresce, o
+	// navegador ajusta a rolagem): confere de novo e corrige o ponteiro com um
+	// movimento curto, em vez de clicar no vazio.
+	const now = await locator.boundingBox();
+	if (now) {
+		const dx = now.x + now.width / 2 - (first.x + first.width / 2);
+		const dy = now.y + now.height / 2 - (first.y + first.height / 2);
+		if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+			await moveTo(
+				page,
+				now.x + now.width / 2,
+				now.y + now.height / 2,
+				140,
+			);
+		}
+	}
+	await sleep(120);
 	await page.mouse.down();
 	await sleep(70);
 	await page.mouse.up();
@@ -134,13 +179,13 @@ async function main() {
 	const presence = page
 		.locator('label:has-text("Participação no evento")')
 		.first();
-	await scrollTo(page, presence, 0.42, 700);
+	await scrollTo(page, presence, 0.42, 480);
 	await sleep(3000);
 	mark("03-partes");
 	const totalLabel = page
 		.locator('label:has-text("Total do evento")')
 		.first();
-	await scrollTo(page, totalLabel, 0.3, 700);
+	await scrollTo(page, totalLabel, 0.3, 480);
 	await sleep(900);
 	mark("03-volta");
 

@@ -17,8 +17,8 @@ const { screen } = JSON.parse(
 const input = path.join(RAW, "videos", "mobile-fluxo.webm");
 const output = path.join(OUT, "tutorial-certificados-mobile.mp4");
 
-const TRIM_START = 2.8; // skip the initial page load
-const DURATION = 43.3;
+const TRIM_START = 2.6; // skip the initial page load
+const DURATION = 41.6;
 
 const filter = [
 	// cadeia da gravação: enquadra no retângulo da tela e corta o carregamento

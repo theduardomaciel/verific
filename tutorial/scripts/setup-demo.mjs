@@ -36,6 +36,10 @@ export const DEMO = {
 	startDate: "2026-12-07T03:00:00.000Z",
 	endDate: "2026-12-09T03:00:00.000Z",
 	seedEventUrl: "seed-certificados",
+	// Campos do formulário copiado que ficam de fora do cenário: a restrição
+	// alimentar (não tem relação com o certificado) e a dica do CPF.
+	skipFields: ["restricao-alimentar"],
+	hideHelp: ["cpf"],
 };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -281,6 +285,11 @@ async function main() {
 		`select * from form_fields where form_version_id = $1 order by "order"`,
 		[seedVersion.id],
 	)) {
+		// O formulário copiado é o cenário do tutorial, não a inscrição real: a
+		// restrição alimentar fica de fora (nada a ver com o certificado) e a
+		// dica do CPF sai, para a conferência de dados caber na tela.
+		if (DEMO.skipFields.includes(f.key)) continue;
+		const helpText = DEMO.hideHelp.includes(f.key) ? null : f.help_text;
 		const newId = uuid();
 		fieldMap.set(f.id, { id: newId, key: f.key });
 		await q(
@@ -294,7 +303,7 @@ async function main() {
 				f.key,
 				f.label,
 				f.type,
-				f.help_text,
+				helpText,
 				f.required,
 				f.order,
 				sectionMap.get(f.section_id) ?? null,
