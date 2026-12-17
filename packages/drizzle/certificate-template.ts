@@ -23,6 +23,8 @@ export const certificateKindSchema = z.enum([
 	"speaker",
 ]);
 
+export type CertificateKind = z.infer<typeof certificateKindSchema>;
+
 export const certificateScopeSchema = z.enum(["event", "activity"]);
 
 /**

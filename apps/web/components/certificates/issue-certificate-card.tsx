@@ -83,11 +83,14 @@ export function IssueCertificateCard({
 	);
 
 	const issue = trpc.issueMyCertificate.useMutation({
-		onSuccess: async (result) => {
-			// O diálogo de sucesso (com confete) é o aviso da emissão.
+		onSuccess: async (result, variables) => {
+			// O diálogo de sucesso (com confete) é o aviso da emissão. O tipo
+			// vem da emissão (e não da opção marcada, que a invalidação pode
+			// limpar): é ele que dá o título da prévia.
 			setIssued({
 				id: result.certificateId,
 				code: result.code,
+				kind: variables.kind,
 				alreadyIssued: result.alreadyIssued,
 			});
 			await utils.getMyCertificateOffer.invalidate({ projectId });
@@ -215,6 +218,11 @@ export function IssueCertificateCard({
 			<CertificateIssuedDialog
 				open={issued !== null}
 				certificate={issued}
+				// A prévia do documento usa a marca do evento que emitiu.
+				branding={{
+					eventName: offer.data.event.name,
+					...offer.data.event.branding,
+				}}
 				onOpenChange={(open) => {
 					if (!open) setIssued(null);
 				}}
