@@ -333,6 +333,13 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 		setTab("certificates");
 		setHighlightedCertificateId(match?.id ?? null);
 	}
+
+	// "Ver certificados" no diálogo de emissão: a lista abre destacando o
+	// documento que acabou de sair (o id vem da emissão, não de uma busca).
+	function viewIssuedCertificate(certificateId: string) {
+		setTab("certificates");
+		setHighlightedCertificateId(certificateId);
+	}
 	const projectRows = new Map<string, CertificateRow[]>();
 	for (const certificate of visibleCertificates) {
 		const rows = projectRows.get(certificate.projectId) ?? [];
@@ -431,7 +438,7 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 					<TabsContent value="emit" className="flex flex-col gap-6">
 						<IssueCertificateCard
 							projectId={projectId}
-							onViewCertificates={() => setTab("certificates")}
+							onViewCertificates={viewIssuedCertificate}
 							onViewCertificate={viewCertificateOf}
 						/>
 						<RequestReviewCard projectId={projectId} />
