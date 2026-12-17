@@ -59,7 +59,7 @@ export function CertificatePreview({
 	const gradient = `linear-gradient(90deg, ${primaryColor}, ${secondaryColor})`;
 
 	return (
-		<div className="@container/preview relative aspect-[297/210] w-full overflow-hidden rounded-lg border border-black/10 bg-white shadow-xs">
+		<div className="@container/preview relative aspect-[279/186] w-full overflow-hidden rounded-lg border border-black/10 bg-white shadow-xs">
 			<div className="flex h-full flex-col px-[7%] pt-[6.8cqw]">
 				<div className="flex h-[9.7cqw] shrink-0 items-center justify-center">
 					{logoUrl ? (
