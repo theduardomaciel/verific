@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 
 import { Download, Loader2, PartyPopper } from "lucide-react";
@@ -18,6 +19,7 @@ import {
 
 import { useDialogConfetti } from "@/hooks/use-dialog-confetti";
 import { downloadCertificatePdf } from "@/lib/certificates/download";
+import CertificatePlaceholder from "@/public/images/certificate-placeholder.png";
 
 export interface IssuedCertificate {
 	id: string;
@@ -46,12 +48,17 @@ export function CertificateIssuedDialog({
 	onViewCertificates,
 }: Props) {
 	// Confete só quando há documento: abrir o diálogo vazio não celebra nada.
-	// Fica abaixo do fundo do diálogo (z-40 < z-50 do overlay/conteúdo) para não
-	// cobrir o texto, e a chuva começa só depois da explosão inicial.
+	// A explosão é grande e fica por cima do diálogo (camada própria, z-index
+	// padrão); a chuva fica atrás do fundo (z-40 < z-50 do overlay/conteúdo) e
+	// cai a tela inteira antes de sumir.
 	useDialogConfetti(open && certificate !== null, {
-		zIndex: 40,
+		explosionCount: 300,
+		explosionSpread: 110,
+		explosionStartVelocity: 55,
 		rain: true,
-		rainDelay: 800,
+		rainDelay: 700,
+		rainTicks: 400,
+		rainZIndex: 40,
 	});
 	const [downloading, setDownloading] = useState(false);
 
@@ -97,6 +104,12 @@ export function CertificateIssuedDialog({
 					</DialogDescription>
 				</DialogHeader>
 
+				<Image
+					src={CertificatePlaceholder}
+					className="mx-auto w-3/4 object-contain"
+					alt="Certificado de exemplo"
+				/>
+
 				<div className="bg-muted/50 flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm">
 					<span className="text-muted-foreground">
 						Código de verificação
@@ -105,7 +118,7 @@ export function CertificateIssuedDialog({
 						variant="outline"
 						className="font-mono text-[0.7rem] font-normal tracking-tight"
 					>
-						{code}
+						{code.match(/.{1,4}/g)?.join("-")}
 					</Badge>
 				</div>
 
