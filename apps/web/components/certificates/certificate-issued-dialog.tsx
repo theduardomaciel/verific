@@ -1,0 +1,139 @@
+"use client";
+
+import { useState } from "react";
+
+import { Download, Loader2, PartyPopper } from "lucide-react";
+import { toast } from "sonner";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+
+import { useDialogConfetti } from "@/hooks/use-dialog-confetti";
+import { downloadCertificatePdf } from "@/lib/certificates/download";
+
+export interface IssuedCertificate {
+	id: string;
+	code: string;
+	/** A opção já estava emitida: o diálogo mostra o documento existente. */
+	alreadyIssued?: boolean;
+}
+
+interface Props {
+	open: boolean;
+	certificate: IssuedCertificate | null;
+	onOpenChange: (open: boolean) => void;
+	/** Leva à lista de certificados quando a tela tem uma aba para isso. */
+	onViewCertificates?: () => void;
+}
+
+/**
+ * Sucesso da emissão, com confete: o documento é definitivo, então o momento
+ * pede uma confirmação visível — o código para verificar a autenticidade e o
+ * PDF na hora, sem sair da página.
+ */
+export function CertificateIssuedDialog({
+	open,
+	certificate,
+	onOpenChange,
+	onViewCertificates,
+}: Props) {
+	// Confete só quando há documento: abrir o diálogo vazio não celebra nada.
+	useDialogConfetti(open && certificate !== null);
+	const [downloading, setDownloading] = useState(false);
+
+	if (!certificate) return null;
+	// Desempacotado depois do guard: o tipo não-null vale nos closures abaixo.
+	const { id, code, alreadyIssued } = certificate;
+
+	async function handleDownload() {
+		if (downloading) return;
+		setDownloading(true);
+		try {
+			await downloadCertificatePdf(id);
+		} catch (error) {
+			toast.error(
+				error instanceof Error
+					? error.message
+					: "Não foi possível baixar o certificado.",
+			);
+		} finally {
+			setDownloading(false);
+		}
+	}
+
+	function handleViewCertificates() {
+		onOpenChange(false);
+		onViewCertificates?.();
+	}
+
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent className="sm:max-w-[440px]">
+				<DialogHeader hasCloseButton>
+					<DialogTitle className="flex items-center gap-2">
+						<PartyPopper className="text-primary h-5 w-5" />
+						{alreadyIssued
+							? "Você já tinha este certificado"
+							: "Certificado emitido!"}
+					</DialogTitle>
+					<DialogDescription>
+						{alreadyIssued
+							? "Este é o documento que já estava emitido para você."
+							: "Seu certificado foi emitido e já está disponível."}
+					</DialogDescription>
+				</DialogHeader>
+
+				<div className="bg-muted/50 flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm">
+					<span className="text-muted-foreground">
+						Código de verificação
+					</span>
+					<Badge
+						variant="outline"
+						className="font-mono text-[0.7rem] font-normal tracking-tight"
+					>
+						{code}
+					</Badge>
+				</div>
+
+				<DialogFooter>
+					{onViewCertificates ? (
+						<Button
+							type="button"
+							variant="outline"
+							onClick={handleViewCertificates}
+						>
+							Ver certificados
+						</Button>
+					) : null}
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() => onOpenChange(false)}
+					>
+						Fechar
+					</Button>
+					<Button
+						type="button"
+						disabled={downloading}
+						onClick={() => void handleDownload()}
+					>
+						{downloading ? (
+							<Loader2 className="animate-spin" />
+						) : (
+							<Download />
+						)}
+						{downloading ? "Baixando…" : "Baixar PDF"}
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	);
+}
