@@ -113,9 +113,11 @@ export function IssueCertificateCard({
 
 	const { receptionNeedsActivity } = offer.data;
 
-	// Emitir o total fecha as partes: a confirmação é obrigatória, com ou sem
-	// documento já emitido, porque a decisão não tem volta.
-	const closesOthers = Boolean(chosen?.closesOtherOptions);
+	// Emitir o total fecha as partes: a confirmação é obrigatória, porque a
+	// decisão não tem volta. Depois de emitido (ou bloqueado pela sobreposição)
+	// não há mais o que confirmar — o rádio fica selecionado na lista, mas o
+	// aviso e o aceite saem junto com a possibilidade de emitir.
+	const closesOthers = Boolean(chosen?.closesOtherOptions && chosen.eligible);
 
 	// O aceite vale para a opção marcada: trocar de opção (pelo rádio ou por um
 	// clique na linha) volta a exigir a confirmação.
