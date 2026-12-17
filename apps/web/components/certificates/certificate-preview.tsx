@@ -59,7 +59,7 @@ export function CertificatePreview({
 	const gradient = `linear-gradient(90deg, ${primaryColor}, ${secondaryColor})`;
 
 	return (
-		<div className="@container/preview relative aspect-[279/186] w-full overflow-hidden rounded-lg border border-black/10 bg-white shadow-xs">
+		<div className="@container/preview relative aspect-280/180 w-full overflow-hidden rounded-lg border border-black/10 bg-white shadow-xs">
 			<div className="flex h-full flex-col px-[7%] pt-[6.8cqw]">
 				<div className="flex h-[9.7cqw] shrink-0 items-center justify-center">
 					{logoUrl ? (
@@ -82,12 +82,12 @@ export function CertificatePreview({
 				</div>
 
 				<p
-					className="mt-[3.2cqw] text-[5.7cqw] leading-none font-semibold"
+					className="mt-[3.2cqw] w-full text-center text-[5.7cqw] leading-none font-semibold"
 					style={{ color: primaryColor }}
 				>
 					Certificado de{" "}
 					<span
-						className="bg-clip-text text-transparent"
+						className="bg-clip-text text-transparent capitalize"
 						style={{ backgroundImage: gradient }}
 					>
 						{KIND_TITLES[kind]}
@@ -95,7 +95,7 @@ export function CertificatePreview({
 				</p>
 
 				{/* Linhas de texto: o conteúdo muda por titular, o desenho não. */}
-				<div className="mt-[5.7cqw] flex flex-col gap-[3.6cqw]">
+				<div className="mt-[5.7cqw] flex flex-col gap-[3.2cqw]">
 					<span className="h-[2.9cqw] w-[48%] rounded-full bg-[#D9D9D9]" />
 					<span className="h-[2.9cqw] w-[59%] rounded-full bg-[#D9D9D9]" />
 					<span className="h-[2.9cqw] w-[59%] rounded-full bg-[#D9D9D9]" />
