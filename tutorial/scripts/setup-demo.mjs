@@ -5,7 +5,7 @@
 //     configured for self-service issuance (on_demand), with 2 activities,
 //     a registration form and a ready certificate template (copied layout from
 //     the existing seed event, new ids);
-//   - fictional participant "Mariana Alves de Souza" (mariana.tutorial@seed.verific.test)
+//   - fictional holder "Mariana Alves de Souza" (mariana.tutorial@seed.verific.test)
 //     enrolled, with attendance in both activities and check-ins on 2 days;
 //   - a better-auth session row for that user, plus the signed cookie value to
 //     inject into the browser (written to tutorial/raw/demo-session.json).
@@ -46,6 +46,114 @@ const hex = (n) => randomBytes(n).toString("hex");
 // columns need real JSON text.
 const json = (v) => (v == null ? null : JSON.stringify(v));
 
+/**
+ * Inscrição completa de um titular fictício: usuário, participante, vínculos
+ * com as duas atividades, presenças nas sessões, check-in nos dois dias,
+ * respostas do formulário e sessão de login. `answers` é indexado pela chave do
+ * campo (cpf, matricula, ...); chave que o formulário copiado não tem é
+ * ignorada.
+ */
+async function seedHolder(pool, input) {
+	const userId = uuid();
+	await q(
+		pool,
+		`insert into users (id, name, email, "emailVerified", public_email, created_at, updated_at)
+		 values ($1, $2, $3, true, $3, now(), now())`,
+		[userId, input.name, input.email],
+	);
+
+	const participantId = uuid();
+	await q(
+		pool,
+		`insert into participants (id, user_id, project_id, joined_at, short_id, ranking_opt_out, display_name)
+		 values ($1,$2,$3,now(),$4,false,$5)`,
+		[participantId, userId, input.projectId, hex(5), input.displayName],
+	);
+	for (const a of input.activityIds) {
+		await q(
+			pool,
+			`insert into participant_activities (participant_id, activity_id, role, "subscribedAt", overbooked, no_show)
+			 values ($1,$2,'participant',now(),false,false)`,
+			[participantId, a],
+		);
+	}
+	for (const s of input.sessionIds) {
+		await q(
+			pool,
+			`insert into session_attendances (session_id, participant_id, joined_at, left_at)
+			 values ($1,$2,$3,$4)`,
+			[s, participantId, DEMO.startDate, null],
+		);
+	}
+	// check-ins nos dias 07 e 08/12 (meia-noite local = 03:00Z)
+	for (const day of [
+		"2026-12-07T03:00:00.000Z",
+		"2026-12-08T03:00:00.000Z",
+	]) {
+		await q(
+			pool,
+			`insert into participant_checkins (id, project_id, participant_id, day, checked_in_at, checked_in_by_user_id, source)
+			 values ($1,$2,$3,$4,$5,$6,'manual')`,
+			[
+				uuid(),
+				input.projectId,
+				participantId,
+				day,
+				day.replace("03:00", "11:30"),
+				input.ownerId,
+			],
+		);
+	}
+	for (const [key, value] of Object.entries(input.answers)) {
+		const field = [...input.fieldMap.values()].find((x) => x.key === key);
+		if (!field) continue;
+		await q(
+			pool,
+			`insert into form_answers (id, participant_id, field_id, form_version_id, project_id, value_text, answered_at, updated_at)
+			 values ($1,$2,$3,$4,$5,$6,now(),now())`,
+			[
+				uuid(),
+				participantId,
+				field.id,
+				input.versionId,
+				input.projectId,
+				value,
+			],
+		);
+	}
+
+	const { token, cookie } = await createSession(pool, userId);
+	return {
+		userId,
+		participantId,
+		name: input.name,
+		email: input.email,
+		sessionToken: token,
+		cookie,
+	};
+}
+
+// Sessão criada direto no banco: o app autentica só por Google, então a
+// gravação entra com o cookie assinado no formato do better-auth.
+async function createSession(pool, userId) {
+	const token = randomBytes(24).toString("base64url");
+	await q(
+		pool,
+		`insert into sessions (id, token, user_id, expires_at, ip_address, user_agent, created_at, updated_at)
+		 values ($1,$2,$3,$4,$5,$6,now(),now())`,
+		[
+			uuid(),
+			token,
+			userId,
+			new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
+			"127.0.0.1",
+			"tutorial-demo",
+		],
+	);
+	const signed = sign(loadDevEnv().BETTER_AUTH_SECRET, token);
+	return { token, cookie: `better-auth.session_token=${signed}` };
+}
+
 async function main() {
 	const pool = devPool();
 	await cleanup(pool);
@@ -59,18 +167,11 @@ async function main() {
 
 	// --- users -------------------------------------------------------------
 	const ownerId = uuid();
-	const userId = uuid();
 	await q(
 		pool,
 		`insert into users (id, name, email, "emailVerified", public_email, created_at, updated_at)
 		 values ($1, $2, $3, true, $3, now(), now())`,
 		[ownerId, DEMO.ownerName, DEMO.ownerEmail],
-	);
-	await q(
-		pool,
-		`insert into users (id, name, email, "emailVerified", public_email, created_at, updated_at)
-		 values ($1, $2, $3, true, $3, now(), now())`,
-		[userId, DEMO.userName, DEMO.userEmail],
 	);
 
 	// --- project (copy of the seed event, isolated id/slug, tuned settings) --
@@ -298,85 +399,29 @@ async function main() {
 		}
 	}
 
-	// --- participant + vínculos ----------------------------------------------
-	const participantId = uuid();
-	await q(
-		pool,
-		`insert into participants (id, user_id, project_id, joined_at, short_id, ranking_opt_out, display_name)
-		 values ($1,$2,$3,now(),$4,false,$5)`,
-		[participantId, userId, projectId, hex(5), DEMO.displayName],
-	);
-	for (const a of activityIds) {
-		await q(
-			pool,
-			`insert into participant_activities (participant_id, activity_id, role, "subscribedAt", overbooked, no_show)
-			 values ($1,$2,'participant',now(),false,false)`,
-			[participantId, a],
-		);
-	}
-	for (const s of sessionIds) {
-		await q(
-			pool,
-			`insert into session_attendances (session_id, participant_id, joined_at, left_at)
-			 values ($1,$2,$3,$4)`,
-			[s, participantId, DEMO.startDate, null],
-		);
-	}
-	// check-ins nos dias 07 e 08/12 (meia-noite local = 03:00Z)
-	for (const day of [
-		"2026-12-07T03:00:00.000Z",
-		"2026-12-08T03:00:00.000Z",
-	]) {
-		await q(
-			pool,
-			`insert into participant_checkins (id, project_id, participant_id, day, checked_in_at, checked_in_by_user_id, source)
-			 values ($1,$2,$3,$4,$5,$6,'manual')`,
-			[
-				uuid(),
-				projectId,
-				participantId,
-				day,
-				day.replace("03:00", "11:30"),
-				ownerId,
-			],
-		);
-	}
-	// respostas do formulário: cpf fica em branco de propósito (o diálogo de
-	// conferência torna o campo preenchível — bom para a demonstração)
-	for (const [oldFieldId, value] of [
-		["matricula", "2026001234"],
-		["curso", "Ciência da Computação"],
-		["periodo", "3"],
-	]) {
-		const f = [...fieldMap.values()].find((x) => x.key === oldFieldId);
-		if (!f) continue;
-		await q(
-			pool,
-			`insert into form_answers (id, participant_id, field_id, form_version_id, project_id, value_text, answered_at, updated_at)
-			 values ($1,$2,$3,$4,$5,$6,now(),now())`,
-			[uuid(), participantId, f.id, versionId, projectId, value],
-		);
-	}
-
-	// --- sessão de login (cookie assinado no formato do better-auth) ----------
-	const token = randomBytes(24).toString("base64url");
-	const sessionId = uuid();
-	await q(
-		pool,
-		`insert into sessions (id, token, user_id, expires_at, ip_address, user_agent, created_at, updated_at)
-		 values ($1,$2,$3,$4,$5,$6,now(),now())`,
-		[
-			sessionId,
-			token,
-			userId,
-			new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
-			"127.0.0.1",
-			"tutorial-demo",
-		],
-	);
-	const secret = loadDevEnv().BETTER_AUTH_SECRET;
-	const signed = sign(secret, token);
-	const cookie = `better-auth.session_token=${signed}`;
+	// --- titular --------------------------------------------------------------
+	// Um só titular para os dois caminhos (documento agregado e certificados
+	// separados): os GIFs mostram sempre a mesma pessoa. Os dois caminhos
+	// precisam de estado limpo, então record.mjs apaga os documentos emitidos
+	// antes de gravar o segundo.
+	const holder = await seedHolder(pool, {
+		projectId,
+		ownerId,
+		activityIds,
+		sessionIds,
+		versionId,
+		fieldMap,
+		name: DEMO.userName,
+		email: DEMO.userEmail,
+		displayName: DEMO.displayName,
+		// cpf fica em branco de propósito: o diálogo de conferência torna o
+		// campo preenchível — bom para a demonstração
+		answers: {
+			matricula: "2026001234",
+			curso: "Ciência da Computação",
+			periodo: "3",
+		},
+	});
 
 	const sessionFile = path.join(ROOT, "raw", "demo-session.json");
 	mkdirSync(path.dirname(sessionFile), { recursive: true });
@@ -385,22 +430,18 @@ async function main() {
 		JSON.stringify(
 			{
 				projectId,
-				userId,
-				participantId,
 				slug: DEMO.slug,
-				email: DEMO.userEmail,
 				url: `http://localhost:3000/certificados/${DEMO.slug}`,
-				sessionToken: token,
-				cookie,
+				...holder,
 			},
 			null,
 			2,
 		),
 	);
+	console.log(`${holder.name}: ${sessionFile}`);
 	console.log(
 		`evento de demonstração: http://localhost:3000/certificados/${DEMO.slug}`,
 	);
-	console.log(`sessão gravada em ${sessionFile}`);
 	await pool.end();
 }
 

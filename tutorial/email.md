@@ -40,21 +40,49 @@ em que você já tem certificado emitido.
 - A aba **Emitir** é onde você gera o documento.
 - A aba **Seus certificados** guarda o que você já emitiu (pode ficar vazia na primeira vez).
 
-## 3. Escolha o certificado
+## 3. Escolha o tipo de certificado — e escolha antes de emitir
 
-Na aba **Emitir**, clique em **Total do evento** — é o documento que reúne todas as suas
-horas: as atividades de que você participou e os dias em que esteve presente.
+Nesta página existem **duas formas** de receber o seu certificado. As duas são válidas, mas
+entregam documentos diferentes, e **a escolha não pode ser desfeita** depois que você emite
+o primeiro documento. Leia as duas opções abaixo antes de continuar.
 
-Ao escolher essa opção, aparece um aviso: emitir o documento geral **substitui** os
-certificados separados (por atividade ou só de presença), e essa escolha não tem volta.
-Leia o aviso, marque a caixa **Entendo que, ao emitir o total do evento…** e clique em
-**Emitir certificado**.
+**Opção A — um documento só: o Total do evento.** É o caminho mais simples: um único PDF com
+toda a sua carga horária, juntando as atividades de que você participou e os dias em que
+esteve presente.
 
 ![Seleção da opção Total do evento e confirmação do aviso](gifs/03-escolher-o-certificado.gif)
 
-- Prefere os certificados separados, um por atividade? Então **não** emita o total:
-  escolha as opções em **Partes do evento** e em **Por atividade**.
-- Se preferir o documento único, siga em frente: ele já cobre tudo.
+- Clique em **Total do evento**, na área **Documento agregado**.
+- Aparece um aviso: emitir o documento geral **substitui** os certificados separados. Marque
+  a caixa **Entendo que, ao emitir o total do evento…** e siga para a emissão.
+- É o que a maioria das pessoas precisa, porque um documento só já comprova tudo.
+
+**Opção B — um documento para cada parte.** Aqui você recebe vários PDFs: um só com as horas
+de presença no evento e um por atividade. É o caminho de quem precisa comprovar atividade por
+atividade, por exemplo.
+
+![Escolha de um certificado separado em Partes do evento](gifs/04-certificados-separados.gif)
+
+- Em **Partes do evento** fica a opção **Participação no evento** (só as horas de presença,
+  sem as atividades).
+- Em **Por atividade** fica uma linha para cada atividade de que você participou.
+- Clique na linha desejada e depois em **Emitir certificado**. Para receber outro documento,
+  repita a escolha: dá para emitir quantos você precisar, um de cada vez.
+- O resto do processo é igual ao da opção A: conferir os dados, emitir e baixar o PDF.
+
+**Atenção: a escolha não tem volta.** Assim que um dos lados é emitido, o outro fica
+indisponível na página:
+
+![Total do evento apagado com o aviso "Já possui outro documento deste evento"](gifs/05-escolha-sem-volta.gif)
+
+- Emitiu **qualquer** documento separado? O **Total do evento** fica apagado, com a frase
+  “Já possui outro documento deste evento”, e não pode mais ser emitido.
+- Emitiu o **Total do evento**? As opções de **Partes do evento** e **Por atividade** ficam
+  apagadas, com a frase “Já possui o total do evento”.
+- Não existe botão de desfazer. Se ficar em dúvida, emita o documento que você tem certeza
+  de que vai usar — o **Total do evento** é o que cobre tudo de uma vez.
+- Se você emitir o documento errado, não emita outro: fale com a organização do evento, que
+  consegue revogar o documento e liberar a escolha de novo.
 
 ## 4. Confira seus dados
 
@@ -64,13 +92,13 @@ certificado:
 - **Nome no certificado** — corrija se estiver abreviado, com acento errado ou incompleto.
 - **CPF** — se estiver em branco, preencha. Ele é usado só para o seu controle e não
   aparece na página pública de verificação.
-- Os demais campos já vêm da sua inscrição.
+- Os campos com asterisco são obrigatórios; os demais já vêm da sua inscrição.
 
 Clique em **Continuar**. Na tela seguinte, **Confirme a emissão**, você relê o que vai para
 o PDF. Se estiver tudo certo, clique em **Emitir certificado**. Depois disso o documento é
 definitivo: não dá para alterar o nome ou os dados.
 
-![Preenchimento do nome e do CPF na janela de conferência](gifs/04-conferir-os-dados.gif)
+![Preenchimento do nome e do CPF na janela de conferência](gifs/06-conferir-os-dados.gif)
 
 - Errou alguma coisa antes de concluir? Use **Voltar** ou **Cancelar**: nada é gravado
   enquanto você não confirmar.
@@ -82,7 +110,7 @@ Pronto: aparece a mensagem **Certificado emitido!**, com uma prévia do document
 **código de verificação**. É esse código que permite a qualquer pessoa confirmar que o seu
 certificado é verdadeiro.
 
-![Janela de sucesso com a prévia do certificado e o código de verificação](gifs/05-emitir-o-certificado.gif)
+![Janela de sucesso com a prévia do certificado e o código de verificação](gifs/07-emitir-o-certificado.gif)
 
 - Anote o código se for enviar o certificado para alguém ou para uma instituição.
 - Ele também fica salvo na lista dos seus certificados.
@@ -93,7 +121,7 @@ Clique em **Baixar PDF**. O botão mostra **Baixando…** enquanto o arquivo é 
 em seguida, o PDF é salvo na pasta **Downloads** do seu computador ou celular, com o nome do
 evento e o seu nome.
 
-![Clique em Baixar PDF e o download do arquivo](gifs/06-baixar-o-pdf.gif)
+![Clique em Baixar PDF e o download do arquivo](gifs/08-baixar-o-pdf.gif)
 
 - O download pode levar alguns segundos na primeira vez — é normal.
 - No celular, o arquivo costuma abrir direto no leitor de PDF do aparelho.
@@ -104,10 +132,11 @@ Na aba **Seus certificados** fica tudo o que você emitiu, com a carga horária 
 código e o botão **PDF** para baixar de novo. O botão **Como a carga foi calculada** mostra
 de onde vieram as horas, e o **Verificar** abre a página pública do documento.
 
-![Aba Seus certificados com o documento emitido e o botão PDF](gifs/07-seus-certificados.gif)
+![Aba Seus certificados com o documento emitido e o botão PDF](gifs/09-seus-certificados.gif)
 
 - Guarde o link desta página: ela continua valendo para baixar o certificado depois.
-- Se você emitir outros documentos no futuro, eles aparecem na mesma lista.
+- Se você emitiu documentos separados, eles ficam listados juntos, com a soma das horas em
+  **Carga total certificada**, no topo da lista.
 
 ## 8. Se alguém pedir para conferir
 
@@ -116,7 +145,7 @@ O certificado tem um código de verificação. Quem receber o PDF pode abrir
 evento, carga horária e a assinatura digital. Se o seu PDF tiver o QR Code impresso, também
 dá para apontar a câmera do celular para ele.
 
-![Página de verificação mostrando que o certificado é válido](gifs/08-validar.gif)
+![Página de verificação mostrando que o certificado é válido](gifs/10-validar.gif)
 
 - A verificação não exige login: serve para empresas, universidades e comissões.
 - Se a organização revogar um certificado, a página de verificação passa a mostrar
@@ -126,10 +155,13 @@ dá para apontar a câmera do celular para ele.
 
 ## Se algo não der certo
 
-- **A opção aparece apagada, com “Já possui este certificado”** — você já emitiu esse
-  documento. Baixe pela aba **Seus certificados**.
-- **“Já possui o total do evento” nas opções separadas** — você emitiu o documento geral;
-  por isso os avulsos ficam indisponíveis. O total já cobre todas as horas.
+- **A opção aparece apagada, com “Já possui outro documento deste evento”** — você já emitiu
+  um documento separado (de presença ou de uma atividade), então o Total do evento não pode
+  mais ser emitido. Baixe os documentos que você tem na aba **Seus certificados**.
+- **“Já possui o total do evento” nas opções separadas** — você emitiu o documento geral; por
+  isso os avulsos ficam indisponíveis. O total já cobre todas as horas.
+- **“Já possui este certificado”** — esse documento específico já saiu; baixe pela aba
+  **Seus certificados**.
 - **Faltou alguma atividade na sua carga horária** — no fim da página há o botão
   **Solicitar revisão**: escreva o que precisa ser conferido e a organização do evento
   recebe o pedido.
