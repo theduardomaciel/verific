@@ -94,10 +94,13 @@ export function useDialogConfetti(
 
 		const motionOptions = { disableForReducedMotion: true };
 
-		// Initial explosion burst
+		// Initial explosion burst. O `zIndex` precisa ir na chamada: o canvas é
+		// criado com o z-index da primeira chamada da instância, e o padrão da
+		// lib (100) o colocaria acima do diálogo (z-50).
 		if (explosion) {
 			void fireAt(explosionLayer)({
 				...motionOptions,
+				zIndex: explosionLayer,
 				particleCount: explosionCount,
 				spread: explosionSpread,
 				startVelocity: explosionStartVelocity,
@@ -118,6 +121,7 @@ export function useDialogConfetti(
 					lastSpawn = time;
 					void fireAt(rainLayer)({
 						...motionOptions,
+						zIndex: rainLayer,
 						particleCount: rainCount,
 						angle: 270,
 						spread: 70,
