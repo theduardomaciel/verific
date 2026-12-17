@@ -413,7 +413,7 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 					) : null}
 				</div>
 
-				{projectId && !hasNoMatches ? (
+				{/* {projectId && !hasNoMatches ? (
 					<div className="bg-muted/50 flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm">
 						<span className="text-muted-foreground">
 							Mostrando apenas os certificados deste evento.
@@ -425,7 +425,7 @@ export function MyCertificatesContent({ projectId, eventName }: Props) {
 							Ver todos
 						</Link>
 					</div>
-				) : null}
+				) : null} */}
 
 				{projectId && canEmit ? (
 					<TabsContent value="emit" className="flex flex-col gap-6">
