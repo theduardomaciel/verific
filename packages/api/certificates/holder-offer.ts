@@ -17,6 +17,8 @@ import {
 	SPEAKER_OPTION,
 } from "./option-space";
 
+import type { CertificateCandidateEligibility } from "./eligibility";
+
 /**
  * O que um titular pode emitir em um evento.
  *
@@ -44,6 +46,8 @@ export interface HolderCertificateOption {
 	label: string;
 	workloadMinutes: number;
 	eligible: boolean;
+	/** Estado estável de `eligible`/`reason`: permite filtrar sem casar texto. */
+	eligibility: CertificateCandidateEligibility;
 	/** Por que não dá para emitir (já emitido, piso de participação, mínimo...). */
 	reason: string | null;
 	/**
@@ -111,6 +115,7 @@ function toOption(candidate: CertificateCandidate): HolderCertificateOption {
 		label,
 		workloadMinutes: candidate.workloadMinutes,
 		eligible: candidate.eligible,
+		eligibility: candidate.eligibility,
 		reason: candidate.reason,
 		// Preenchido depois de montar a lista: depende das outras opções.
 		closesOtherOptions: false,

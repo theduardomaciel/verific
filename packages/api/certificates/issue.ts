@@ -17,6 +17,10 @@ import {
 import { assertCertificateArchiveGate } from "./archive";
 import { buildCertificateCandidates } from "./candidates";
 import { generateCertificateCode } from "./codes";
+import {
+	CERTIFICATE_OVERLAP_EVENT_BLOCKED_REASON,
+	CERTIFICATE_OVERLAP_PART_BLOCKED_REASON,
+} from "./eligibility";
 import { loadSnapshotFormFields } from "./form-values";
 import { sealCertification } from "./seal";
 import { assertCertificateSignatureGate } from "./signature-gate";
@@ -400,8 +404,8 @@ export async function reissueCertificate(input: {
 				code: "PRECONDITION_FAILED",
 				message:
 					scope === "event"
-						? "Já possui outro documento deste evento."
-						: "Já possui o total do evento.",
+						? CERTIFICATE_OVERLAP_EVENT_BLOCKED_REASON
+						: CERTIFICATE_OVERLAP_PART_BLOCKED_REASON,
 			});
 		}
 		const template = await ensureCertificateTemplate(tx, {

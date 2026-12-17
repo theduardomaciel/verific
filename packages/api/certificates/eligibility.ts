@@ -27,6 +27,14 @@ export type CertificateCandidateEligibilityFilter =
 
 export const CERTIFICATE_ALREADY_ISSUED_REASON = "Já possui este certificado.";
 
+/** Bloqueio por sobreposição: quem já tem as partes não emite o total. */
+export const CERTIFICATE_OVERLAP_EVENT_BLOCKED_REASON =
+	"Já possui outro documento deste evento.";
+
+/** Bloqueio por sobreposição: quem já emitiu o total não emite as partes. */
+export const CERTIFICATE_OVERLAP_PART_BLOCKED_REASON =
+	"Já possui o total do evento.";
+
 export const CERTIFICATE_BELOW_MINIMUM_REASON =
 	"Carga horária mínima não atingida.";
 

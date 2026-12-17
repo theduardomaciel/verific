@@ -331,7 +331,7 @@ export function ConfirmDataDialog({
 				{data.isPending ? (
 					<div
 						role="status"
-						className="text-muted-foreground flex flex-col items-center justify-center gap-3 py-16 text-sm"
+						className="text-muted-foreground flex flex-col items-center justify-center gap-3 pt-8 pb-4 text-sm"
 					>
 						<Loader2 className="h-6 w-6 animate-spin" />
 						Carregando seus dados…
