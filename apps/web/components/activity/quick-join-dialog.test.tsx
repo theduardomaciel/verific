@@ -57,7 +57,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("canvas-confetti", () => {
-	const mockConfetti = Object.assign(vi.fn(), { reset: vi.fn() });
+	const mockConfetti = Object.assign(vi.fn(), {
+		reset: vi.fn(),
+		// O hook cria uma instância por camada de z-index.
+		create: vi.fn(() => mockConfetti),
+	});
 	return {
 		default: mockConfetti,
 		reset: mockConfetti.reset,

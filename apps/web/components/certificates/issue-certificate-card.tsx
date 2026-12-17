@@ -123,9 +123,11 @@ export function IssueCertificateCard({
 		setConfirmOpen(true);
 	}
 
+	// Devolve a promessa da emissão: o diálogo de conferência fica aberto com
+	// o carregamento até ela responder.
 	function confirmAndIssue() {
 		if (!chosen) return;
-		issue.mutate({
+		return issue.mutateAsync({
 			projectId,
 			kind: chosen.kind,
 			scope: chosen.scope,

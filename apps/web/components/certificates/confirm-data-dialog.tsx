@@ -76,10 +76,11 @@ interface ConfirmDataDialogProps {
 	onOpenChange: (open: boolean) => void;
 	/**
 	 * Chamado no segundo passo, depois da escrita e com os dados já gravados:
-	 * emite o certificado. Sem ela o diálogo confere e grava — é o caso do
-	 * atalho no perfil do evento, que não emite nada.
+	 * emite o certificado. Pode devolver a promessa da emissão — o diálogo fica
+	 * aberto com o carregamento até ela responder. Sem ela o diálogo confere e
+	 * grava — é o caso do atalho no perfil do evento, que não emite nada.
 	 */
-	onConfirmed?: () => void;
+	onConfirmed?: () => void | Promise<unknown>;
 }
 
 export function ConfirmDataDialog({
@@ -102,6 +103,8 @@ export function ConfirmDataDialog({
 	 * emissão.
 	 */
 	const [draft, setDraft] = useState<Record<string, unknown> | null>(null);
+	/** Emissão em curso: o diálogo mostra o carregamento até ela responder. */
+	const [emitting, setEmitting] = useState(false);
 
 	const fields = useMemo(() => data.data?.fields ?? [], [data.data]);
 	const sections = useMemo(() => data.data?.sections ?? [], [data.data]);
@@ -273,9 +276,26 @@ export function ConfirmDataDialog({
 		if (!next) {
 			setEditedName(null);
 			setDraft(null);
+			setEmitting(false);
 			setStep("edit");
 		}
 		onOpenChange(next);
+	}
+
+	// Emissão em curso: o diálogo fica aberto com o carregamento até o
+	// documento sair, em vez de sumir e deixar a pessoa sem referência.
+	async function emitCertificate() {
+		if (!onConfirmed) return;
+		setEmitting(true);
+		try {
+			await onConfirmed();
+			// O sucesso abre o diálogo do certificado; este se retira.
+			handleOpenChange(false);
+		} catch {
+			// O cartão já avisa o erro; o resumo volta para tentar de novo.
+		} finally {
+			setEmitting(false);
+		}
 	}
 
 	// Última ação do diálogo, no passo sem campos: é aqui que os dados vão para
@@ -293,14 +313,17 @@ export function ConfirmDataDialog({
 			},
 			{
 				onSuccess: () => {
-					// Com emissão a disparar, o retorno é o certificado emitido;
-					// sem ela (atalho no perfil), o toast é o único aviso.
-					if (!onConfirmed) toast.success("Dados confirmados.");
-					handleOpenChange(false);
-					onConfirmed?.();
 					// O nome corrigido é o mesmo que a oferta de emissão usa.
 					void utils.getMyCertificateData.invalidate({ projectId });
 					void utils.getMyCertificateOffer.invalidate({ projectId });
+					// Sem emissão a disparar (atalho no perfil), o toast é o
+					// único aviso e o diálogo encerra.
+					if (!onConfirmed) {
+						toast.success("Dados confirmados.");
+						handleOpenChange(false);
+						return;
+					}
+					void emitCertificate();
 				},
 			},
 		);
@@ -308,7 +331,17 @@ export function ConfirmDataDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={handleOpenChange}>
-			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px] lg:max-w-[760px]">
+			<DialogContent
+				className="max-h-[90vh] overflow-y-auto sm:max-w-[640px] lg:max-w-[760px]"
+				// Gravação/emissão em curso: o diálogo não some por um clique
+				// fora nem por Esc, para a pessoa não perder o contexto.
+				onEscapeKeyDown={(event) => {
+					if (emitting || confirm.isPending) event.preventDefault();
+				}}
+				onPointerDownOutside={(event) => {
+					if (emitting || confirm.isPending) event.preventDefault();
+				}}
+			>
 				{/* A troca de passo remonta header, corpo e rodapé com animação de
 				    entrada: de "confira" para "confirme" não dá um salto seco. As
 				    chaves precisam ser únicas entre os irmãos (header/rodapé). */}
@@ -351,99 +384,120 @@ export function ConfirmDataDialog({
 					</p>
 				) : null}
 
-				{data.data?.enrolled && step === "review" ? (
-					// Colunas acompanham a largura do diálogo: o nome ocupa a
-					// linha inteira e as respostas se distribuem.
-					<dl className="animate-in fade-in-0 zoom-in-95 grid grid-cols-1 gap-x-6 gap-y-4 text-sm duration-200 sm:grid-cols-2 lg:grid-cols-3">
-						<div className="col-span-full flex flex-col gap-0.5">
-							<dt className="text-muted-foreground text-xs">
-								Nome no certificado
-							</dt>
-							<dd className="font-medium">{holderName || "—"}</dd>
-						</div>
-						{reviewFields.map((row) => (
-							<div
-								key={row.field.id}
-								className="flex min-w-0 flex-col gap-0.5"
-							>
+				<div className="relative">
+					{data.data?.enrolled && step === "review" ? (
+						// Colunas acompanham a largura do diálogo: o nome ocupa a
+						// linha inteira e as respostas se distribuem.
+						<dl className="animate-in fade-in-0 zoom-in-95 grid grid-cols-1 gap-x-6 gap-y-4 text-sm duration-200 sm:grid-cols-2 lg:grid-cols-3">
+							<div className="col-span-full flex flex-col gap-0.5">
 								<dt className="text-muted-foreground text-xs">
-									{row.field.label}
-								</dt>
-								<dd className="break-words">{row.value}</dd>
-							</div>
-						))}
-					</dl>
-				) : null}
-
-				{data.data?.enrolled && step === "edit" ? (
-					<Form {...form}>
-						<form
-							id="confirm-certificate-data"
-							onSubmit={(event) =>
-								void form.handleSubmit(handleReview)(event)
-							}
-							className="animate-in fade-in-0 zoom-in-95 flex flex-col gap-5 duration-200"
-						>
-							<div className="flex flex-col gap-1.5">
-								<Label htmlFor="confirm-holder-name">
 									Nome no certificado
-								</Label>
-								{/* O nome registrado vira placeholder: limpar o
-								    campo devolve o valor da inscrição como
-								    referência, sem repetir o que já está nele. */}
-								<Input
-									id="confirm-holder-name"
-									value={holderName}
-									placeholder={registeredName}
-									autoComplete="off"
-									onChange={(event) =>
-										setEditedName(event.target.value)
-									}
-								/>
+								</dt>
+								<dd className="font-medium">
+									{holderName || "—"}
+								</dd>
 							</div>
-
-							{grouped.map((group) => (
+							{reviewFields.map((row) => (
 								<div
-									key={group.section.id}
-									className="flex flex-col gap-3"
+									key={row.field.id}
+									className="flex min-w-0 flex-col gap-0.5"
 								>
-									{showSectionTitles &&
-									group.section.title ? (
-										<h4 className="text-sm font-bold">
-											{group.section.title}
-										</h4>
-									) : null}
-									{group.rows.map((row, rowIndex) => (
-										<div
-											key={
-												row.fields
-													.map((field) => field.id)
-													.join("-") ||
-												`row-${rowIndex}`
-											}
-											className={
-												row.fields.length === 2
-													? "grid w-full grid-cols-1 gap-4 md:grid-cols-2"
-													: "w-full"
-											}
-										>
-											{row.fields.map((field) => (
-												<DynamicField
-													key={field.id}
-													field={field}
-													control={
-														form.control as never
-													}
-													name={field.key}
-												/>
-											))}
-										</div>
-									))}
+									<dt className="text-muted-foreground text-xs">
+										{row.field.label}
+									</dt>
+									<dd className="break-words">{row.value}</dd>
 								</div>
 							))}
-						</form>
-					</Form>
-				) : null}
+						</dl>
+					) : null}
+
+					{data.data?.enrolled && step === "edit" ? (
+						<Form {...form}>
+							<form
+								id="confirm-certificate-data"
+								onSubmit={(event) =>
+									void form.handleSubmit(handleReview)(event)
+								}
+								className="animate-in fade-in-0 zoom-in-95 flex flex-col gap-5 duration-200"
+							>
+								<div className="flex flex-col gap-1.5">
+									<Label htmlFor="confirm-holder-name">
+										Nome no certificado
+									</Label>
+									{/* O nome registrado vira placeholder: limpar o
+								    campo devolve o valor da inscrição como
+								    referência, sem repetir o que já está nele. */}
+									<Input
+										id="confirm-holder-name"
+										value={holderName}
+										placeholder={registeredName}
+										autoComplete="off"
+										onChange={(event) =>
+											setEditedName(event.target.value)
+										}
+									/>
+								</div>
+
+								{grouped.map((group) => (
+									<div
+										key={group.section.id}
+										className="flex flex-col gap-3"
+									>
+										{showSectionTitles &&
+										group.section.title ? (
+											<h4 className="text-sm font-bold">
+												{group.section.title}
+											</h4>
+										) : null}
+										{group.rows.map((row, rowIndex) => (
+											<div
+												key={
+													row.fields
+														.map(
+															(field) => field.id,
+														)
+														.join("-") ||
+													`row-${rowIndex}`
+												}
+												className={
+													row.fields.length === 2
+														? "grid w-full grid-cols-1 gap-4 md:grid-cols-2"
+														: "w-full"
+												}
+											>
+												{row.fields.map((field) => (
+													<DynamicField
+														key={field.id}
+														field={field}
+														control={
+															form.control as never
+														}
+														name={field.key}
+													/>
+												))}
+											</div>
+										))}
+									</div>
+								))}
+							</form>
+						</Form>
+					) : null}
+
+					{/* Emissão em curso: o resumo continua ali, coberto por um
+					    véu com o spinner — nada muda de lugar enquanto o
+					    documento sai. */}
+					{emitting ? (
+						<div
+							role="status"
+							className="bg-background/80 animate-in fade-in-0 absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-md backdrop-blur-sm duration-200"
+						>
+							<Loader2 className="text-primary h-7 w-7 animate-spin" />
+							<span className="text-sm font-medium">
+								Emitindo seu certificado…
+							</span>
+						</div>
+					) : null}
+				</div>
 
 				<DialogFooter
 					key={`footer-${step}`}
@@ -454,24 +508,26 @@ export function ConfirmDataDialog({
 							<Button
 								variant="outline"
 								onClick={() => setStep("edit")}
-								disabled={confirm.isPending}
+								disabled={confirm.isPending || emitting}
 							>
 								Voltar
 							</Button>
 							<Button
 								onClick={finish}
-								disabled={confirm.isPending}
+								disabled={confirm.isPending || emitting}
 							>
-								{confirm.isPending ? (
+								{confirm.isPending || emitting ? (
 									<Loader2 className="animate-spin" />
 								) : onConfirmed ? (
 									<Certificate />
 								) : null}
-								{confirm.isPending
-									? "Confirmando…"
-									: onConfirmed
-										? "Emitir certificado"
-										: "Concluir"}
+								{emitting
+									? "Emitindo…"
+									: confirm.isPending
+										? "Confirmando…"
+										: onConfirmed
+											? "Emitir certificado"
+											: "Concluir"}
 							</Button>
 						</>
 					) : (

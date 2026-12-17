@@ -50,7 +50,11 @@ vi.mock("@/lib/trpc/react", () => ({
 			}),
 		},
 		issueMyCertificate: {
-			useMutation: () => ({ mutate: issue, isPending: false }),
+			useMutation: () => ({
+				mutate: issue,
+				mutateAsync: issue,
+				isPending: false,
+			}),
 		},
 		confirmMyCertificateData: {
 			useMutation: () => ({ mutate: vi.fn(), isPending: false }),
