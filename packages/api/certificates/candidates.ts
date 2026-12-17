@@ -235,6 +235,13 @@ export async function loadCertificateCandidateContext(input: {
 			endDate: true,
 			isArchived: true,
 			certificateSettings: true,
+			// Marca do evento: o diálogo de emissão desenha a prévia do
+			// documento com o logo e as cores da organização.
+			logoUrl: true,
+			largeLogoUrl: true,
+			primaryColor: true,
+			secondaryColor: true,
+			theme: true,
 		},
 	});
 	if (!projectRow) throw new Error("Evento não encontrado.");

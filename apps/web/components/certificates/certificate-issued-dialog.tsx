@@ -1,10 +1,11 @@
 "use client";
 
-import Image from "next/image";
 import { useState } from "react";
 
 import { Download, Loader2, PartyPopper } from "lucide-react";
 import { toast } from "sonner";
+
+import type { CertificateKind } from "@verific/drizzle/certificate-template";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,11 +20,17 @@ import {
 
 import { useDialogConfetti } from "@/hooks/use-dialog-confetti";
 import { downloadCertificatePdf } from "@/lib/certificates/download";
-import CertificatePlaceholder from "@/public/images/certificate-placeholder.png";
+
+import {
+	CertificatePreview,
+	type CertificatePreviewBranding,
+} from "./certificate-preview";
 
 export interface IssuedCertificate {
 	id: string;
 	code: string;
+	/** O que o documento certifica; vira o título da prévia. */
+	kind: CertificateKind;
 	/** A opção já estava emitida: o diálogo mostra o documento existente. */
 	alreadyIssued?: boolean;
 }
@@ -31,6 +38,8 @@ export interface IssuedCertificate {
 interface Props {
 	open: boolean;
 	certificate: IssuedCertificate | null;
+	/** Evento emissor: a prévia desenha o documento com a marca dele. */
+	branding: CertificatePreviewBranding;
 	onOpenChange: (open: boolean) => void;
 	/** Leva à lista de certificados quando a tela tem uma aba para isso. */
 	onViewCertificates?: () => void;
@@ -44,6 +53,7 @@ interface Props {
 export function CertificateIssuedDialog({
 	open,
 	certificate,
+	branding,
 	onOpenChange,
 	onViewCertificates,
 }: Props) {
@@ -64,7 +74,7 @@ export function CertificateIssuedDialog({
 
 	if (!certificate) return null;
 	// Desempacotado depois do guard: o tipo não-null vale nos closures abaixo.
-	const { id, code, alreadyIssued } = certificate;
+	const { id, code, kind, alreadyIssued } = certificate;
 
 	async function handleDownload() {
 		if (downloading) return;
@@ -104,11 +114,7 @@ export function CertificateIssuedDialog({
 					</DialogDescription>
 				</DialogHeader>
 
-				<Image
-					src={CertificatePlaceholder}
-					className="mx-auto w-3/4 object-contain"
-					alt="Certificado de exemplo"
-				/>
+				<CertificatePreview kind={kind} {...branding} />
 
 				<div className="bg-muted/50 flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm">
 					<span className="text-muted-foreground">

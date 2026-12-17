@@ -1,5 +1,6 @@
 import { parseCertificateSettings } from "@verific/drizzle/certificate-settings";
 import { CERTIFICATE_RECEPTION_TITLE } from "@verific/drizzle/certificate-template";
+import { parseEventTheme } from "@verific/drizzle/theme";
 
 import {
 	buildCertificateCandidates,
@@ -67,6 +68,15 @@ export interface HolderCertificateOffer {
 		name: string;
 		isArchived: boolean;
 		issuanceMode: "organizer" | "on_demand";
+		/**
+		 * Marca para a prévia do documento: o logo que vale num fundo claro e
+		 * o par de cores já resolvido do evento.
+		 */
+		branding: {
+			logoUrl: string | null;
+			primaryColor: string;
+			secondaryColor: string;
+		};
 	};
 	options: HolderCertificateOption[];
 	/**
@@ -136,11 +146,27 @@ export async function buildHolderCertificateOffer(
 	const settings = parseCertificateSettings(
 		context.project.certificateSettings,
 	);
+	// Cores já resolvidas (tema + colunas legadas): a prévia do documento usa
+	// exatamente o par que o cabeçalho do evento usa, sem reimplementar a
+	// mesclagem no cliente.
+	const theme = parseEventTheme({
+		theme: context.project.theme,
+		primaryColor: context.project.primaryColor,
+		secondaryColor: context.project.secondaryColor,
+	});
 	const event = {
 		id: context.project.id,
 		name: context.project.name,
 		isArchived: Boolean(context.project.isArchived),
 		issuanceMode: settings.issuance.mode,
+		branding: {
+			// O documento é branco nos dois modos de cor, então vale o logo de
+			// fundo claro — a mesma escolha do cabeçalho do evento.
+			logoUrl:
+				context.project.largeLogoUrl || context.project.logoUrl || null,
+			primaryColor: theme.primary,
+			secondaryColor: theme.secondary,
+		},
 	};
 
 	const participant = context.participants[0] ?? null;

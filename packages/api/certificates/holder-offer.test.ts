@@ -34,6 +34,11 @@ function context(input: {
 			startDate: zonedInstant("2026-10-26", "00:00", TZ),
 			endDate: zonedInstant("2026-10-28", "23:59", TZ),
 			isArchived: true,
+			logoUrl: null,
+			largeLogoUrl: null,
+			primaryColor: null,
+			secondaryColor: null,
+			theme: null,
 			certificateSettings: {
 				reception: { mode: "fixed", fixedMinutesPerDay: 30 },
 				perActivityParticipantActivityIds: [ACTIVITY_ID],
