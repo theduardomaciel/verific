@@ -136,8 +136,8 @@ Saídas em `tutorial/raw/` (vídeos, logs, quadros) e nos destinos finais `gifs/
   `email/secomp_header-email.png` e as duas marcas do rodapé, `logo_blue.png` e
   `email/secomp-logo.png`. Troque `{{primeiro_nome}}` no disparo (ou apague e deixe "Olá!").
 - O `email-certificados-21-12.html` é o aviso curto, também sem GIFs, com o banner
-  `email/secomp_header-aviso-2.png` no topo e as mesmas duas marcas no rodapé. O texto é
-  igual para todos, então ele já cumprimenta com "Olá!".
+  `email/secomp_header-aviso-2.png` no topo e a marca da SECOMP no rodapé. O texto é igual
+  para todos, então ele já cumprimenta com "Olá!".
 - Tamanho: ~12,4 MB no total. Se o disparo tiver limite menor, remova o passo 6 (o maior) e
   mantenha o texto — ou reexporte com `--only=06` e `fps` mais baixo.
 
@@ -167,8 +167,9 @@ mantém o arquivo fora do repositório).
 **2. Montar o e-mail.** O corpo é o `email-certificados-21-12.html`: abra no navegador,
 selecione tudo, copie e cole na composição do Gmail (é uma tabela com estilos inline, que é
 o que a colagem preserva). Os `<img>` apontam para as URLs publicadas
-(`https://verific.app.br/email/…` e `https://verific.app.br/logo_blue.png`), então as três
-precisam estar no ar antes do disparo — caminho relativo não sobrevive à colagem no Gmail.
+(`https://verific.app.br/email/…`, com o verifIC em `https://verific.app.br/logo_blue.png`),
+então elas precisam estar no ar antes do disparo — caminho relativo não sobrevive à colagem
+no Gmail.
 
 **3. Enviar em Cco.** Em "Para", o endereço oficial da SECOMP; em "Cco", a lista exportada.
 Como o texto é o mesmo para todos, não use `{{nome}}` — o arquivo já cumprimenta com "Olá!".
