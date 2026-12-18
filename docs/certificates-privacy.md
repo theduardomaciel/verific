@@ -23,9 +23,16 @@ Em `/validar/<código>` mostramos apenas:
 - nome do titular (completo ou mascarado, conforme o evento),
 - função, título da atividade (quando houver), carga horária, data de emissão,
 - nome e período do evento, instituição emissora,
-- campos do formulário **explicitamente liberados** pelo organizador (nenhum por padrão).
+- campos do formulário **explicitamente liberados** pelo organizador (nenhum por padrão), inteiros ou mascarados.
 
-Nunca juntamos de volta aos dados de inscrição na verificação: tudo vem do snapshot. Campos sensíveis (CPF, telefone, e-mail, nascimento) nunca devem ser liberados e o editor avisa antes de expor.
+Nunca juntamos de volta aos dados de inscrição na verificação: tudo vem do snapshot. Cada campo liberado aparece inteiro ou **mascarado**, e o mascaramento segue a regra do documento:
+
+- **CPF:** só os dígitos centrais — `***.456.789-**`. O começo e os dois dígitos verificadores somem.
+- **RG** (e identidade/documento): somem os dois primeiros números e o dígito verificador — `**.345.678-*`.
+- **E-mail:** some o endereço e fica o domínio — `***@example.com`.
+- **Demais campos:** ficam as duas últimas letras ou dígitos (`**AL`, `**/**/**90`).
+
+O que sobra basta para o titular reconhecer o próprio documento e não serve para procurá-lo em outro lugar. Campo sensível (CPF, RG, telefone, e-mail, nascimento…) nunca vai inteiro: o seletor da organização não oferece "Completo" e a resposta da verificação mascara de qualquer forma.
 
 ## Por que guardamos assim
 

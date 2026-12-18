@@ -52,7 +52,11 @@ describe("changedSealedSettings", () => {
 				institution: "UFAL",
 				modality: "online",
 			},
-			publicPage: { nameMode: "masked", allowedFormFieldKeys: ["cpf"] },
+			publicPage: {
+				nameMode: "masked",
+				allowedFormFieldKeys: ["cpf"],
+				maskedFormFieldKeys: ["cpf"],
+			},
 			notifications: {
 				sendAvailable: false,
 				sendMinimumNotMet: false,

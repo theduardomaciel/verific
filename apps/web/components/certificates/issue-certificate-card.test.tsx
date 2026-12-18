@@ -204,4 +204,42 @@ describe("IssueCertificateCard", () => {
 		);
 		expect(submit.disabled).toBe(false);
 	});
+
+	/**
+	 * Depois de emitido o total não há mais nada a confirmar: o aviso e o aceite
+	 * do fechamento não podem continuar na tela como se ainda fosse possível
+	 * escolher.
+	 */
+	it("não pede a confirmação do fechamento depois do total emitido", () => {
+		state.offer = offer({
+			options: [
+				{
+					kind: "participant",
+					scope: "event",
+					activityId: null,
+					activityTitle: null,
+					label: "Total do evento",
+					workloadMinutes: 150,
+					eligible: false,
+					eligibility: "already_issued",
+					reason: "Já possui este certificado.",
+					closesOtherOptions: true,
+				},
+			],
+		});
+		render(<IssueCertificateCard projectId="p1" />);
+
+		fireEvent.click(
+			screen.getByLabelText(/Total do evento/, { selector: "button" }),
+		);
+
+		expect(
+			screen.queryByLabelText(
+				/Entendo que, ao emitir o total do evento, não poderei emitir/,
+			),
+		).toBeNull();
+		expect(
+			screen.queryByText(/Este certificado cobre toda a sua/),
+		).toBeNull();
+	});
 });

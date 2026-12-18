@@ -44,6 +44,9 @@ yarn-error.log*
 # Email previews written by the console notification provider (dev only)
 .email-previews/
 
+# Lista de e-mails dos inscritos exportada para disparo manual (dado pessoal)
+participant-emails-*.csv
+
 .vercel
 
 # Relatórios e anexos dos testes de navegador (Vitest browser mode)
