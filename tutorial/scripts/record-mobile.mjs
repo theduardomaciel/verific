@@ -101,6 +101,13 @@ async function ensureVisible(page, locator, ms = 460) {
 		await scrollBy(page, Math.round(box.y - safeTop), ms);
 	}
 }
+async function hover(page, locator, label, ms = 340) {
+	const b = await locator.boundingBox();
+	if (!b) return;
+	await moveTo(page, b.x + b.width / 2, b.y + b.height / 2, ms);
+	await sleep(170);
+	if (label) console.log("  hover:", label);
+}
 async function click(page, locator, label) {
 	await ensureVisible(page, locator);
 	const first = await locator.boundingBox();
@@ -174,19 +181,26 @@ async function main() {
 	await sleep(1200);
 	mark("02-pagina");
 
-	// passagem pelas partes: o vídeo mostra que existem os dois caminhos antes
-	// de escolher o documento agregado
+	// Dois caminhos no mesmo vídeo: a página desce até as partes do evento,
+	// passa pelas opções e volta ao documento agregado. Sem paradas longas —
+	// quem segura a atenção aqui é o movimento do cursor, não a espera.
 	const presence = page
 		.locator('label:has-text("Participação no evento")')
 		.first();
+	const firstActivity = page
+		.locator('label:has-text("Palestra de Abertura")')
+		.first();
 	await scrollTo(page, presence, 0.42, 480);
-	await sleep(3000);
+	await sleep(380);
 	mark("03-partes");
+	await hover(page, presence, "Participação no evento");
+	await hover(page, firstActivity, "atividade");
+	mark("03-opcoes");
 	const totalLabel = page
 		.locator('label:has-text("Total do evento")')
 		.first();
-	await scrollTo(page, totalLabel, 0.3, 480);
-	await sleep(900);
+	await scrollTo(page, totalLabel, 0.3, 420);
+	await sleep(140);
 	mark("03-volta");
 
 	await click(page, totalLabel, "Total do evento");

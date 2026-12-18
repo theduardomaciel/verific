@@ -17,7 +17,7 @@ Nada aqui é mock: os quadros vêm de uma execução automatizada do fluxo de em
 | ---------------------------------------- | -------------------------------------------------------------------------------- |
 | `email.md`                               | Rascunho do e-mail, com cada instrução associada ao seu GIF                      |
 | `gifs/01…10-*.gif`                       | Demonstrações por etapa (1200 px de largura)                                     |
-| `video/tutorial-certificados-mobile.mp4` | Vídeo vertical 1080×1920, 42 s, com a interface no celular e moldura de aparelho |
+| `video/tutorial-certificados-mobile.mp4` | Vídeo vertical 1080×1920, 36 s, com a interface no celular e moldura de aparelho |
 | `exemplo-certificado.pdf`                | PDF emitido na demonstração, para conferência                                    |
 | `scripts/`                               | Automação: dados de demonstração, gravação, corte dos GIFs, moldura e composição |
 
@@ -131,7 +131,7 @@ Saídas em `tutorial/raw/` (vídeos, logs, quadros) e nos destinos finais `gifs/
   `cid:` ou pelas URLs finais.
 - Tamanho: ~12,7 MB no total. Se o disparo tiver limite menor, remova o passo 6 (o maior) e
   mantenha o texto — ou reexporte com `--only=06` e `fps` mais baixo.
-- O vídeo vertical (4,2 MB) é material de divulgação em redes/mensageiros, não anexo do
+- O vídeo vertical (3,8 MB) é material de divulgação em redes/mensageiros, não anexo do
   e-mail.
 
 ## Decisões e limitações
