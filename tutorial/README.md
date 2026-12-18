@@ -25,20 +25,20 @@ Nada aqui é mock: os quadros vêm de uma execução automatizada do fluxo de em
 
 | Arquivo                         | Etapa                                                  | Duração | Tamanho |
 | ------------------------------- | ------------------------------------------------------ | ------- | ------- |
-| `01-entrar.gif`                 | Tela de entrada (Continuar com Google)                 | 2,9 s   | 0,45 MB |
+| `01-entrar.gif`                 | Tela de entrada (Continuar com Google)                 | 2,9 s   | 0,80 MB |
 | `02-abrir-certificados.gif`     | Abrir a página do evento e passar pelas duas abas      | 4,7 s   | 0,75 MB |
-| `03-escolher-o-certificado.gif` | Escolher “Total do evento” e aceitar o aviso           | 6,7 s   | 2,03 MB |
+| `03-escolher-o-certificado.gif` | Escolher “Total do evento” e aceitar o aviso           | 6,7 s   | 1,63 MB |
 | `04-certificados-separados.gif` | Escolher presença ou atividade em “Partes do evento”   | 12,2 s  | 1,63 MB |
 | `05-escolha-sem-volta.gif`      | O total fica indisponível depois de emitir um separado | 2,2 s   | 0,36 MB |
 | `06-conferir-os-dados.gif`      | Conferir nome/CPF e revisar                            | 12,6 s  | 2,47 MB |
-| `07-emitir-o-certificado.gif`   | Emitir, com a janela de sucesso e o código             | 5,9 s   | 1,52 MB |
-| `08-baixar-o-pdf.gif`           | Cursor no “Baixar PDF”, clique e o arquivo salvo       | 5,6 s   | 1,97 MB |
+| `07-emitir-o-certificado.gif`   | Emitir, com a janela de sucesso e o código             | 5,9 s   | 2,29 MB |
+| `08-baixar-o-pdf.gif`           | Cursor no “Baixar PDF”, clique e o arquivo salvo       | 5,6 s   | 2,66 MB |
 | `09-seus-certificados.gif`      | Lista “Seus certificados” e botão PDF                  | 3,7 s   | 0,53 MB |
 | `10-validar.gif`                | Verificação pública pelo código                        | 3,3 s   | 0,68 MB |
 
-Total: ~12,4 MB. Todos têm 1200 px de largura e 8–12 fps; os passos com mais movimento
-(4, 6, 7 e 8) usam paleta menor e, em parte, dithering desligado, porque o confete e a
-digitação custam caro em GIF.
+Total: ~13,8 MB. Todos têm 1200 px de largura e 8–12 fps. Os passos 1, 3, 7 e 8 têm zoom
+suave em volta do botão ou da janela que importa; como o zoom mexe no quadro inteiro, eles
+rodam a 8 fps e usam paleta menor (o confete é caro em GIF).
 
 ## Como o material foi produzido
 
@@ -62,7 +62,8 @@ digitação custam caro em GIF.
    documento agregado (`02-05-fluxo`), nesta ordem. Entre eles, `scripts/reset-demo.mjs`
    devolve o titular ao estado inicial (sem documentos, CPF em branco), porque cada caminho
    fecha o outro. Os tempos de cada etapa ficam em `raw/segments.json`.
-4. **Corte** — `scripts/convert.mjs` fatia os vídeos nos GIFs com paleta por etapa.
+4. **Corte** — `scripts/convert.mjs` fatia os vídeos nos GIFs com paleta por etapa e aplica
+   o zoom de cada passo (entra, segura e volta ao plano aberto, sem corte seco).
 5. **Vídeo vertical** — `scripts/record-mobile.mjs` repete o fluxo em 390×844 (layout de
    celular), passando pelas partes do evento antes de escolher o total. A rolagem é animada
    dentro da própria página (`requestAnimationFrame`) e só acontece quando o alvo sai da
@@ -129,7 +130,7 @@ Saídas em `tutorial/raw/` (vídeos, logs, quadros) e nos destinos finais `gifs/
   imagem — ele já está escrito para ser compreensível sem a animação.
 - O `email.md` referencia `gifs/…` para pré-visualização; ao montar o HTML, troque por
   `cid:` ou pelas URLs finais.
-- Tamanho: ~12,4 MB no total. Se o disparo tiver limite menor, remova o passo 6 (o maior) e
+- Tamanho: ~13,8 MB no total. Se o disparo tiver limite menor, remova o passo 6 (o maior) e
   mantenha o texto — ou reexporte com `--only=06` e `fps` mais baixo.
 - O vídeo vertical (3,8 MB) é material de divulgação em redes/mensageiros, não anexo do
   e-mail.
@@ -163,9 +164,11 @@ Saídas em `tutorial/raw/` (vídeos, logs, quadros) e nos destinos finais `gifs/
 - **Vídeo vertical**: a gravação de vídeo do Playwright ignora o `deviceScaleFactor` e grava
   1:1 em CSS px (390×844). O vídeo é ampliado para 704×1514 com Lanczos + nitidez leve: fica
   legível, mas um pouco mais suave que os GIFs, que foram gravados em 1440×900.
-- **Zoom automático**: não foi aplicado. O foco vem do cursor maior, do pulso de clique, do
-  anel e do recorte justo da janela; um zoom programático exigiria uma etapa de edição por
-  quadro e deixaria o texto instável em telas pequenas.
+- **Zoom**: os GIFs têm zoom suave (`zoompan`) em volta do botão ou da janela de cada passo —
+  o foco vai de `fx`/`fy` (frações do quadro) e volta ao plano aberto no fim, então não há
+  corte seco entre o zoom e o quadro inteiro. O vídeo vertical fica sem zoom de propósito: a
+  moldura do aparelho é fixa e ampliar o conteúdo dentro dela amaciaria o texto, que já vem
+  de uma gravação de 390 px de largura.
 
 ## Se o app mudar
 
