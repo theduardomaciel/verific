@@ -71,7 +71,7 @@ const background = `<!doctype html><html><head><meta charset="utf-8"><style>
 </style></head><body>
 	<div class="title">
 		<h1>Como emitir seu certificado</h1>
-		<p>Jornada Universitária de Exemplo &middot; passo a passo</p>
+		<p>Do login ao PDF, em poucos passos</p>
 	</div>
 	<div class="body"></div>
 	<div class="screen"></div>
