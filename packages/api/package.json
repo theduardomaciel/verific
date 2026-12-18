@@ -43,6 +43,7 @@
 		"backfill:reception": "tsx ./scripts/backfill-reception-credit.ts",
 		"backfill:certificate-reception": "tsx ./scripts/backfill-certificate-reception.ts",
 		"backfill:participant-names": "tsx ./scripts/backfill-participant-names.ts",
+		"export:participant-emails": "tsx ./scripts/export-participant-emails.ts",
 		"normalize:user-names": "tsx ./scripts/normalize-user-names.ts",
 		"cleanup:monitor-attendance": "tsx ./scripts/cleanup-monitor-attendance.ts",
 		"seed:certificates": "tsx ./scripts/seed-certificates.ts",
