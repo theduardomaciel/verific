@@ -31,14 +31,14 @@ Nada aqui é mock: os quadros vêm de uma execução automatizada do fluxo de em
 | `04-certificados-separados.gif` | Escolher presença ou atividade em “Partes do evento”   | 12,2 s  | 1,63 MB |
 | `05-escolha-sem-volta.gif`      | O total fica indisponível depois de emitir um separado | 2,2 s   | 0,36 MB |
 | `06-conferir-os-dados.gif`      | Conferir nome/CPF e revisar                            | 12,6 s  | 2,47 MB |
-| `07-emitir-o-certificado.gif`   | Emitir, com a janela de sucesso e o código             | 7,1 s   | 2,23 MB |
-| `08-baixar-o-pdf.gif`           | Baixar o PDF                                           | 3,7 s   | 1,59 MB |
+| `07-emitir-o-certificado.gif`   | Emitir, com a janela de sucesso e o código             | 5,9 s   | 1,52 MB |
+| `08-baixar-o-pdf.gif`           | Cursor no “Baixar PDF”, clique e o arquivo salvo       | 5,6 s   | 1,97 MB |
 | `09-seus-certificados.gif`      | Lista “Seus certificados” e botão PDF                  | 3,7 s   | 0,53 MB |
 | `10-validar.gif`                | Verificação pública pelo código                        | 3,3 s   | 0,68 MB |
 
-Total: ~12,7 MB. Todos têm 1200 px de largura e 8–12 fps; os passos com mais movimento
-(4, 6 e 7) usam paleta menor e dithering desligado porque o confete e a digitação custam
-caro em GIF.
+Total: ~12,4 MB. Todos têm 1200 px de largura e 8–12 fps; os passos com mais movimento
+(4, 6, 7 e 8) usam paleta menor e, em parte, dithering desligado, porque o confete e a
+digitação custam caro em GIF.
 
 ## Como o material foi produzido
 
@@ -129,7 +129,7 @@ Saídas em `tutorial/raw/` (vídeos, logs, quadros) e nos destinos finais `gifs/
   imagem — ele já está escrito para ser compreensível sem a animação.
 - O `email.md` referencia `gifs/…` para pré-visualização; ao montar o HTML, troque por
   `cid:` ou pelas URLs finais.
-- Tamanho: ~12,7 MB no total. Se o disparo tiver limite menor, remova o passo 6 (o maior) e
+- Tamanho: ~12,4 MB no total. Se o disparo tiver limite menor, remova o passo 6 (o maior) e
   mantenha o texto — ou reexporte com `--only=06` e `fps` mais baixo.
 - O vídeo vertical (3,8 MB) é material de divulgação em redes/mensageiros, não anexo do
   e-mail.

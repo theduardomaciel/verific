@@ -43,14 +43,18 @@ const STEPS = [
 		28.8,
 		{ fps: 10, colors: 128 },
 	],
+	// termina na janela de sucesso, com o código na tela: o clique em
+	// "Baixar PDF" é o assunto do passo seguinte
 	[
 		"07-emitir-o-certificado",
 		"02-05-fluxo",
 		28.4,
-		35.5,
+		34.3,
 		{ fps: 8, colors: 32, dither: "none" },
 	],
-	["08-baixar-o-pdf", "02-05-fluxo", 35.9, 39.6, { fps: 9, colors: 96 }],
+	// começa antes do clique, para o cursor chegar no botão, e termina com o
+	// botão de volta ao normal — sinal de que o arquivo foi salvo
+	["08-baixar-o-pdf", "02-05-fluxo", 34.3, 39.9, { fps: 8, colors: 32 }],
 	["09-seus-certificados", "02-05-fluxo", 42.0, 45.7, {}],
 	["10-validar", "06-validar", 0.4, 3.7, {}],
 ];
