@@ -24,15 +24,20 @@ export const signaturesRouter = createTRPCRouter({
 				where: eq(eventSignature.projectId, input.projectId),
 				orderBy: (row, { asc }) => [asc(row.name)],
 			});
-			// `imageUrl` guarda a chave do objeto. Assinatura coletada por link
-			// vive em balde privado, então o navegador só abre o endereço
-			// assinado — e é ele que a tela usa como prévia.
+			// `imageUrl` guarda a chave do objeto. A biblioteca continua abrindo
+			// o endereço assinado: `SignatureArt` pinta a chapa da miniatura e
+			// mistura o que veio no arquivo. O editor usa `artUrl`, que entrega
+			// o desenho como ele é impresso, sem o fundo chapado — e o `v`
+			// acompanha a linha para o cache cair quando a imagem é trocada.
 			return Promise.all(
 				rows.map(async (row) => ({
 					...row,
 					previewUrl:
 						(await readableSignatureUrl(row.imageUrl, 3600)) ??
 						row.imageUrl,
+					artUrl: storage.extractKey(row.imageUrl)
+						? `/api/signatures/${row.id}/art?v=${row.updatedAt.getTime()}`
+						: row.imageUrl,
 				})),
 			);
 		}),

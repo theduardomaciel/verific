@@ -1,15 +1,17 @@
 import { db } from "@verific/drizzle";
 import { parseCertificateTemplateLayout } from "@verific/drizzle/certificate-template";
-import { asc, inArray } from "@verific/drizzle/orm";
+import { asc, eq, inArray } from "@verific/drizzle/orm";
 import {
 	eventSignature,
 	signatureEvidence,
 	signatureRequest,
 } from "@verific/drizzle/schema";
 
+import { requireProjectPermission } from "../lib/project-access";
 import { storage } from "../lib/storage";
 import { authMethodShortLabel } from "../signatures/labels";
 import { isPrivatePurpose } from "../uploads";
+import { removeArtBackground } from "./art-background";
 
 import type { ImagePurpose } from "../uploads";
 import type { ResolvedSignatureArt, SignatureLogEntry } from "./pdf";
@@ -174,4 +176,39 @@ export async function readableSignatureUrl(
 		// Storage não configurado (dev sem S3): o bloco sai sem imagem.
 		return null;
 	}
+}
+
+/**
+ * Bytes da arte de uma assinatura como a tela deve mostrá-la.
+ *
+ * A biblioteca e a prévia do editor não podem usar o endereço do objeto: o
+ * arquivo pode ter vindo com fundo branco (ou preto) chapado, que sobre a arte
+ * do certificado aparece como caixa atrás do nome. Aqui o fundo sai como
+ * transparência, com a mesma função que o renderer do PDF chama — a prévia não
+ * pode mostrar um desenho diferente do arquivo.
+ *
+ * O objeto guardado não muda. A rota `/api/signatures/[id]/art` é o único
+ * consumidor: ela exige sessão e permissão no evento, e o balde privado da
+ * assinatura coletada por link continua fechado.
+ */
+export async function readSignatureArt(input: {
+	signatureId: string;
+	userId: string;
+}): Promise<{ bytes: Uint8Array } | null> {
+	const row = await db.query.eventSignature.findFirst({
+		where: eq(eventSignature.id, input.signatureId),
+	});
+	if (!row) return null;
+	await requireProjectPermission(
+		row.projectId,
+		input.userId,
+		"certificates.manage",
+	);
+	const key = storage.extractKey(row.imageUrl);
+	// Sem storage (dev sem S3) o bloco sai sem imagem, como no PDF.
+	if (!key || !storage.isConfigured()) return null;
+	const bytes = await storage.getObjectBytes(key).catch(() => null);
+	if (!bytes) return null;
+	const cleared = await removeArtBackground(bytes).catch(() => null);
+	return { bytes: cleared ?? bytes };
 }

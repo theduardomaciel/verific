@@ -284,7 +284,9 @@ function TemplateForm({
 	});
 	const signatures = trpc.listSignatures.useQuery({ projectId });
 	// Nome, cargo e origem por id: a prévia do bloco `signature` no canvas
-	// precisa disso para desenhar a legenda que o PDF imprimiria.
+	// precisa disso para desenhar a legenda que o PDF imprimiria. A arte vem de
+	// `artUrl`, não de `previewUrl`: a miniatura da biblioteca mostra a chapa do
+	// card, e o canvas tem que mostrar o que o certificado imprime.
 	const signaturePreviews = useMemo(() => {
 		const map = new Map<string, CanvasSignaturePreview>();
 		for (const row of signatures.data ?? []) {
@@ -292,7 +294,7 @@ function TemplateForm({
 				name: row.name,
 				title: row.title,
 				remote: row.origin === "remote",
-				imageUrl: row.previewUrl,
+				imageUrl: row.artUrl,
 			});
 		}
 		return map;
@@ -1694,7 +1696,7 @@ function ElementPanel({
 									: "Use “Inverter” para logos brancos sobre arte escura, ou imagens pretas sobre arte clara."
 							}
 						>
-							Contraste sobre a arte
+							Contraste
 						</LabelWithTip>
 						<Select
 							disabled={element.locked}
@@ -1707,12 +1709,8 @@ function ElementPanel({
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="normal">
-									Como está (traço escuro)
-								</SelectItem>
-								<SelectItem value="invert">
-									Inverter (traço claro)
-								</SelectItem>
+								<SelectItem value="normal">Padrão</SelectItem>
+								<SelectItem value="invert">Inverter</SelectItem>
 							</SelectContent>
 						</Select>
 					</div>
