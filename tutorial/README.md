@@ -16,6 +16,8 @@ Nada aqui é mock: os quadros vêm de uma execução automatizada do fluxo de em
 | Arquivo                                  | O que é                                                                          |
 | ---------------------------------------- | -------------------------------------------------------------------------------- |
 | `email.md`                               | Rascunho do e-mail, com cada instrução associada ao seu GIF                      |
+| `email-secomp.html`                      | Versão HTML da SECOMP 26, sem GIFs, pronta para colar na janela do Gmail         |
+| `email-certificados-21-12.html`          | Aviso curto de "sai na segunda (21/12)": banner, data e rodapé, sem tutorial     |
 | `gifs/01…10-*.gif`                       | Demonstrações por etapa (1200 px de largura)                                     |
 | `video/tutorial-certificados-mobile.mp4` | Vídeo vertical 1080×1920, 36 s, com a interface no celular e moldura de aparelho |
 | `exemplo-certificado.pdf`                | PDF emitido na demonstração, para conferência                                    |
@@ -129,8 +131,54 @@ Saídas em `tutorial/raw/` (vídeos, logs, quadros) e nos destinos finais `gifs/
   imagem — ele já está escrito para ser compreensível sem a animação.
 - O `email.md` referencia `gifs/…` para pré-visualização; ao montar o HTML, troque por
   `cid:` ou pelas URLs finais.
+- O `email-secomp.html` é a variante enxuta, sem GIFs: uma tabela com estilos inline (é o
+  que sobrevive à colagem no Gmail) e três imagens publicadas — o banner
+  `email/secomp_header-email.png` e as duas marcas do rodapé, `logo_blue.png` e
+  `email/secomp-logo.png`. Troque `{{primeiro_nome}}` no disparo (ou apague e deixe "Olá!").
+- O `email-certificados-21-12.html` é o aviso curto, também sem GIFs, com o banner
+  `email/secomp_header-aviso-2.png` no topo e as mesmas duas marcas no rodapé. O texto é
+  igual para todos, então ele já cumprimenta com "Olá!".
 - Tamanho: ~12,4 MB no total. Se o disparo tiver limite menor, remova o passo 6 (o maior) e
   mantenha o texto — ou reexporte com `--only=06` e `fps` mais baixo.
+
+### Disparo manual pelo Gmail (lista de inscritos)
+
+O aviso de 21/12 sai pelo e-mail oficial da SECOMP, para todos os inscritos, em Cco. São
+três passos.
+
+**1. Exportar os e-mails.** O script lê os participantes do evento e grava um CSV
+(`nome,email,inscrito_em`). Ele só lê: não altera nada.
+
+```bash
+# desenvolvimento (o slug aparece na URL do evento)
+pnpm --filter @verific/api export:participant-emails -- --project=secomp --emails
+
+# produção — é o que vale para o disparo de verdade
+pnpm --filter @verific/api export:participant-emails -- --project=secomp --prod --emails
+```
+
+`--project` aceita id, slug exato ou um trecho do slug/nome; se casar com mais de um evento,
+o script lista os candidatos em vez de escolher sozinho. O resumo mostra inscritos, e-mails
+únicos, repetidos e inválidos — se os números não baterem, confira na tela de participantes
+antes de disparar. Com `--emails`, os endereços saem um por linha, prontos para o Cco;
+`--out=arquivo.csv` muda o destino do CSV (o padrão é o diretório atual, e o `.gitignore`
+mantém o arquivo fora do repositório).
+
+**2. Montar o e-mail.** O corpo é o `email-certificados-21-12.html`: abra no navegador,
+selecione tudo, copie e cole na composição do Gmail (é uma tabela com estilos inline, que é
+o que a colagem preserva). Os `<img>` apontam para as URLs publicadas
+(`https://verific.app.br/email/…` e `https://verific.app.br/logo_blue.png`), então as três
+precisam estar no ar antes do disparo — caminho relativo não sobrevive à colagem no Gmail.
+
+**3. Enviar em Cco.** Em "Para", o endereço oficial da SECOMP; em "Cco", a lista exportada.
+Como o texto é o mesmo para todos, não use `{{nome}}` — o arquivo já cumprimenta com "Olá!".
+
+- **Limite do Gmail:** uma mensagem para muitas centenas de destinatários pode ser barrada
+  por volume. Divida a lista em lotes (uns 200 a 400 por envio), mande de hora em hora e
+  confira os limites atuais da conta Workspace antes do disparo.
+- **Cco, nunca Cc:** em Cc a lista inteira apareceria para todo mundo.
+- **O CSV é dado pessoal:** não anexe, não suba para o Drive compartilhado e apague depois do
+  envio.
 - O vídeo vertical (3,8 MB) é material de divulgação em redes/mensageiros, não anexo do
   e-mail.
 
