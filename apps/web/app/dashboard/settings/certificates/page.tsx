@@ -8,6 +8,14 @@ import { toast } from "sonner";
 import type { RouterOutput } from "@verific/api";
 import { activityMinutes } from "@verific/api/certificates/activity-load";
 import {
+	isSensitivePublicField,
+	PUBLIC_FIELD_MODE_LABELS,
+	PUBLIC_FIELD_MODES,
+	publicFieldMode,
+	setPublicFieldMode,
+	type PublicFieldMode,
+} from "@verific/drizzle/certificate-public-fields";
+import {
 	allowsPerActivityParticipant,
 	CERTIFICATE_ISSUANCE_MODE_LABELS,
 	CERTIFICATE_SIGNATURE_POLICY_HINTS,
@@ -945,60 +953,87 @@ function CertificateSettingsForm({
 				</Field>
 
 				<div className="flex flex-col gap-2">
-					<Label>Campos do formulário exibidos</Label>
-					<div className="grid gap-2 sm:grid-cols-2">
-						{(fields.data?.fields ?? []).map((field) => {
-							const sensitive =
-								field.type === "phone" ||
-								field.type === "cpf" ||
-								field.type === "email" ||
-								field.type === "date" ||
-								/cpf|telefone|phone|e-?mail|nascimento|birth/i.test(
-									field.label,
-								);
-							const checked =
-								settings.publicPage.allowedFormFieldKeys.includes(
+					<LabelWithTip tip="Mascarado mostra o campo com o valor parcialmente oculto. No CPF sobram os dígitos centrais; no RG somem o começo e o dígito verificador; no e-mail fica só o domínio; nos demais campos ficam as duas últimas letras ou dígitos.">
+						Campos do formulário exibidos
+					</LabelWithTip>
+					{(fields.data?.fields ?? []).length === 0 ? (
+						<p className="text-muted-foreground text-sm">
+							O formulário publicado ainda não tem campos.
+						</p>
+					) : (
+						<div className="divide-y rounded-md border">
+							{(fields.data?.fields ?? []).map((field) => {
+								const sensitive = isSensitivePublicField({
+									key: field.key,
+									label: field.label,
+								});
+								const mode = publicFieldMode(
+									settings.publicPage,
 									field.key,
+									{ sensitive },
 								);
-							return (
-								<CheckboxField
-									key={field.key}
-									id={`public-field-${field.key}`}
-									className="items-start"
-									labelClassName="flex flex-col"
-									checked={checked}
-									onCheckedChange={(next) =>
-										setSettings((current) => ({
-											...current,
-											publicPage: {
-												...current.publicPage,
-												allowedFormFieldKeys: next
-													? [
-															...current
-																.publicPage
-																.allowedFormFieldKeys,
+								return (
+									<div
+										key={field.key}
+										className="flex items-center justify-between gap-3 p-2"
+									>
+										<div className="min-w-0">
+											<p className="truncate text-sm">
+												{field.label}
+											</p>
+											{sensitive ? (
+												<p className="text-muted-foreground text-xs">
+													Campo sensível
+												</p>
+											) : null}
+										</div>
+										<Select
+											value={mode}
+											onValueChange={(next) =>
+												setSettings((current) => ({
+													...current,
+													publicPage:
+														setPublicFieldMode(
+															current.publicPage,
 															field.key,
-														]
-													: current.publicPage.allowedFormFieldKeys.filter(
-															(key) =>
-																key !==
-																field.key,
+															next as PublicFieldMode,
 														),
-											},
-										}))
-									}
-								>
-									{field.label}
-									{sensitive ? (
-										<span className="text-destructive text-xs">
-											Campo sensível — revise antes de
-											expor.
-										</span>
-									) : null}
-								</CheckboxField>
-							);
-						})}
-					</div>
+												}))
+											}
+										>
+											<SelectTrigger
+												aria-label={field.label}
+												className="w-36 shrink-0 text-sm"
+											>
+												<SelectValue />
+											</SelectTrigger>
+											<SelectContent>
+												{PUBLIC_FIELD_MODES.map(
+													(option) => (
+														<SelectItem
+															key={option}
+															value={option}
+															disabled={
+																option ===
+																	"full" &&
+																sensitive
+															}
+														>
+															{
+																PUBLIC_FIELD_MODE_LABELS[
+																	option
+																]
+															}
+														</SelectItem>
+													),
+												)}
+											</SelectContent>
+										</Select>
+									</div>
+								);
+							})}
+						</div>
+					)}
 				</div>
 			</Section>
 

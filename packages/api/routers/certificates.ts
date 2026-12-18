@@ -74,7 +74,7 @@ import {
 	loadCertificateNotificationState,
 } from "../certificates/notification-state";
 import { renderCertificatePdf } from "../certificates/pdf";
-import { maskCertificateName } from "../certificates/public";
+import { maskCertificateName, publicFormFields } from "../certificates/public";
 import { checkSelfIssueRateLimit } from "../certificates/rate-limit";
 import {
 	createCertificateReviewRequest,
@@ -1532,13 +1532,9 @@ export const certificatesRouter = createTRPCRouter({
 			const settings = parseCertificateSettings(
 				row.project.certificateSettings,
 			);
-			const allowedFields = new Set(
-				settings.publicPage.allowedFormFieldKeys,
-			);
-			const formFields = Object.fromEntries(
-				Object.entries(row.snapshot.formFields).filter(([key]) =>
-					allowedFields.has(key),
-				),
+			const formFields = publicFormFields(
+				row.snapshot.formFields,
+				settings.publicPage,
 			);
 
 			let supersededByCode: string | null = null;
