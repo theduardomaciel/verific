@@ -221,11 +221,25 @@ export const certificateSettingsSchema = z
 		publicPage: z
 			.object({
 				nameMode: z.enum(["full", "masked"]).default("full"),
+				/** Campos do formulário liberados na verificação pública. */
 				allowedFormFieldKeys: z
 					.array(z.string().trim().min(1))
 					.default([]),
+				/**
+				 * Liberados, mas com o valor coberto — o titular reconhece o
+				 * próprio documento sem que ele seja publicado. Campo sensível
+				 * (CPF, RG, telefone…) cai aqui mesmo fora desta lista: quem
+				 * decide é `publicFieldMode`.
+				 */
+				maskedFormFieldKeys: z
+					.array(z.string().trim().min(1))
+					.default([]),
 			})
-			.default({ nameMode: "full", allowedFormFieldKeys: [] }),
+			.default({
+				nameMode: "full",
+				allowedFormFieldKeys: [],
+				maskedFormFieldKeys: [],
+			}),
 		/**
 		 * O que o titular pode emitir no modo `on_demand` — a organização
 		 * escolhe quais documentos ficam disponíveis na página de
@@ -356,7 +370,11 @@ export const certificateSettingsSchema = z
 			requiresActivity: true,
 		},
 		minimumWorkload: { enabled: false, minutes: 0, notify: true },
-		publicPage: { nameMode: "full", allowedFormFieldKeys: [] },
+		publicPage: {
+			nameMode: "full",
+			allowedFormFieldKeys: [],
+			maskedFormFieldKeys: [],
+		},
 		speakerMode: "aggregate",
 		monitorMode: "aggregate",
 		perActivityParticipantActivityIds: [],

@@ -408,7 +408,11 @@ export async function seedCertificateEvent(
 			minutes: MINIMUM_WORKLOAD_MINUTES,
 			notify: true,
 		},
-		publicPage: { nameMode: "masked", allowedFormFieldKeys: ["curso"] },
+		publicPage: {
+			nameMode: "masked",
+			allowedFormFieldKeys: ["curso"],
+			maskedFormFieldKeys: [],
+		},
 		speakerMode: "per_activity",
 		monitorMode: "per_activity",
 		perActivityParticipantActivityIds: ACTIVITY_PLANS.filter(

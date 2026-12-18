@@ -173,9 +173,13 @@ describe("CertificateSettingsPage seal", () => {
 		for (const input of issuer.getAllByRole("textbox")) {
 			expect(isDisabled(input)).toBe(false);
 		}
-		expect(
-			isDisabled(card("Verificação pública").getByRole("combobox")),
-		).toBe(false);
+		// A verificação pública não entra no selo: o seletor do nome e o de cada
+		// campo do formulário continuam abertos depois da primeira emissão.
+		for (const select of card("Verificação pública").getAllByRole(
+			"combobox",
+		)) {
+			expect(isDisabled(select)).toBe(false);
+		}
 	});
 
 	it("mantém o salvar em uma barra presa no rodapé", () => {
