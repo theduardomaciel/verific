@@ -25,36 +25,9 @@ const only = arg("only", "").split(",").filter(Boolean);
 
 const STEPS = [
 	// [saída, vídeo, início, fim, ajustes]
-	[
-		"01-entrar",
-		"01-entrar",
-		2.4,
-		5.3,
-		{
-			fps: 8,
-			colors: 48,
-			zoom: { zoom: 1.2, start: 0.4, end: 2.6, ramp: 0.5, fy: 0.55 },
-		},
-	],
+	["01-entrar", "01-entrar", 2.4, 5.3, {}],
 	["02-abrir-certificados", "02-05-fluxo", 4.4, 9.1, {}],
-	[
-		"03-escolher-o-certificado",
-		"02-05-fluxo",
-		9.4,
-		16.1,
-		{
-			fps: 8,
-			colors: 48,
-			zoom: {
-				zoom: 1.25,
-				start: 1.2,
-				end: 5.9,
-				ramp: 0.5,
-				fx: 0.45,
-				fy: 0.62,
-			},
-		},
-	],
+	["03-escolher-o-certificado", "02-05-fluxo", 9.4, 16.1, {}],
 	[
 		"04-certificados-separados",
 		"03-partes",
@@ -77,53 +50,14 @@ const STEPS = [
 		"02-05-fluxo",
 		28.4,
 		34.3,
-		{
-			fps: 8,
-			colors: 24,
-			dither: "none",
-			zoom: { zoom: 1.15, start: 0.9, end: 5.2, ramp: 0.5, fy: 0.45 },
-		},
+		{ fps: 8, colors: 32, dither: "none" },
 	],
 	// começa antes do clique, para o cursor chegar no botão, e termina com o
 	// botão de volta ao normal — sinal de que o arquivo foi salvo
-	[
-		"08-baixar-o-pdf",
-		"02-05-fluxo",
-		34.3,
-		39.9,
-		{
-			fps: 8,
-			colors: 16,
-			zoom: { zoom: 1.15, start: 0.2, end: 4.9, ramp: 0.45, fy: 0.78 },
-		},
-	],
+	["08-baixar-o-pdf", "02-05-fluxo", 34.3, 39.9, { fps: 8, colors: 32 }],
 	["09-seus-certificados", "02-05-fluxo", 42.0, 45.7, {}],
 	["10-validar", "06-validar", 0.4, 3.7, {}],
 ];
-
-// Quadro completo das gravações de desktop: o zoom recorta a partir dele.
-const SOURCE = { w: 1440, h: 900 };
-
-/**
- * Zoom suave em torno de um ponto: entra, segura e sai. `on` é o contador de
- * quadros do `zoompan` (com `d=1` e o fps já fixado antes, um por quadro), então
- * o tempo sai de `on/fps`. `fx`/`fy` são frações do quadro — 0.5, 0.5 é o
- * centro — e, no começo e no fim, a janela volta a ser o quadro inteiro, o que
- * dispensa corte seco entre o zoom e o plano aberto.
- */
-function zoomFilter({ zoom, start, end, ramp = 0.8, fx = 0.5, fy = 0.5, fps }) {
-	const t = `(on/${fps})`;
-	const clamp = (e) => `min(max(${e},0),1)`;
-	const rise = `(1-pow(1-${clamp(`(${t}-${start})/${ramp}`)},2))`;
-	const fall = `(1-pow(1-${clamp(`(${end}-${t})/${ramp}`)},2))`;
-	const progress = `min(${rise},${fall})`;
-	const z = `(1+${(zoom - 1).toFixed(3)}*${progress})`;
-	const cx = `(0.5+${(fx - 0.5).toFixed(3)}*${progress})`;
-	const cy = `(0.5+${(fy - 0.5).toFixed(3)}*${progress})`;
-	const x = `max(0,min(in_w-in_w/${z},${cx}*in_w-(in_w/${z})/2))`;
-	const y = `max(0,min(in_h-in_h/${z},${cy}*in_h-(in_h/${z})/2))`;
-	return `zoompan=z='${z}':x='${x}':y='${y}':d=1:fps=${fps}:s=${SOURCE.w}x${SOURCE.h}`;
-}
 
 let total = 0;
 for (const [name, video, from, to, opts] of STEPS) {
@@ -138,7 +72,6 @@ for (const [name, video, from, to, opts] of STEPS) {
 	const duration = to - from;
 	const filter = [
 		`fps=${fps}`,
-		...(opts.zoom ? [zoomFilter({ ...opts.zoom, fps })] : []),
 		`scale=${width}:-1:flags=lanczos`,
 		"split[s0][s1]",
 		`[s0]palettegen=max_colors=${colors}:stats_mode=diff[p]`,
