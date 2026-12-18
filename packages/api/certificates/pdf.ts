@@ -26,6 +26,7 @@ import { DEFAULT_TIME_ZONE, formatInstant } from "@verific/drizzle/time";
 import { getFont as getCatalogFont } from "@verific/fonts/catalog";
 
 import { formatCpf } from "../cpf";
+import { removeArtBackground } from "./art-background";
 import { groupCertificateCode } from "./codes";
 import {
 	formatDateRange,
@@ -652,13 +653,22 @@ export function fitArtRect(
  * Baixa e desenha uma imagem numa caixa em pontos (origem no canto inferior
  * esquerdo, o do PDF). Falha em silêncio: imagem é opcional no layout, e um
  * objeto de storage fora do ar não pode impedir a emissão de um certificado.
+ *
+ * `background: "clear"` é para a arte da assinatura: o fundo chapado do
+ * arquivo (branco do papel, preto da foto) sai como transparência, então o
+ * bloco não imprime uma caixa atrás do nome. É o mesmo desenho que a prévia do
+ * editor mostra, porque as duas pontas chamam `removeArtBackground`.
  */
 async function drawImageAt(
 	pdf: ReturnType<typeof PDF.create>,
 	page: ReturnType<ReturnType<typeof PDF.create>["addPage"]>,
 	url: string,
 	box: { x: number; y: number; width: number; height: number },
-	options?: { tone?: "normal" | "invert"; fit?: CertificateArtFit },
+	options?: {
+		tone?: "normal" | "invert";
+		fit?: CertificateArtFit;
+		background?: "keep" | "clear";
+	},
 ) {
 	const fit = options?.fit ?? "contain";
 	let clipped = false;
@@ -667,12 +677,18 @@ async function drawImageAt(
 		if (!response.ok) return;
 		const bytes = new Uint8Array(await response.arrayBuffer());
 		const type = response.headers.get("content-type") ?? "";
+		const art =
+			options?.background === "clear"
+				? ((await removeArtBackground(bytes)) ?? bytes)
+				: bytes;
 		const image =
 			options?.tone === "invert"
-				? pdf.embedPng(await invertArtBytes(bytes))
-				: type.includes("jpeg") || type.includes("jpg")
-					? pdf.embedJpeg(bytes)
-					: pdf.embedPng(bytes);
+				? pdf.embedPng(await invertArtBytes(art))
+				: art !== bytes
+					? pdf.embedPng(art)
+					: type.includes("jpeg") || type.includes("jpg")
+						? pdf.embedJpeg(bytes)
+						: pdf.embedPng(bytes);
 		if (fit === "cover") {
 			// A arte passa do bloco de propósito; o recorte é o que a mantém
 			// dentro dele. Mesmo efeito do `preserveAspectRatio="… slice"` no
@@ -1155,7 +1171,7 @@ export async function renderCertificatePdf(input: {
 					width: rect.width,
 					height: imageHeight,
 				},
-				{ tone: element.tone, fit: element.fit },
+				{ tone: element.tone, fit: element.fit, background: "clear" },
 			);
 
 			if (caption.length > 0) {

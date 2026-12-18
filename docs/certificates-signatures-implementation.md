@@ -375,6 +375,27 @@ impresso, e inverter por tema de navegador faria o editor mentir sobre o PDF. Pa
 de arte escura existe o controle `tone: "invert"` do próprio bloco, que vale igual no
 editor e no arquivo.
 
+### O fundo chapado do arquivo
+
+A mistura resolve a exibição, não o documento. O PNG que o organizador sobe muitas vezes
+tem fundo branco opaco (recorte de papel) ou preto (rubrica clara sobre foto), e isso
+aparecia como caixa atrás do nome no editor e no PDF. `removeArtBackground`
+(`packages/api/certificates/art-background.ts`) converte esse fundo em transparência na
+hora de mostrar e de imprimir — o objeto guardado continua intacto:
+
+- **PDF**: o bloco `signature` desenha com `background: "clear"` no `drawImageAt`, então a
+  caixa também não sai nos certificados antigos, quando reimpressos.
+- **Editor**: a arte da prévia vem de `artUrl` (`listSignatures`), servido por
+  `/api/signatures/[id]/art` — sessão e permissão de certificados no evento —, com `v` =
+  `updated_at` para o cache do navegador cair quando a imagem é trocada. A miniatura da
+  biblioteca continua em `previewUrl`: ela é uma chapa de exibição, com `SignatureArt`
+  misturando o que veio no arquivo, e não o desenho impresso.
+
+Quem decide é a moldura da imagem: opaca e de cor uniforme, perto do branco ou do preto,
+é fundo. O traço é o pixel mais distante dela; cada pixel vira cobertura (alfa)
+proporcional, com a cor desmultiplicada para não deixar halo claro sobre arte escura.
+Imagem que já tem alfa na moldura, papel amarelado e foto ficam como estão.
+
 ## 19. Desenhar no celular: ampliar e girar
 
 Em pé, o celular não tem largura para um traço à mão. O pad de coleta
